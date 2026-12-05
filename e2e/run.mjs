@@ -168,6 +168,17 @@ async function runChecks() {
 		'org list is wrong'
 	);
 
+	// ------------------------------------------------------ combined My work (/work)
+	const workAnon = await new Client().get('/work');
+	check('unauthenticated /work redirects to /login', workAnon.status === 303 && workAnon.headers.get('location') === '/login', String(workAnon.status));
+	const work = await alice.get('/work');
+	const workHtml = await work.text();
+	check(
+		'combined My work renders only joined organizations',
+		work.status === 200 && workHtml.includes('Jakarta — synthetic demo') && !workHtml.includes('Indonesia — synthetic demo'),
+		String(work.status)
+	);
+
 	// -------------------------------------------------------------- ledger read
 	const ledger = await alice.get('/org/demo-jakarta/transactions');
 	const ledgerHtml = await ledger.text();

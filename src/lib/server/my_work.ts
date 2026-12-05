@@ -188,9 +188,13 @@ export async function myWork(ctx: TenantContext) {
 	};
 }
 
+/** Badge count of a computed My work result: explain + ready + review + imports. */
+export function myWorkTotal(tasks: Awaited<ReturnType<typeof myWork>>): number {
+ return tasks.explain.length + tasks.ready.length + tasks.review.length + tasks.imports.length;
+}
+
 /** Same visible task set as My work, plus eligible whole-expense reviews. */
 export async function myWorkCount(ctx: TenantContext): Promise<number> {
  if (!ctx.can('ViewTransactions') && !ctx.can('ExplainOwnActions')) return 0;
- const tasks = await myWork(ctx);
- return tasks.explain.length + tasks.ready.length + tasks.review.length + tasks.imports.length;
+ return myWorkTotal(await myWork(ctx));
 }
