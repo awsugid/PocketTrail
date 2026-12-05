@@ -483,6 +483,8 @@ await withWorker(async () => {
 		}
 		await page.goto(`${ORIGIN}/org/demo-jakarta/settings/roles`);
 		await page.locator('table.matrix').waitFor();
+		// Save is disabled by the hydrated page; give hydration a moment before sampling it.
+		await page.waitForFunction(() => document.querySelector('main form[action="?/saveRoles"] button[type=submit]')?.disabled === true, null, { timeout: 5000 }).catch(() => {});
 		const matrix = await page.evaluate(() => ({
 			forms: document.querySelectorAll('main form[action="?/saveRoles"]').length,
 			saves: document.querySelectorAll('main form[action="?/saveRoles"] button[type=submit]').length,
