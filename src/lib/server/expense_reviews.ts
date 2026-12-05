@@ -32,6 +32,55 @@ interface RequestRow {
 interface CandidateRow { membership_id: number; display_name: string; role_name: string; avatar_url: string | null }
 interface ConflictRow { transaction_id: number; membership_id: number; reason: ReviewExclusionReason; purpose_id: number | null }
 
+/**
+ * SERVICE OF RECORD for whole-expense review. Product rules (authoritative):
+ *  1. Approval is per WHOLE expense: one bank transaction = one review request = one decision.
+ *  2. Anyone who is, or ever was, responsible for the expense (directly, or via any purpose it was ever
+ *     allocated to) cannot approve it. Approval permission alone is never enough.
+ *  3. Zero eligible reviewers = BLOCKED (`no_eligible_reviewer`), never waived or auto-approved.
+ *  4. Income never needs approval (`not_required`).
+ *
+ * Where each rule lives (TypeScript here, SQL in migrations; nothing else may re-decide them):
+ *  - Eligibility + review state projection ........ `expenseReviews()` below, over the SQL views.
+ *  - Atomic decision (first committed wins) ........ `decideExpense()` below; its UPDATE re-checks the views.
+ *  - Status / label / tone / "needs your action" ... `$lib/review_rules.ts` (pure; fed by this projection).
+ *  - Legacy documentation-owed predicate ........... `$lib/domain.ts` `legacyDocumentationOwed()`.
+ *  - Callers are adapters only: ledger/list (`list_data.ts`), transaction detail (`txns/queries.ts`),
+ *    My work (`my_work.ts`), MCP (`mcp_read.ts`, `mcp_write.ts`), page actions (`txns/review.ts`).
+ *
+ * SQL THAT ENFORCES REVIEW RULES (migration `migrations/0023_expense_reviews.sql`; not rewritten, only
+ * documented — see also docs/expense-review-rules.md). Changing a rule means changing BOTH this file and
+ * the migration-defined object, in a new migration:
+ *  - table `expense_review_requests` + unique index `expense_review_active` .. one active round per
+ *      transaction; decisions are kept after invalidation (history).
+ *  - trigger `expense_review_scope` (BEFORE INSERT) .. rule 4: a request can only exist for an expense
+ *      (amount_minor<0) and a member of the same organization.
+ *  - view `expense_review_candidates` .. who may review at all: active, non-invited member whose role has
+ *      ApproveTransactions and not ExplainOwnActions. (No submitter exclusion, no assignment.)
+ *  - views `expense_review_transaction_conflicts` + `expense_review_conflicts` .. rule 2: current and former
+ *      transaction responsibles (incl. legacy splits), allocation overrides, current and former members of
+ *      every purpose the expense is or was allocated to.
+ *  - table `expense_purpose_responsible_history` + triggers `expense_purpose_responsible_snapshot_delete` /
+ *      `_update` .. when an allocation is removed or re-pointed, snapshot the purpose's responsibles so
+ *      reallocation cannot launder conflicts (rule 2 survives reallocation).
+ *  - view `expense_responsibility_gaps` .. approval (not change requests) is refused while a responsible is
+ *      no longer active and nobody active remains for an allocation; `decideExpense` reads it too.
+ *  - triggers `expense_review_invalidated`, `expense_review_txn_edit`, `expense_review_purpose_edit`,
+ *      `expense_review_allocations_{insert,update,delete}`, `expense_review_purpose_responsibles_*`,
+ *      `expense_review_purpose_responsible_history_*`, `expense_review_responsible_history_*`,
+ *      `expense_review_transaction_splits_*`, `expense_review_documents_{insert,update,delete}` ..
+ *      invalidate the active round (stamping `invalidated_at`) on any material change: explanation,
+ *      evidence reason, amount, responsibility, allocations, purpose name/notes/kind, or evidence set;
+ *      `expense_review_invalidated` then resets the transaction and its expense purposes to `pending`
+ *      and bumps the revision so stale forms fail. Comments and non-material row touches do not.
+ *  - `purposes.status` is a CACHE of the funded expenses' review outcomes: written by `decideExpense`
+ *      (the UPDATE purposes statement), by submission (`txns/submission.ts`, 'submitted') and reset by
+ *      `expense_review_invalidated`. Historical purpose-level decisions remain readable in `purpose_audit`
+ *      and `purposes.approval_*`; they are never promoted to an expense decision.
+ *  - `mcp_write_guard` (migration 0019) .. delegated (AI) writes re-check grant, token, scope and role
+ *      inside the same batch as the decision.
+ */
+
 /** One authoritative eligibility projection. No submitter exclusion or reviewer assignment. */
 export async function expenseReviews(db: D1Database, orgId: number, viewerMembershipIds: readonly number[] = [], onlyTransactionId: number | null = null): Promise<Map<number, ExpenseReview>> {
  // A single-expense read (detail page, decision, submission) never loads the whole org.
