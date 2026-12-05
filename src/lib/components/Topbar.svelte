@@ -4,6 +4,7 @@
 	import { guard } from '#lib/forms.ts';
 	import { menu } from '#lib/menu.ts';
 	import Icon from './Icon.svelte';
+	import BrandMark from './BrandMark.svelte';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import { initials } from './list/helpers';
 
@@ -48,7 +49,7 @@
 		</Button>
 	{/if}
 	<a class="brand" href="/orgs" inert={locked} aria-label="PocketTrail, all organizations">
-		<span class="brand__mark"><Icon name="pocket" size={16} /></span>
+		<BrandMark size={28} class="brand__mark" />
 		<span class="brand__text">PocketTrail</span>
 	</a>
 
