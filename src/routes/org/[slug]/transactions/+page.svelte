@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { fmtMoney } from '#lib/fmt.ts';
+	import { fmtMoney, fmtDate } from '#lib/fmt.ts';
 	import Empty from '#lib/components/Empty.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import OrgShell from '#lib/components/OrgShell.svelte';
@@ -37,7 +37,8 @@
 		{/snippet}
 	</PageHead>
 	<SummaryStrip title="Matching transactions" items={cards} />
-	<FilterBar selection={data.selection} options={data.filterOptions} needsActionCount={data.summary.needsActionCount} />
+	{#if data.summary.pocket && data.summary.pocket.balance !== null && data.summary.pocket.balanceAfter !== null}<p class="muted pocket-balance">{data.summary.pocket.name} balance after {fmtDate(new Date(data.summary.pocket.balanceAfter + 7 * 3600000).toISOString().slice(0, 10))} <strong class="cell--num">{fmtMoney(data.summary.pocket.balance)}</strong></p>{/if}
+	<FilterBar selection={data.selection} options={data.filterOptions} counts={data.summary.counts} needsActionCount={data.summary.needsActionCount} />
 	{#if data.entries.length > 0}
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable table needs keyboard access.) -->
 		<div class="panel"><div class="table-scroll" tabindex="0" role="region" aria-label="Ledger table">
@@ -51,12 +52,12 @@
 					{#each data.entries as entry (entry.id)}
 						<MobileRow tone={entry.tone}>
 							<td class="entry-expand"><Button variant="ghost" size="icon-sm" class="row-expand" aria-label={`Allocations for ${entry.counterparty.name}`} aria-expanded={expanded.includes(entry.id)} aria-controls={`allocations-${entry.id}`} onclick={() => expanded = expanded.includes(entry.id) ? expanded.filter(id => id !== entry.id) : [...expanded, entry.id]}><Icon name="chevron" size={16} /></Button></td>
-							<td class="cell--nowrap entry-date">{ledgerDate(entry.date)}{#if entry.time}<span class="cell__sub">{entry.time}</span>{/if}</td>
+							<td class="cell--nowrap entry-date">{ledgerDate(entry.date)}<span class="cell__sub">{entry.pocketName}</span>{#if entry.time}<span class="cell__sub">{entry.time}</span>{/if}</td>
 							<td class="row-identity entry-name"><a href="{base}/{entry.id}">{entry.counterparty.name}</a>{#if entry.bankId}<span class="cell__sub">{entry.bankId}</span>{/if}</td>
 							<td class="cell--num entry-amount" class:amount--in={entry.amountMinor > 0} class:amount--out={entry.amountMinor < 0}>{entry.amountMinor > 0 ? '+' : ''}{fmtMoney(entry.amountMinor)}</td>
 							<td class="cell--num entry-balance">{entry.balanceMinor === null ? '—' : fmtMoney(entry.balanceMinor)}</td>
 							<td class="entry-owner"><OwnerChip members={entry.responsibles} /></td>
-							<td class="entry-status"><StatusBadge status={entry.status} />{#if entry.suppressed}<span class="cell__sub">Notifications suppressed</span>{/if}</td>
+							<td class="entry-status"><StatusBadge status={entry.status} />{#if entry.review.state === 'pending_review' && entry.review.firstReviewerName}<span class="cell__sub">Waiting on {entry.review.firstReviewerName}{entry.review.eligibleReviewerCount > 1 ? ` +${entry.review.eligibleReviewerCount - 1}` : ''}</span>{:else if entry.review.state === 'no_eligible_reviewer'}<span class="cell__sub">No eligible reviewer</span>{/if}{#if entry.suppressed}<span class="cell__sub">Notifications suppressed</span>{/if}</td>
 						</MobileRow>
 						{#if expanded.includes(entry.id)}
 							<!-- svelte-ignore a11y_no_redundant_roles (Mobile CSS changes table display.) -->

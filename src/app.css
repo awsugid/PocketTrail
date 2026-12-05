@@ -2114,6 +2114,10 @@ dl.facts dd {
 
 /* Financial list and compact navigation. */
 .summary-strip { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-panel); padding: 16px 20px; margin-bottom: 20px; }
+.filter-kind { display: flex; align-items: center; gap: 8px; }
+.sidebar .count { margin-left: auto; background: var(--nav-active); color: inherit; }
+.linked-transactions { margin-block: 12px; }
+.pocket-balance { margin: 0 0 12px; }
 .summary-strip h2 { font-size: 12px; margin: 0 0 12px; }
 .summary-strip dl { display: flex; flex-wrap: wrap; gap: 24px 48px; margin: 0; }
 .summary-strip dt { color: var(--text-secondary); font-size: 12px; }
@@ -2170,7 +2174,7 @@ dl.facts dd {
  .list-filter-status a { border: 1px solid var(--border); border-radius: 20px; }
  .list-filter-status a.active { color: white; background: var(--primary); }
 }
-.nojs-org-nav { padding: 12px 16px 80px; }
+.nojs-org-nav { display: flex; flex-wrap: wrap; gap: 12px; padding: 12px 16px 80px; }
 @media (min-width: 768px) { .nojs-org-nav { display: none; } }
 .list-filter-status a span { display: inline-block; margin-left: 4px; font-weight: 600; }
 @media (max-width: 767px) {

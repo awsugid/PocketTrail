@@ -16,9 +16,10 @@
 		navOpen?: boolean;
 		/** The phone drawer is open: everything but the menu button is inert. */
 		locked?: boolean;
+		canSearch?: boolean;
 	}
 
-	let { user, csrfToken, org, organizations = [], navOpen = $bindable(false), locked = false }: Props = $props();
+	let { user, csrfToken, org, organizations = [], navOpen = $bindable(false), locked = false, canSearch = true }: Props = $props();
 
 
 	// The initials always render; the photo fades in only once it has loaded,
@@ -76,7 +77,7 @@
 	{/if}
 
 	<span class="topbar__spacer"></span>
-	{#if org}<form inert={locked} class="topbar-search" action="/org/{org.slug}/transactions" role="search"><SearchIcon size={16} /><input name="q" aria-label="Search transactions" placeholder="Search transactions…" /></form>{/if}
+	{#if org && canSearch}<form inert={locked} class="topbar-search" action="/org/{org.slug}/transactions" role="search"><SearchIcon size={16} /><input name="q" aria-label="Search transactions" placeholder="Search transactions…" /></form>{/if}
 
 	{#if org?.synthetic}
 		<Tooltip.Provider><Tooltip.Root><Tooltip.Trigger>{#snippet child({ props })}<span {...props} inert={locked} class="badge badge--info topbar__chip" role="status"><Icon name="info" size={12} /><span>Synthetic data</span></span>{/snippet}</Tooltip.Trigger><Tooltip.Content>Synthetic demo data, not real records</Tooltip.Content></Tooltip.Root></Tooltip.Provider>

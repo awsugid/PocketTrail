@@ -1,6 +1,7 @@
 <script lang="ts">
  import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { page } from '$app/state';
 	import { afterNavigate } from '$app/navigation';
 	import type { Snippet } from 'svelte';
 	import Icon, { type IconName } from './Icon.svelte';
@@ -73,6 +74,7 @@
 		org={org}
 		organizations={organizations}
 		locked={drawerOpen}
+		canSearch={access.finance}
 		bind:navOpen
 	/>
 
@@ -97,7 +99,7 @@
 									href="/org/{org.slug}/{item.path}"
 									aria-current={active === item.key ? 'page' : undefined}
 								>
-					<Icon name={item.icon} /><span class="sidebar__label">{item.label}</span>
+					<Icon name={item.icon} /><span class="sidebar__label">{item.label}</span>{#if item.key === 'actions' && page.data.myWorkCount}<span class="count">{page.data.myWorkCount}</span>{/if}
 				</a>{/snippet}</Tooltip.Trigger><Tooltip.Content>{item.label}</Tooltip.Content></Tooltip.Root></Tooltip.Provider>
 			{/each}
 		</nav>
@@ -124,11 +126,11 @@
 					{@render children()}</div></main>
 	</div>
 	<nav class="bottom-nav" aria-label="Quick navigation">
-		{#if access.actions ?? access.finance}<a inert={drawerOpen} href="/org/{org.slug}/actions" aria-current={active === 'actions' ? 'page' : undefined}><Icon name="actions" /><span>My work</span></a>{/if}
+		{#if access.actions ?? access.finance}<a inert={drawerOpen} href="/org/{org.slug}/actions" aria-current={active === 'actions' ? 'page' : undefined}><Icon name="actions" /><span>My work {#if page.data.myWorkCount}<span class="count">{page.data.myWorkCount}</span>{/if}</span></a>{/if}
 		{#if access.finance}<a inert={drawerOpen} href="/org/{org.slug}/transactions" aria-current={active === 'transactions' ? 'page' : undefined}><Icon name="ledger" /><span>Ledger</span></a>
 		<a inert={drawerOpen} class="bottom-nav__add" href="/org/{org.slug}/transactions/new" aria-label="Record a movement"><Icon name="plus" size={20} /><span>Add</span></a>
 		<a inert={drawerOpen} href="/org/{org.slug}/purposes" aria-current={active === 'purposes' ? 'page' : undefined}><Icon name="tag" /><span>Purposes</span></a>{/if}
 		<button id="bottom-more" type="button" aria-expanded={navOpen} aria-controls="org-nav" onclick={() => navOpen = !navOpen}><Icon name="menu" /><span>More</span></button>
 	</nav>
-	<noscript><nav class="nojs-org-nav" aria-label="Organization navigation"><a href="/org/{org.slug}/imports">Imports</a> <a href="/org/{org.slug}/inventory">Inventory</a> <a href="/org/{org.slug}/settings">Settings</a></nav></noscript>
+	<noscript><nav class="nojs-org-nav" aria-label="Organization navigation">{#if access.finance}<a href="/org/{org.slug}/imports">Imports</a> <a href="/org/{org.slug}/settings">Settings</a> {/if}{#if access.inventory}<a href="/org/{org.slug}/inventory">Inventory</a>{/if}</nav></noscript>
 </div>

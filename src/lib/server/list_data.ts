@@ -12,7 +12,7 @@ interface TransactionRow {
  id: number; txn_date: string; txn_time: string | null; counterparty: string; bank_id: string | null;
  amount_minor: number; balance_minor: number | null; status: string; explanation: string;
  evidence_unavailable_reason: string; evidence_count: number; responsible_membership_id: number | null;
- pocket_id: number; suppressed: number;
+ pocket_id: number; pocket_name: string; suppressed: number;
 }
 interface PurposeRow { id: number; name: string; kind: PurposeKind; status: string; notes: string; evidence_count: number }
 interface AllocationRow { purpose_id: number; transaction_id: number; amount_minor: number; responsible_membership_id: number | null }
@@ -23,6 +23,7 @@ export interface TransactionListEntry {
  responsibles: ListMember[]; allocations: ListAllocation[]; unallocatedMinor: number;
  suppressed: boolean;
  pocketId: number;
+ pocketName: string;
  review: ExpenseReviewSummary;
 }
 export interface PurposeListEntry {
@@ -33,7 +34,7 @@ export interface PurposeListEntry {
 export async function readListData(db: D1Database, orgId: number, viewer: ListViewer) {
  // ponytail: loads whole org then filters in memory; fine for small orgs. Move filters/aggregates/pagination into SQL when list loads get slow.
  const [transactions, purposes, allocations, responsibleRows, members, tags, transactionTags, actors] = await Promise.all([
- qAll<TransactionRow>(db, `SELECT t.*, (SELECT COUNT(*) FROM documents d WHERE d.org_id=t.org_id AND d.transaction_id=t.id AND d.kind='evidence' AND d.superseded=0) evidence_count FROM transactions t WHERE t.org_id=?1 ORDER BY t.txn_date DESC, COALESCE(t.txn_time,'') DESC, t.id DESC`, [orgId]),
+ qAll<TransactionRow>(db, `SELECT t.*, (SELECT name FROM pockets WHERE id=t.pocket_id AND org_id=t.org_id) AS pocket_name, (SELECT COUNT(*) FROM documents d WHERE d.org_id=t.org_id AND d.transaction_id=t.id AND d.kind='evidence' AND d.superseded=0) evidence_count FROM transactions t WHERE t.org_id=?1 ORDER BY t.txn_date DESC, COALESCE(t.txn_time,'') DESC, t.id DESC`, [orgId]),
  qAll<PurposeRow>(db, `SELECT p.*, (SELECT COUNT(*) FROM documents d WHERE d.org_id=p.org_id AND d.purpose_id=p.id AND d.kind='evidence' AND d.superseded=0) evidence_count FROM purposes p WHERE p.org_id=?1 ORDER BY p.kind, lower(p.name), p.id`, [orgId]),
  qAll<AllocationRow>(db, `SELECT a.* FROM allocations a JOIN purposes p ON p.id=a.purpose_id AND p.org_id=a.org_id JOIN transactions t ON t.id=a.transaction_id AND t.org_id=a.org_id WHERE a.org_id=?1 ORDER BY a.id`, [orgId]),
  qAll<{purpose_id: number; membership_id: number}>(db, `SELECT pr.* FROM purpose_responsibles pr JOIN purposes p ON p.id=pr.purpose_id JOIN memberships m ON m.id=pr.membership_id AND m.org_id=p.org_id WHERE p.org_id=?1 ORDER BY pr.membership_id`, [orgId]),
@@ -69,7 +70,7 @@ export async function readListData(db: D1Database, orgId: number, viewer: ListVi
  const matches = actors.filter(a => a.pocket_id === t.pocket_id && labelMatches(a.pattern,t.counterparty));
  const exact = matches.find(a => a.pattern.trim().toLowerCase() === t.counterparty.trim().toLowerCase());
  actorIds.set(t.id,(exact ? [exact] : matches.slice(0,1)).map(a => a.id));
- return {pocketId:t.pocket_id,review:compactReview(review),suppressed:!!t.suppressed,id:t.id,date:t.txn_date,time:t.txn_time,counterparty:t.counterparty,bankId:t.bank_id,amountMinor:t.amount_minor,balanceMinor:t.balance_minor,status,tone:rowTone,responsibles,allocations:assigned,unallocatedMinor};
+ return {pocketId:t.pocket_id,pocketName:t.pocket_name,review:compactReview(review),suppressed:!!t.suppressed,id:t.id,date:t.txn_date,time:t.txn_time,counterparty:t.counterparty,bankId:t.bank_id,amountMinor:t.amount_minor,balanceMinor:t.balance_minor,status,tone:rowTone,responsibles,allocations:assigned,unallocatedMinor};
  });
  const entryMap = new Map(entries.map(t => [t.id,t]));
  const purposeEntries: PurposeListEntry[] = purposes.map(p => {

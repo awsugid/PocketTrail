@@ -11,13 +11,14 @@
  import { RangeCalendar } from '#lib/components/ui/range-calendar/index.ts';
  import Icon from '../Icon.svelte';
  import SearchIcon from '@lucide/svelte/icons/search';
+ import FormSelect from '../ui/FormSelect.svelte';
  import FacetFilter from './FacetFilter.svelte';
  import SegmentedFilter from './SegmentedFilter.svelte';
  import { fmtDate, fmtMoney, rupiahInput } from '#lib/fmt.ts';
  import { filterHref, statuses } from './helpers';
  interface Selection { q: string; status: string | null; from: string | null; to: string | null; min: number | null; max: number | null; dir: string | null; kind: string | null; tag: number[]; responsible: number[]; actor: number[]; purpose: number[]; }
  interface Options { tags: { id: number; name: string; usageCount: number }[]; members: { id: number; name: string }[]; actors: { id: number; name: string; pattern: string; pocketId: number }[]; purposes: { id: number; name: string }[]; }
- let { selection, options, purposes = false, needsActionCount = 0 }: { selection: Selection; options: Options; purposes?: boolean; needsActionCount?: number } = $props();
+ let { selection, options, purposes = false, needsActionCount = 0, counts }: { selection: Selection; options: Options; purposes?: boolean; needsActionCount?: number; counts?: { needsMyAction: number; all: number; needsDetails: number; inReview: number; approved: number; changesRequested: number; complete: number } } = $props();
  let open = $state(false);
  let query = $state('');
  let draft = $state<Selection>(null!);
@@ -78,8 +79,8 @@
    <span class="pointer-events-none absolute left-2 top-2 text-muted-foreground"><SearchIcon size={16} /></span>
    <Input type="search" id="list-search" name="q" aria-label="Search" bind:value={query} maxlength={300} placeholder={purposes ? 'Search purposes…' : 'Search ledger…'} class="pl-8" />
   </form>
-  <SegmentedFilter label="Status filter" selected={selection.status || ''} options={statuses.map(option => ({ value: option.value, label: option.value === 'needs_action' ? 'Needs my action' : option.value === 'pending_review' ? 'In review' : option.label, href: filterHref(new URL(page.url.href), 'status', option.value), count: option.value === 'needs_action' ? needsActionCount : undefined }))} />
-  {#if purposes}<ToggleGroup.Root type="single" variant="outline" size="sm" aria-label="Purpose kind filter" value={selection.kind || 'all'} onValueChange={value => change('kind', value === 'all' ? '' : value)}>{#each ['All', 'Expense', 'Income'] as kind}<ToggleGroup.Item value={kind === 'All' ? 'all' : kind.toLowerCase()}>{kind}</ToggleGroup.Item>{/each}</ToggleGroup.Root>{/if}
+  <SegmentedFilter label="Status filter" selected={selection.status || ''} options={statuses.map(option => ({ value: option.value, label: option.value === 'needs_action' ? 'Needs my action' : option.value === 'pending_review' ? 'In review' : option.label, href: filterHref(new URL(page.url.href), 'status', option.value), count: counts ? ({ needs_action: counts.needsMyAction, '': counts.all, needs_details: counts.needsDetails, pending_review: counts.inReview, approved: counts.approved, changes_requested: counts.changesRequested, complete: counts.complete }[option.value]) : option.value === 'needs_action' ? needsActionCount : undefined }))} />
+  {#if purposes}<form method="GET" class="filter-kind"><input type="hidden" name="q" value={selection.q} />{#if selection.status}<input type="hidden" name="status" value={selection.status} />{/if}<label for="filter-kind">Type</label><FormSelect id="filter-kind" name="kind" auto value={selection.kind ?? ''} items={[{ value: '', label: 'All types' }, { value: 'expense', label: 'Expense' }, { value: 'income', label: 'Income' }]} onchange={value => change('kind', value)} /><noscript><button class="btn" type="submit">Apply</button></noscript></form>{/if}
   <Popover.Root bind:open onOpenChange={value => { if (value) begin(); }}>
    <Popover.Trigger>{#snippet child({ props })}<Button {...props} variant="outline" aria-label={`Filters${popupCount ? `, ${popupCount} active` : ''}`}><Icon name="filter" size={16} />Filters{#if popupCount}<Badge variant="secondary">{popupCount}</Badge>{/if}</Button>{/snippet}</Popover.Trigger>
    <Popover.Content align="end" class="w-[min(420px,calc(100vw-24px))] max-h-[80vh] overflow-y-auto">
