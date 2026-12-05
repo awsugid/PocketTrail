@@ -1,113 +1,20 @@
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import AuthFrame from '#lib/components/AuthFrame.svelte';
+	import GoogleSignIn from '#lib/components/GoogleSignIn.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Notice from '#lib/components/Notice.svelte';
+	import TrustPoints from '#lib/components/TrustPoints.svelte';
 	import { submit } from '#lib/forms.ts';
-	import { GIS_FALLBACK_MESSAGE, GIS_LOAD_TIMEOUT_MS, gisButtonWidth } from '#lib/gis.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
-	let googleHost: HTMLDivElement | undefined = $state();
-
-	let credentialsSent = $state(false);
-	let gisFailed = $state(false);
-
-	function submitCredential(credential: string) {
-		if (credentialsSent) return;
-		credentialsSent = true;
-		const form = document.createElement('form');
-		form.method = 'POST';
-		form.action = '/login?/google';
-		const add = (name: string, value: string) => {
-			const input = document.createElement('input');
-			input.type = 'hidden';
-			input.name = name;
-			input.value = value;
-			form.appendChild(input);
-		};
-		add('csrf_token', data.csrfToken);
-		add('credential', credential);
-		document.body.appendChild(form);
-		form.submit();
-	}
-
-interface GoogleIdentity {
-		accounts: {
-			id: {
-				initialize(config: unknown): void;
-				renderButton(host: HTMLElement, options?: Record<string, unknown>): void;
-			};
-		};
-	}
-
-	function gisLoaded(): GoogleIdentity | null {
-		return (window as unknown as { google?: GoogleIdentity }).google ?? null;
-	}
-
-	let loadPromise: Promise<GoogleIdentity | null> | null = null;
-
-	/** Load Google Identity Services on demand so the sign-in page never
-	 * depends on a blocking third-party script. */
-	function ensureGis(): Promise<GoogleIdentity | null> {
-		const ready = gisLoaded();
-		if (ready) return Promise.resolve(ready);
-		if (loadPromise) return loadPromise;
-		loadPromise = new Promise((resolve) => {
-			const script = document.createElement('script');
-			script.src = 'https://accounts.google.com/gsi/client';
-			script.async = true;
-			script.defer = true;
-			// A content blocker can stall the request without an error event, so
-			// give up after a while and show the fallback instead of an empty box.
-			const timer = setTimeout(() => resolve(null), GIS_LOAD_TIMEOUT_MS);
-			script.onload = () => {
-				clearTimeout(timer);
-				resolve(gisLoaded());
-			};
-			script.onerror = () => {
-				clearTimeout(timer);
-				resolve(null);
-			};
-			document.head.appendChild(script);
-		});
-		return loadPromise;
-	}
-
-	$effect(() => {
-		if (!googleHost || !data.googleConfigured) return;
-		const host = googleHost;
-		let cancelled = false;
-		void ensureGis().then((google) => {
-			if (cancelled) return;
-			if (!google) {
-				gisFailed = true;
-				return;
-			}
-			// Use GIS's default popup mode so the credential comes back through the
-			// callback and is posted by this page: `ux_mode: 'redirect'` hands the
-			// credential to the page as a form POST issued from accounts.google.com,
-			// which the framework's cross-site form guard rejects before any action
-			// runs. `nonce` binds the returned ID token to this session's challenge
-			// token, which the `google` action verifies.
-			google.accounts.id.initialize({
-				client_id: data.googleClientId,
-				callback: (response: { credential?: string }) => {
-					if (typeof response.credential === 'string') submitCredential(response.credential);
-				},
-				nonce: data.csrfToken
-			});
-			google.accounts.id.renderButton(host, {
-				theme: 'outline',
-				size: 'large',
-				locale: 'en',
-				width: gisButtonWidth(host.getBoundingClientRect().width)
-			});
-		});
-		return () => {
-			cancelled = true;
-		};
-	});
+	// Never an organization name here: this page is public, whatever the URL says.
+	const heading = $derived(
+		data.notice === 'signed-out' ? 'Sign in again' : data.notice || data.returnPageName ? 'Sign in to continue' : 'Welcome to PocketTrail'
+	);
+	const showLede = $derived(!data.notice && !data.returnPageName);
 </script>
 
 <svelte:head>
@@ -115,11 +22,50 @@ interface GoogleIdentity {
 </svelte:head>
 
 <AuthFrame>
-	<h1>Sign in</h1>
+	{#if data.notice === 'expired'}
+		<Notice tone="info">
+			<strong class="auth-notice-title">Your session expired</strong>
+			{#if data.returnPageName}
+				Sign in again to return to {data.returnPageName}.
+			{:else}
+				For your security you're signed out after a while. Sign in again to continue.
+			{/if}
+		</Notice>
+	{:else if data.notice === 'signed-out'}
+		<Notice tone="success">
+			<strong class="auth-notice-title">You've signed out of PocketTrail</strong>
+			On a shared computer, also sign out of your Google account.
+		</Notice>
+	{:else if data.notice === 'google-failed'}
+		<Notice tone="danger">
+			<strong class="auth-notice-title">Google couldn't confirm your sign-in</strong>
+			Try again, or use a different browser.
+		</Notice>
+	{:else if data.notice === 'retry'}
+		<Notice tone="info">
+			<strong class="auth-notice-title">The sign-in page timed out</strong>
+			Nothing happened yet. Try again.
+		</Notice>
+	{:else if data.returnPageName}
+		<Notice tone="info">Sign in to open {data.returnPageName}. You'll go straight there.</Notice>
+	{/if}
+
+	<p class="eyebrow">Sign in</p>
+	<h1>{heading}</h1>
+	{#if showLede}
+		<p class="auth-lede">See your community's ledger, document expenses and review approvals. Access is by invitation.</p>
+	{/if}
+
+	{#if data.googleConfigured}
+		<GoogleSignIn clientId={data.googleClientId} csrfToken={data.csrfToken} />
+		<p class="auth-hint">Use the Google account your organization invited.</p>
+	{:else}
+		<Notice tone="warning">Google sign-in isn't set up on this server yet.</Notice>
+	{/if}
 
 	{#if data.devLoginEnabled}
-		<div class="panel">
-			<div class="panel__head"><Icon name="user" size={16} /><h2>Local fixtures</h2></div>
+		<section class="dev-fixtures" aria-labelledby="fixtures-heading">
+			<p class="eyebrow" id="fixtures-heading"><Icon name="user" size={14} />Local fixtures · loopback only</p>
 			<ul class="rows">
 				{#each data.users as user (user.id)}
 					<li>
@@ -134,25 +80,10 @@ interface GoogleIdentity {
 					</li>
 				{/each}
 			</ul>
-		</div>
-		<p class="hint gap-top">Synthetic identities, loopback only.</p>
+		</section>
 	{/if}
 
-	{#if data.googleConfigured}
-		<div class="panel gap-top">
-			<div class="panel__body">
-				<div bind:this={googleHost}></div>
-				{#if gisFailed}
-					<p class="hint gis-fallback" role="alert">
-						{GIS_FALLBACK_MESSAGE} <a href="/login" data-sveltekit-reload>Reload</a>
-					</p>
-				{/if}
-				<noscript>
-					<p class="hint gis-fallback">{GIS_FALLBACK_MESSAGE} <a href="/login">Reload</a></p>
-				</noscript>
-			</div>
-		</div>
-	{:else}
-		<p class="hint gap-top">Google sign-in is not configured.</p>
-	{/if}
+	<hr class="auth-rule" />
+	<TrustPoints class="auth-mobile-only" />
+	<p class="auth-aside"><Icon name="lock" size={14} />New here? You can't sign up. Ask your organization's organizers to invite your email.</p>
 </AuthFrame>

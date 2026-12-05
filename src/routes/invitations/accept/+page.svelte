@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import AuthFrame from '#lib/components/AuthFrame.svelte';
+	import GoogleSignIn from '#lib/components/GoogleSignIn.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
+	import { orgInitials } from '#lib/brand/initials.ts';
 	import { fmtMoment } from '#lib/fmt.ts';
 	import { guard, submit } from '#lib/forms.ts';
 	import type { PageData } from './$types';
@@ -12,6 +14,8 @@
 	const emailMatches = $derived(
 		data.viewer !== null && data.viewer.email.toLowerCase() === inv.email.toLowerCase()
 	);
+	const daysLeft = $derived(Math.max(0, Math.ceil((Date.parse(inv.expiresAt) - Date.now()) / 86_400_000)));
+	const returnHere = $derived(`/invitations/accept?token=${encodeURIComponent(data.token)}`);
 </script>
 
 <svelte:head>
@@ -19,40 +23,66 @@
 </svelte:head>
 
 <AuthFrame>
-	<h1>{inv.orgName}</h1>
-	<div class="panel">
-		<dl class="panel__body facts">
-			<dt>Role</dt>
-			<dd>{inv.roleName}</dd>
-			<dt>Invited</dt>
-			<dd>{inv.email}</dd>
-			<dt>Expires</dt>
-			<dd>{fmtMoment(inv.expiresAt)}</dd>
-		</dl>
+	<div class="invite-hero">
+		<span class="monogram" aria-hidden="true">{orgInitials(inv.orgName)}</span>
+		<p class="eyebrow">You're invited to join</p>
+		<h1>{inv.orgName}</h1>
+		{#if inv.inviterName}
+			<p class="auth-lede">{inv.inviterName} invited you to help keep this community's books.</p>
+		{/if}
 	</div>
 
-	<div class="gap-top">
-		{#if data.viewer === null}
-			<Notice tone="warning">Sign in with the Google account for {inv.email} to accept.</Notice>
-			<a class="btn btn--primary" href="/login"><Icon name="user" size={16} />Sign in</a>
-		{:else if !data.viewer.verified || !emailMatches}
-			<Notice tone="danger">
-				{#if !data.viewer.verified}
-					{data.viewer.email} is not a verified Google account.
-				{:else}
-					You are signed in as {data.viewer.email}, not {inv.email}.
-				{/if}
-			</Notice>
+	{#if data.viewer !== null && (!data.viewer.verified || !emailMatches)}
+		<Notice tone="info">
+			<strong class="auth-notice-title">This invitation is for a different account</strong>
+			{#if !data.viewer.verified}
+				Google hasn't verified {data.viewer.email}. Sign in with {inv.email} instead.
+			{:else}
+				You're signed in as {data.viewer.email}. This invitation is for {inv.email}.
+			{/if}
+		</Notice>
+	{/if}
+
+	<dl class="facts--rows">
+		<dt>Role</dt>
+		<dd>{inv.roleName}</dd>
+		<dt>Invited email</dt>
+		<dd>{inv.email}</dd>
+		{#if inv.inviterName}
+			<dt>Invited by</dt>
+			<dd>{inv.inviterName}{inv.inviterEmail && inv.inviterEmail !== inv.inviterName ? ` · ${inv.inviterEmail}` : ''}</dd>
+		{/if}
+		<dt>Expires</dt>
+		<dd>in {daysLeft} {daysLeft === 1 ? 'day' : 'days'} · {fmtMoment(inv.expiresAt)}</dd>
+	</dl>
+
+	{#if data.viewer === null}
+		<div class="auth-actions">
+			{#if data.signIn?.googleConfigured}
+				<GoogleSignIn clientId={data.signIn.googleClientId} csrfToken={data.signIn.csrfToken} text="signin_with" />
+			{:else}
+				<a class="btn btn--primary" href="/login"><Icon name="user" size={16} />Sign in</a>
+			{/if}
+		</div>
+		<p class="auth-hint">Sign in with {inv.email}. Other Google accounts won't work for this invitation.</p>
+	{:else if !data.viewer.verified || !emailMatches}
+		<div class="auth-actions">
 			<form method="POST" action="/logout" use:guard>
 				<input type="hidden" name="csrf_token" value={data.viewer.csrf} />
-				<Button class="" type="submit" variant="outline"><Icon name="logout" size={16} />Sign out</Button>
+				<input type="hidden" name="next" value={returnHere} />
+				<Button type="submit" variant="default"><Icon name="refresh" size={16} />Switch account</Button>
 			</form>
-		{:else}
+			<a class="btn" href="/orgs">Go to my organizations</a>
+		</div>
+		<p class="auth-hint">Switching keeps this invitation open: you'll come straight back here after signing in.</p>
+	{:else}
+		<div class="auth-actions">
 			<form method="POST" action="?/accept" use:submit>
 				<input type="hidden" name="csrf_token" value={data.viewer.csrf} />
 				<input type="hidden" name="token" value={data.token} />
-				<Button class="" type="submit" variant="default"><Icon name="check" size={16} />Join {inv.orgName}</Button>
+				<Button type="submit" variant="default"><Icon name="check" size={16} />Join {inv.orgName}</Button>
 			</form>
-		{/if}
-	</div>
+		</div>
+		<p class="auth-hint">You're signed in as {data.viewer.email}.</p>
+	{/if}
 </AuthFrame>

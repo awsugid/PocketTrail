@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { CONSENT_NEVER, consentCoverage, scopeLabels } from '#lib/consent.ts';
+
+describe('AI-client consent wording', () => {
+	it('states plainly that a user-wide grant covers every organization, now and in future', () => {
+		const coverage = consentCoverage('Claude', { kind: 'user' });
+		expect(coverage.title).toBe('Covers every organization you belong to, now and in future');
+		expect(coverage.body).toContain('Organizations you join later are included automatically');
+		expect(coverage.body).toContain('Leaving an organization removes access to it immediately');
+		expect(coverage.body).toContain('Claude can do only what your role there allows');
+	});
+
+	it('keeps legacy single-organization wording for org-bound grants', () => {
+		const coverage = consentCoverage('Claude', { kind: 'org', orgName: 'Synthetic Org' });
+		expect(coverage.title).toBe('Covers only Synthetic Org');
+		expect(coverage.title).not.toMatch(/every organization|future/);
+	});
+
+	it('lists each requested scope as a readable sentence, in a stable order', () => {
+		expect(scopeLabels(['tags:write', 'finance:read'])).toEqual([
+			'Read transactions, receipt status and finance summaries',
+			'Tag transactions'
+		]);
+		expect(scopeLabels(['purposes:write'])[0]).toMatch(/only where your role allows, never for expenses you're responsible for/);
+		expect(scopeLabels(['unknown:scope'])).toEqual([]);
+		expect(CONSENT_NEVER).toContain('Move money or make payments');
+	});
+
+	it('renders the consent page inside the branded frame with the skip-link target and a guarded form', () => {
+		const page = readFileSync(new URL('../src/routes/oauth/authorize/+page.svelte', import.meta.url), 'utf8');
+		const frame = readFileSync(new URL('../src/lib/components/AuthFrame.svelte', import.meta.url), 'utf8');
+		expect(page).toContain('<AuthFrame wide>');
+		expect(frame).toContain('id="main"');
+		expect(page).toContain('use:submit');
+		expect(page.indexOf('consent-actions')).toBeLessThan(page.indexOf('CONSENT_FINE_PRINT}'));
+	});
+});
