@@ -22,7 +22,8 @@
 		"test:email-history": "node e2e/email-history.mjs",
 		"preview:approval": "node scripts/preview-approval.mjs",
 		"db:migrate:local": "wrangler d1 migrations apply DB --local",
-		"db:seed:local": "wrangler d1 execute DB --local --file tests/fixtures/seed.sql"
+		"db:seed:local": "wrangler d1 execute DB --local --file tests/fixtures/seed.sql",
+		"brand:assets": "node --experimental-strip-types --no-warnings scripts/brand-assets.mjs"
 	},
 	"devDependencies": {
 		"@lucide/svelte": "^1.77.0",

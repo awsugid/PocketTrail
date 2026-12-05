@@ -8,6 +8,15 @@ declare global {
 			env: Bindings;
 			ctx?: ExecutionContextLike;
 		}
+		interface Error {
+			message: string;
+			/** Selects a dedicated error state in +error.svelte. */
+			kind?: 'no-access' | 'invite-invalid';
+			/** Signed-in email, shown on the no-access state (never the org's name). */
+			email?: string;
+			/** Session CSRF token for the "Switch account" form. */
+			csrf?: string;
+		}
 	}
 }
 

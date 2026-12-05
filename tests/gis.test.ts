@@ -12,6 +12,6 @@ test('Google button width follows its container within GIS limits', () => {
 
 test('fallback copy names the likely causes and the remedy', () => {
 	expect(GIS_FALLBACK_MESSAGE).toBe(
-		"Google sign-in couldn't load. Check your connection or content blocker, then reload."
+		'Your browser or a content blocker stopped accounts.google.com. Allow it, or turn off the blocker for this site, then reload.'
 	);
 });

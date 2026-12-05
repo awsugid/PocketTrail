@@ -68,6 +68,25 @@ async function runChecks() {
 		`${noSessionLedger.status} ${noSessionLedger.headers.get('location')}`
 	);
 
+	// ------------------------------------------------- return path survives sign-in
+	const deepLinker = new Client();
+	await deepLinker.get('/org/demo-jakarta/transactions/1');
+	const deepCsrf = extractCsrf(await (await deepLinker.get('/login')).text());
+	const resumed = await deepLinker.postForm('/login?/dev', { csrf_token: deepCsrf ?? '', user_id: 'alice' });
+	check(
+		'sign-in returns to the deep link that asked for it',
+		resumed.status === 303 && resumed.headers.get('location') === '/org/demo-jakarta/transactions/1',
+		`${resumed.status} ${resumed.headers.get('location')}`
+	);
+	const offsite = new Client();
+	const offsiteCsrf = extractCsrf(await (await offsite.get('/login')).text());
+	const offsiteLogin = await offsite.postForm('/login?/dev', { csrf_token: offsiteCsrf ?? '', user_id: 'alice', next: '//evil.example/steal' });
+	check(
+		'an off-site return path is ignored after sign-in',
+		offsiteLogin.status === 303 && offsiteLogin.headers.get('location') === '/',
+		`${offsiteLogin.status} ${offsiteLogin.headers.get('location')}`
+	);
+
 	// ------------------------------------------------------------- fixture sign-in
 	const alice = new Client();
 	const loginPage = await alice.get('/login');
@@ -306,7 +325,7 @@ async function runChecks() {
 	});
 	check(
 		'a tampered session signature is rejected as unauthenticated',
-		tampered.status === 303 && tampered.headers.get('location') === '/login',
+		tampered.status === 303 && tampered.headers.get('location') === '/login?notice=expired',
 		`${tampered.status} ${tampered.headers.get('location')}`
 	);
 
@@ -318,7 +337,7 @@ async function runChecks() {
 	});
 	check(
 		'a session signed with another key is rejected',
-		wrongKey.status === 303 && wrongKey.headers.get('location') === '/login',
+		wrongKey.status === 303 && wrongKey.headers.get('location') === '/login?notice=expired',
 		`${wrongKey.status} ${wrongKey.headers.get('location')}`
 	);
 
@@ -339,7 +358,7 @@ async function runChecks() {
 	});
 	check(
 		'a correctly signed but expired session is rejected',
-		expired.status === 303 && expired.headers.get('location') === '/login',
+		expired.status === 303 && expired.headers.get('location') === '/login?notice=expired',
 		`${expired.status} ${expired.headers.get('location')}`
 	);
 
@@ -357,7 +376,7 @@ async function runChecks() {
 	});
 	check(
 		'a signed payload with a substituted CSRF token is rejected',
-		forgedCsrf.status === 303 && forgedCsrf.headers.get('location') === '/login',
+		forgedCsrf.status === 303 && forgedCsrf.headers.get('location') === '/login?notice=expired',
 		`${forgedCsrf.status} ${forgedCsrf.headers.get('location')}`
 	);
 
@@ -397,7 +416,7 @@ async function runChecks() {
 	);
 	check(
 		'the login page carries a noscript Google sign-in fallback',
-		/<noscript>[\s\S]*Google sign-in couldn't load\. Check your connection or content blocker, then reload\.[\s\S]*<\/noscript>/.test(
+		/<noscript>[\s\S]*Your browser or a content blocker stopped accounts\.google\.com\.[\s\S]*<\/noscript>/.test(
 			publicLoginPage.body.replaceAll('&#39;', "'").replaceAll('&apos;', "'")
 		),
 		publicLoginPage.body.slice(-600)
@@ -422,7 +441,7 @@ async function runChecks() {
 	const logout = await alice.postForm('/logout', { csrf_token: sessionCsrf ?? '' });
 	check(
 		'logout with the session token redirects to sign-in',
-		logout.status === 303 && logout.headers.get('location') === '/login',
+		logout.status === 303 && logout.headers.get('location') === '/login?notice=signed-out',
 		`${logout.status} ${logout.headers.get('location')}`
 	);
 	check(

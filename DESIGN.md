@@ -267,6 +267,43 @@ one button. Counts and flags replace descriptions: "2 mappings", "1 without owne
 Icons are the authored set in `Icon.svelte` (24px grid, 1.6 stroke, round caps),
 drawn at 14, 16 or 18px beside text and 22px beside a page title.
 
+## Brand
+
+**Mark ("Pocket P").** A P whose bowl is a closed pocket with an opening slot;
+the stem continues as a dotted trail ending in an amber dot, the next step.
+Geometry lives once in `src/lib/brand/mark.ts` (32 grid, 2.5 stroke, round caps)
+and renders through `BrandMark.svelte` (`tone="tile"`: ink tile, paper glyph,
+trail-on-ink dot; `tone="paper"`: white tile, ink glyph, trail dot, for dark
+surfaces). At 16px and below it switches to the optical variant: heavier stroke,
+no slot, one amber dot. The mark is identity only: the `pocket` icon stays the
+Pockets icon and is never the logo. `BrandLockup.svelte` sets the mark beside
+"PocketTrail" (700, -0.025em); PocketTrail never truncates.
+
+**Roles.** `--brand-ink` #27272a (tile, auth plane, primary), `--brand-paper`
+#fafafa, `--brand-trail` #b45309 (trail dot and accent on light),
+`--brand-trail-on-ink` #f0b36b, `--brand-trail-wash` #f3d9bf (monograms, quiet
+fills), `--brand-settled` #176343 (approved/settled status only, never
+decoration). They alias the matching interface tokens. Type stays the system
+stack.
+
+**Assets.** `npm run brand:assets` (scripts/brand-assets.mjs) regenerates
+`static/` favicon.svg/.ico, apple-touch-icon, icon-192/512 + maskable and
+og-image.png (1200×630) from the mark; the outputs are committed. Link previews
+are generic and never carry organization data.
+
+**Auth frame.** Every pre-auth and error page uses `AuthFrame.svelte`: at
+≥1024px an ink plane (lockup, dotted trail, "Community finances, explained.",
+three trust points) beside a 400px paper column (520px for consent); narrower,
+an ink top band with the lockup. Pages before sign-in never name an
+organization (ADR 0009); the invitation page may, because the token proves the
+invite. Organizations without a logo get an initials monogram
+(`orgInitials()`, trail-wash tile) in auth pages and emails.
+
+**Email.** All mail uses the shell in `src/lib/server/email_layout.ts`: a 3px
+trail top border, a header with the PocketTrail mark (a table cell, no image),
+a hairline, then the organization monogram (or its `orgLogoUrl` image) and
+name, and a grey footer "PocketTrail · Organization". Plain-text parts stay.
+
 ## Do's and Don'ts
 
 ### Do:

@@ -35,13 +35,20 @@ describe('invitation email', () => {
 		}
 	});
 
-	it('centers the wordmark, content, button and footer with email-compatible alignment', () => {
+	it('uses the shared branded shell: PocketTrail lockup, organization monogram, trail accent', () => {
 		const { html } = invitationMessage(invitation);
-		expect(html).toContain('text-align:center;">PocketTrail</td>');
-		expect(html).toContain('<tr><td align="center" style="padding:32px 24px;text-align:center;">');
-		expect(html).toContain('<table role="presentation" align="center"');
-		expect(html).toContain('style="margin:0 auto;"');
-		expect(html).toContain('padding:20px 24px 0;font-size:12px;line-height:20px;color:#62626b;text-align:center;');
+		expect(html).toContain('white-space:nowrap;">PocketTrail</td>');
+		expect(html).toContain('border-top:3px solid #b45309');
+		// No uploaded logo: the organization gets its initials, not an image.
+		expect(html).toContain('>SC</td>');
+		expect(html).toContain('Synthetic Community</td>');
+		expect(html).toContain('PocketTrail · Synthetic Community');
+	});
+
+	it('shows an uploaded organization logo when one is given', () => {
+		const { html } = invitationMessage({ ...invitation, orgLogoUrl: 'https://pocket.example.test/org-logo/synthetic.png' });
+		expect(html).toContain('<img src="https://pocket.example.test/org-logo/synthetic.png"');
+		expect(html).not.toContain('>SC</td>');
 	});
 
 	it('escapes organization, role, mailbox and link data before inserting HTML', () => {

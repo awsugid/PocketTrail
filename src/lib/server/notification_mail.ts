@@ -31,6 +31,7 @@ import { parseRolePermissions } from './permissions';
 import { counterpartyDisplay } from './ledger';
 import { sendSmtp, smtpConfig, SmtpError, type SmtpConnect, type SmtpMessage } from './smtp';
 import { usableBaseUrl, workerConnect, type MailEnv } from './invitation_mail';
+import { brandedEmailHtml, emailButtonHtml, escapeHtml } from './email_layout';
 
 /** Delivery attempts per row before it is left for good. */
 export const MAX_ATTEMPTS = 3;
@@ -72,12 +73,8 @@ export interface AssignmentItem {
 interface OrgRef {
 	name: string;
 	slug: string;
-}
-
-function escapeHtml(value: string): string {
-	return value.replace(/[&<>"']/g, (character) => ({
-		'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-	})[character]!);
+	/** Uploaded organization logo (public URL) for the email header, if any. */
+	logoUrl?: string;
 }
 
 const txnUrl = (baseUrl: string, slug: string, txnId: number) =>
@@ -89,10 +86,11 @@ function inviteText(org: OrgRef, recipient: Recipient, baseUrl: string): string 
 
 function inviteHtml(org: OrgRef, recipient: Recipient, baseUrl: string): string {
 	const login = escapeHtml(`${baseUrl}/login`);
-	return `<tr><td style="padding:0 24px 24px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#fdf6ec;border:1px solid #f1d9b8;border-radius:8px;"><tr><td style="padding:16px;font-size:14px;line-height:22px;color:#18181b;">You've been invited to <strong>${escapeHtml(org.name)}</strong> on PocketTrail. To accept the invitation and add details, sign in with Google using <strong style="word-break:break-all;">${escapeHtml(recipient.email)}</strong> at <a href="${login}" style="color:#9a4614;text-decoration:underline;">${login}</a>.</td></tr></table></td></tr>`;
+	return `<tr><td style="padding:0 24px 24px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#fff2e8;border:1px solid #f3d9bf;border-radius:8px;"><tr><td style="padding:16px;font-size:14px;line-height:22px;color:#18181b;">You've been invited to <strong>${escapeHtml(org.name)}</strong> on PocketTrail. To accept the invitation and add details, sign in with Google using <strong style="word-break:break-all;">${escapeHtml(recipient.email)}</strong> at <a href="${login}" style="color:#9a4614;text-decoration:underline;">${login}</a>.</td></tr></table></td></tr>`;
 }
 
 interface Layout {
+	org: OrgRef;
 	title: string;
 	preheader: string;
 	heading: string;
@@ -103,48 +101,20 @@ interface Layout {
 	footer: string;
 }
 
-/** Same self-contained styling as invitation_email.ts: inline styles,
- * presentation tables, no remote images/fonts/tracking. */
+/** Notification body inside the shared branded shell (email_layout.ts). */
 function layoutHtml(l: Layout): string {
-	const button = l.button
-		? `<table role="presentation" align="center" cellspacing="0" cellpadding="0" border="0" style="margin:24px auto 0;">
-<tr><td align="center" bgcolor="#27272a" style="border-radius:6px;mso-padding-alt:14px 24px;">
-<a href="${escapeHtml(l.button.url)}" style="display:inline-block;padding:14px 24px;border:1px solid #27272a;border-radius:6px;font-size:16px;line-height:22px;font-weight:700;color:#ffffff;text-decoration:none;">${escapeHtml(l.button.label)}</a>
-</td></tr>
-</table>`
-		: '';
-	return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(l.title)}</title>
-</head>
-<body style="margin:0;padding:0;background-color:#fafafa;color:#18181b;font-family:Arial,Helvetica,sans-serif;-webkit-text-size-adjust:100%;">
-<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">${escapeHtml(l.preheader)}</div>
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#fafafa;table-layout:fixed;">
-<tr><td align="center" style="padding:32px 16px;">
-<!--[if mso]><table role="presentation" width="560" cellspacing="0" cellpadding="0" border="0"><tr><td><![endif]-->
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;table-layout:fixed;background-color:#ffffff;border:1px solid #e4e4e7;border-radius:12px;">
-<tr><td align="center" style="padding:24px;border-bottom:1px solid #e4e4e7;font-size:18px;line-height:24px;font-weight:700;color:#27272a;text-align:center;">PocketTrail</td></tr>
-<tr><td style="padding:32px 24px;">
-<h1 style="margin:0 0 16px;font-size:24px;line-height:32px;font-weight:700;letter-spacing:-0.4px;color:#18181b;text-align:center;">${escapeHtml(l.heading)}</h1>
-<p style="margin:0 0 16px;font-size:16px;line-height:26px;color:#62626b;text-align:center;">${l.introHtml}</p>
+	return brandedEmailHtml({
+		title: l.title,
+		preheader: l.preheader,
+		orgName: l.org.name,
+		orgLogoUrl: l.org.logoUrl,
+		bodyHtml: `<h1 style="margin:0 0 12px;font-size:22px;line-height:30px;font-weight:700;letter-spacing:-0.4px;color:#18181b;">${escapeHtml(l.heading)}</h1>
+<p style="margin:0 0 16px;font-size:15px;line-height:24px;color:#62626b;">${l.introHtml}</p>
 ${l.contentHtml}
-${button}
-</td></tr>
-${l.inviteHtml}
-</table>
-<!--[if mso]></td></tr></table><![endif]-->
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;table-layout:fixed;">
-<tr><td align="center" style="padding:20px 24px 0;font-size:12px;line-height:20px;color:#62626b;text-align:center;">
-<p style="margin:0;">${escapeHtml(l.footer)}</p>
-</td></tr>
-</table>
-</td></tr>
-</table>
-</body>
-</html>`;
+${l.button ? emailButtonHtml(l.button.url, l.button.label) : ''}`,
+		extraRowsHtml: l.inviteHtml,
+		footerNote: l.footer
+	});
 }
 
 const linkStyle = 'color:#9a4614;text-decoration:underline;word-break:break-all;overflow-wrap:anywhere;';
@@ -176,13 +146,14 @@ export function assignmentMessage(org: OrgRef, recipient: Recipient, items: read
 <td align="right" style="padding:10px 0 10px 8px;border-top:1px solid #e4e4e7;font-size:14px;line-height:20px;color:#18181b;white-space:nowrap;text-align:right;vertical-align:top;font-weight:700;">${escapeHtml(line.amountLabel)}</td>
 </tr>`).join('\n');
 	const moreHtml = more > 0
-		? `<p style="margin:12px 0 0;font-size:14px;line-height:22px;color:#62626b;text-align:center;">…and ${more} more.</p>`
+		? `<p style="margin:12px 0 0;font-size:14px;line-height:22px;color:#62626b;">…and ${more} more.</p>`
 		: '';
 	return {
 		to: recipient.email,
 		subject,
 		body: text,
 		html: layoutHtml({
+			org,
 			title: subject,
 			preheader: `${count} ${noun} your documentation in ${org.name}.`,
 			heading: count === 1 ? 'A transaction needs your documentation' : `${count} transactions need your documentation`,
@@ -207,11 +178,12 @@ export function mentionMessage(org: OrgRef, recipient: Recipient, txnId: number,
 		subject,
 		body: text,
 		html: layoutHtml({
+			org,
 			title: subject,
 			preheader: `You were mentioned in ${org.name}.`,
 			heading: 'You were mentioned',
 			introHtml: `Someone mentioned you in a discussion in <strong style="color:#18181b;">${escapeHtml(org.name)}</strong>.`,
-			contentHtml: `<p style="margin:0;font-size:12px;line-height:20px;text-align:center;"><a href="${escapeHtml(url)}" style="${linkStyle}">${escapeHtml(url)}</a></p>`,
+			contentHtml: `<p style="margin:0;font-size:12px;line-height:20px;"><a href="${escapeHtml(url)}" style="${linkStyle}">${escapeHtml(url)}</a></p>`,
 			button: { url, label: 'Read the discussion' },
 			inviteHtml: recipient.invited ? inviteHtml(org, recipient, baseUrl) : '',
 			footer: 'The discussion stays in PocketTrail; this email does not include it.'
@@ -233,14 +205,41 @@ export function purposeMessage(org: OrgRef, recipient: Recipient, purposeId: num
 		subject,
 		body: text,
 		html: layoutHtml({
+			org,
 			title: subject,
 			preheader: `${fact} in ${org.name}.`,
 			heading: assigned ? 'A purpose needs you' : 'New discussion message',
 			introHtml: `${escapeHtml(fact)} in <strong style="color:#18181b;">${escapeHtml(org.name)}</strong>.`,
-			contentHtml: `<p style="margin:0;font-size:12px;line-height:20px;text-align:center;"><a href="${escapeHtml(url)}" style="${linkStyle}">${escapeHtml(url)}</a></p>`,
+			contentHtml: `<p style="margin:0;font-size:12px;line-height:20px;"><a href="${escapeHtml(url)}" style="${linkStyle}">${escapeHtml(url)}</a></p>`,
 			button: { url, label: assigned ? 'Open the purpose' : 'Read the discussion' },
 			inviteHtml: recipient.invited ? inviteHtml(org, recipient, baseUrl) : '',
 			footer: 'The details stay in PocketTrail; this email does not include them.'
+		})
+	};
+}
+
+/** Explanation request for members who may only explain their own expenses:
+ * one link to My work, no amounts, counterparties or transaction links. */
+export function explainMessage(org: OrgRef, recipient: Recipient, baseUrl: string): SmtpMessage {
+	const url = `${baseUrl}/org/${encodeURIComponent(org.slug)}/actions`;
+	const subject = `Please explain your assigned expenses — ${org.name}`;
+	let text = `Why did these expenses happen? Please explain their purpose in My work: ${url}\n`;
+	if (recipient.invited) text += `\n${inviteText(org, recipient, baseUrl)}\n`;
+	text += '\nFinancial details stay in PocketTrail; this email carries none.\n';
+	return {
+		to: recipient.email,
+		subject,
+		body: text,
+		html: layoutHtml({
+			org,
+			title: subject,
+			preheader: `Some expenses in ${org.name} need your explanation.`,
+			heading: 'Why did these expenses happen?',
+			introHtml: `Please explain the purpose of the expenses assigned to you in <strong style="color:#18181b;">${escapeHtml(org.name)}</strong>.`,
+			contentHtml: '',
+			button: { url, label: 'Open My work' },
+			inviteHtml: recipient.invited ? inviteHtml(org, recipient, baseUrl) : '',
+			footer: 'Financial details stay in PocketTrail; this email carries none.'
 		})
 	};
 }
@@ -267,18 +266,19 @@ export function digestMessage(org: OrgRef, recipient: Recipient, txnIds: readonl
 	if (recipient.invited) text += `\n${inviteText(org, recipient, baseUrl)}\n`;
 	text += '\nFinancial details stay in PocketTrail; this email carries none.\n';
 	const list = urls
-		.map((url) => `<li style="margin:0 0 8px;font-size:13px;line-height:20px;"><a href="${escapeHtml(url)}" style="${linkStyle}">${escapeHtml(url)}</a></li>`)
+		.map((url, index) => `<tr><td width="20" valign="top" style="padding:${index ? '12px' : '0'} 0 12px;${index ? 'border-top:1px solid #e4e4e7;' : ''}"><div style="width:7px;height:7px;margin-top:7px;border-radius:4px;background-color:#b45309;font-size:0;line-height:0;">&nbsp;</div></td><td style="padding:${index ? '12px' : '0'} 0 12px;${index ? 'border-top:1px solid #e4e4e7;' : ''}"><p style="margin:0;font-size:15px;line-height:22px;font-weight:700;color:#18181b;">Add documentation</p><p style="margin:2px 0 0;font-size:12px;line-height:18px;"><a href="${escapeHtml(url)}" style="${linkStyle}">${escapeHtml(url)}</a></p></td></tr>`)
 		.join('\n');
 	return {
 		to: recipient.email,
 		subject,
 		body: text,
 		html: layoutHtml({
+			org,
 			title: subject,
 			preheader: `${txnIds.length} item(s) still await your documentation in ${org.name}.`,
-			heading: 'Weekly documentation digest',
+			heading: 'Your weekly digest',
 			introHtml: `<strong style="color:#18181b;">${txnIds.length}</strong> item(s) still await your documentation in <strong style="color:#18181b;">${escapeHtml(org.name)}</strong>.`,
-			contentHtml: list ? `<ul style="margin:0;padding:0 0 0 20px;color:#62626b;">\n${list}\n</ul>` : '',
+			contentHtml: list ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="table-layout:auto;">\n${list}\n</table>` : '',
 			button: { url: `${baseUrl}/org/${encodeURIComponent(org.slug)}`, label: 'Open PocketTrail' },
 			inviteHtml: recipient.invited ? inviteHtml(org, recipient, baseUrl) : '',
 			footer: 'Financial details stay in PocketTrail; this email carries none.'
@@ -344,8 +344,7 @@ export function messageFor(job: EmailJob, baseUrl: string): SmtpMessage {
 	const org = { name: first.org_name, slug: first.org_slug };
 	const recipient = { email: first.email, name: first.name, invited: first.invited !== 0 };
 	if (parseRolePermissions(first.role_permissions ?? '[]').has('ExplainOwnActions')) {
-		const url = `${baseUrl}/org/${encodeURIComponent(first.org_slug)}/actions`;
-		return { to: recipient.email, subject: `Please explain your assigned expenses — ${org.name}`, body: `Why did these expenses happen? Please explain their purpose in your assigned Actions: ${url}\n${recipient.invited ? inviteText(org, recipient, baseUrl) : ''}`, html: `<p>Why did these expenses happen? Please explain their purpose.</p><p><a href="${escapeHtml(url)}">Open assigned Actions</a></p>${recipient.invited ? `<p>${escapeHtml(inviteText(org,recipient,baseUrl))}</p>` : ''}` };
+		return explainMessage(org, recipient, baseUrl);
 	}
 	if (job.kind === 'assignment') {
 		return assignmentMessage(org, recipient, job.rows.map((row) => ({

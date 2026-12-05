@@ -319,6 +319,9 @@ export interface InvitationDetail {
 	roleName: string;
 	/** ISO-8601 UTC instant. */
 	expiresAt: string;
+	/** Who sent it, shown so the invitee can recognise a genuine invitation. */
+	inviterName: string;
+	inviterEmail: string;
 }
 
 /** Still-open invitation details for display (org/role names joined). */
@@ -329,7 +332,7 @@ export async function pendingFor(
 ): Promise<InvitationDetail | null> {
 	const row = await qOne<Omit<InvitationDetail, 'expiresAt'> & { expiresAt: number }>(
 		db,
-		'SELECT i.email,o.name AS orgName,r.name AS roleName,i.expires_at AS expiresAt FROM invitations i JOIN organizations o ON o.id=i.org_id JOIN roles r ON r.id=i.role_id AND r.org_id=i.org_id WHERE i.id=?1 AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>?2',
+		'SELECT i.email,o.name AS orgName,r.name AS roleName,i.expires_at AS expiresAt,COALESCE(u.name,\'\') AS inviterName,COALESCE(u.email,\'\') AS inviterEmail FROM invitations i JOIN organizations o ON o.id=i.org_id JOIN roles r ON r.id=i.role_id AND r.org_id=i.org_id LEFT JOIN users u ON u.id=i.invited_by WHERE i.id=?1 AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>?2',
 		[id, now]
 	);
 	return row ? { ...row, expiresAt: isoAt(row.expiresAt) } : null;

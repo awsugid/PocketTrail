@@ -157,6 +157,11 @@ export function submit(form: HTMLFormElement, options: SubmitOptions = {}) {
 			if (button) button.disabled = false;
 			if (result.type === 'redirect') {
 				if (current.reset) form.reset();
+				// An OAuth decision returns to the client's own site: leave the app.
+				if (new URL(result.location, location.href).origin !== location.origin) {
+					location.assign(result.location);
+					return;
+				}
 				await goto(result.location, { refreshAll: true, reset: false });
 			} else if (result.type === 'error') {
 				const status = result.status ?? 500;
