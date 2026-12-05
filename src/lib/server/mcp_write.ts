@@ -16,9 +16,10 @@ export async function delegationContext(event:RequestEvent,c:Credential){
  return ctx;
 }
 export async function mcpWrite(event:RequestEvent,c:Credential,name:string,args:Record<string,unknown>){
- const scope=name==='set_income_notes'?'income:write':['allocate_transaction','approve_purpose','request_purpose_changes'].includes(name)?'purposes:write':'tags:write';
+ const scope=name==='set_income_notes'?'income:write':['allocate_transaction','approve_purpose','request_purpose_changes','approve_expense','request_expense_changes'].includes(name)?'purposes:write':'tags:write';
  if(!c.scopes?.includes(scope))throw error(403,'Delegated scope denied.');
- const reviewing=['approve_purpose','request_purpose_changes'].includes(name);
+ const expenseReviewing=['approve_expense','request_expense_changes'].includes(name);
+ const reviewing=expenseReviewing || ['approve_purpose','request_purpose_changes'].includes(name);
   const allowed=reviewing?['id','revision','note']:name==='set_income_notes'?['id','revision','notes']:name==='allocate_transaction'?['id','revision','allocations','justification']:['id','revision','tag','remove_tag'];
  if(Object.keys(args).some(k=>!allowed.includes(k)) || !Number.isSafeInteger(args.id) || Number(args.id)<1 || !Number.isSafeInteger(args.revision) || Number(args.revision)<0)throw error(400,'Valid transaction ID and current revision required.');
  const ctx=await delegationContext(event,c);
@@ -42,6 +43,14 @@ export async function mcpWrite(event:RequestEvent,c:Credential,name:string,args:
  if(args.tag!==undefined){if(typeof args.tag!=='string')throw error(400,'Invalid tag.');form.set('tag',args.tag);}
  else {if(!Number.isSafeInteger(args.remove_tag)||Number(args.remove_tag)<1)throw error(400,'Invalid tag ID.');form.set('remove_tag',String(args.remove_tag));}
  }
+ if(expenseReviewing) {
+ try {
+ const review=await (await import('./expense_reviews')).decideExpense(ctx,Number(args.id),Number(args.revision),String(args.note),name==='request_expense_changes');
+ return {actorType:'AI',onBehalfOf:ctx.user.name,transactionId:args.id,review};
+ } catch(cause) { if(isHttpError(cause)) throw cause; throw error(409,'Delegation changed or write failed; reload authorization and review before retrying.'); }
+ }
  try{if(reviewing)await (await import('./purposes')).reviewPurpose(ctx,Number(args.id),form,name==='request_purpose_changes');else if(name==='set_income_notes')await saveDetails(ctx,Number(args.id),form);else if(name==='allocate_transaction')await saveAllocations(ctx,Number(args.id),form);else await saveTag(ctx,Number(args.id),form);}catch(cause){if(!isRedirect(cause)){if(isHttpError(cause))throw cause;throw error(409,'Delegation changed or write failed; reload authorization and transaction before retrying.');}}
- return {actorType:'AI',onBehalfOf:ctx.user.name,...(reviewing?{purposeId:args.id}:{transactionId:args.id}),revision:Number(args.revision)+1};
+ // Triggers may bump the revision again (review invalidation), so report the stored value.
+ const fresh=await ctx.db.prepare(reviewing?'SELECT revision FROM purposes WHERE id=?1 AND org_id=?2':'SELECT revision FROM transactions WHERE id=?1 AND org_id=?2').bind(Number(args.id),ctx.org.id).first<{revision:number}>();
+ return {actorType:'AI',onBehalfOf:ctx.user.name,...(reviewing?{purposeId:args.id}:{transactionId:args.id}),revision:fresh?.revision ?? Number(args.revision)+1};
 }

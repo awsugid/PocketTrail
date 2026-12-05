@@ -7,7 +7,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LIST_SQL } from '../src/lib/server/ledger';
-import { owedPurposeState, submittedPurposeTasks, INSERT_PURPOSE_NOTICE_SQL } from '../src/lib/server/purposes';
+import { owedPurposeState, INSERT_PURPOSE_NOTICE_SQL } from '../src/lib/server/purposes';
+import { expenseReview } from '../src/lib/server/expense_reviews';
 import { digestTargets } from '../src/lib/server/settings';
 import { wrapSqlite } from './helpers/sqlite';
 
@@ -179,15 +180,13 @@ describe('purpose-derived documentation chasing', () => {
 		expect(chased).toEqual(['one:3,1']);
 	});
 
-	it('submittedPurposeTasks exclude every current or historical responsible', async () => {
-		run("UPDATE purposes SET status = 'submitted'");
-		const tasks = await submittedPurposeTasks(d1(), 1);
-		expect(tasks.map((task) => task.purposeName).sort()).toEqual(['Food', 'T-Shirts']);
-		const food = tasks.find((task) => task.purposeName === 'Food')!;
-		expect(food.excluded).toContain(1); // inherited transaction member
-		const shirts = tasks.find((task) => task.purposeName === 'T-Shirts')!;
-		expect(shirts.excluded).toContain(2); // purpose member from the split override
-		expect(shirts.excluded).toContain(1); // transaction responsible history
+	it('one expense review excludes all allocation responsibles', async () => {
+		run("UPDATE purposes SET status='submitted'");
+		run("INSERT INTO expense_review_requests(id,org_id,transaction_id,revision,requested_at,requested_by_membership_id) VALUES('round',1,1,0,1000,1)");
+		const review=await expenseReview(d1(),1,1,[1]);
+		expect(review.state).toBe('no_eligible_reviewer');
+		expect(review.excludedReviewers.map(r=>r.membershipId).sort()).toEqual([1,2]);
+		expect(review.viewerCanDecide).toBe(false);
 	});
 });
 

@@ -19,6 +19,7 @@ import {
 export const load: PageServerLoad = async (event) => {
 	const ctx = await requireMember(event, event.params.slug, ['ViewTransactions', 'UpdateStock']);
 	const showArchived = event.url.searchParams.get('archived') === '1';
+	const selectedItemId = Number(event.url.searchParams.get('adjust')) || null;
 	const [items, levels, locations] = await Promise.all([
 		inventoryItems(ctx.db, ctx.org.id, true),
 		inventoryLevels(ctx.db, ctx.org.id),
@@ -36,6 +37,7 @@ export const load: PageServerLoad = async (event) => {
 		shell: await shellContext(ctx),
 		message: event.url.searchParams.get('msg') ?? '',
 		showArchived,
+		selectedItemId: items.some((item) => item.id === selectedItemId && item.archived_at === null) ? selectedItemId : null,
 		stockItems: items.filter((item) => item.archived_at === null),
 		items: items.filter((item) => (item.archived_at !== null) === showArchived).map((item) => ({
 			id: item.id,

@@ -110,7 +110,7 @@ warm accent carries focus, selection and small navigation details. Links remain
 charcoal, with warm hover emphasis. Zinc hairlines separate white work surfaces.
 
 Shell colors are the `nav-*` tokens (charcoal); `--topbar-h` and `--shadow-menu`
-are the shared layout and elevation tokens. `--muted` aliases secondary text.
+are the shared layout and elevation tokens. `--muted` aliases secondary text; Tailwind `--color-muted` uses the surface token. `--accent` is the warm accent, while Tailwind `--color-accent` uses the neutral surface token. `--color-input` uses `--control-edge`.
 
 Two zinc tones, two jobs. `border` and `border-strong` are separators and
 decoration. `control-edge` (`#8f8f94`, 3.2:1 on `surface`, 3.1:1 on `bg`) is the
@@ -139,10 +139,7 @@ charcoal 208px sidebar sits under it, with no outer gutter or max-width wrapper.
 Only the work area is bounded (1360px, 24px vertical / 32px horizontal inset),
 so financial tables still use the width. Account pages (organizations, platform)
 use the same topbar without a sidebar. At 1100px the sidebar contracts to a 64px
-icon rail (labels stay in the accessibility tree and as tooltips). At 800px it
-becomes an overlay drawer over a scrim, opened by the topbar Menu button: focus
-moves to its first link, Escape, the scrim and any link close it, and focus
-returns to the button. The organization switcher stays visible in the topbar.
+icon rail (labels stay in the accessibility tree and as tooltips). At 800px it becomes an overlay drawer over a scrim. Below 768px a bottom navigation bar offers My work, Ledger, Add, Purposes and More; More opens the drawer. Focus moves to its first link, Escape, the scrim and any link close it, and focus returns to the trigger. The organization switcher stays visible in the topbar.
 At 480px the main inset reduces, forms stay linear and split-purpose rows stack.
 Target minimum viewport: 320px.
 

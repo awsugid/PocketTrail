@@ -9,7 +9,7 @@ import { csrfFrom, postMultipart, signIn, statement, syntheticPdf } from './_uti
 
 /** The ledger row (one <tr>) mentioning `needle`, or ''. */
 function rowWith(html, needle) {
-	const body = html.match(/<tbody>[\s\S]*?<\/tbody>/)?.[0] ?? '';
+	const body = html.match(/<tbody[^>]*>[\s\S]*?<\/tbody>/)?.[0] ?? '';
 	return body.split('<tr').find((row) => row.includes(needle)) ?? '';
 }
 

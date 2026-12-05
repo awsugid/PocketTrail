@@ -8,8 +8,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import OrgShell from '#lib/components/OrgShell.svelte';
-	import PageHead from '#lib/components/PageHead.svelte';
-	import SettingsNav from '#lib/components/SettingsNav.svelte';
+	import SettingsHeader from '#lib/components/settings/SettingsHeader.svelte';
 	import { submit } from '#lib/forms.ts';
 	import type { PageData } from './$types';
 
@@ -25,8 +24,7 @@
 </svelte:head>
 
 <OrgShell {...data.shell} active="settings">
-	<PageHead title="Pockets" icon="pocket" />
-	<SettingsNav current="pockets" can={s.can} slug={data.shell.org.slug} />
+	<SettingsHeader title="Pockets" icon="pocket" current="pockets" can={s.can} slug={data.shell.org.slug} />
 
 	{#if s.msg}<Notice tone="success">{s.msg}</Notice>{/if}
 
@@ -92,3 +90,10 @@
 		{/if}
 	</div>
 </OrgShell>
+
+<style>
+	.rows__sub :global(.icon) {
+		display: inline-block;
+		vertical-align: -2px;
+	}
+</style>

@@ -216,6 +216,7 @@ export async function shellContext(ctx: TenantContext) {
 		organizations,
 		access: {
 			finance: ctx.can('ViewTransactions'),
+			document: ctx.can('DocumentTransactions'),
 						actions: ctx.can('ViewTransactions') || ctx.can('ExplainOwnActions'),
 			inventory: ctx.can('ViewTransactions') || ctx.can('UpdateStock')
 		},
@@ -260,8 +261,28 @@ export async function requireMember(
 	}
 	const failure = authorize(members, roles, login.user.id, permission);
 	if (failure) throw error(403, `Access denied: ${authzMessage(failure)}.`);
-	const permissions = permissionsFor(members, roles, login.user.id);
+	return tenantContext(login, org, memberRows, roleRows);
+}
 
+/** Pure assembly of a per-organization context: permissions are derived from
+ * this organization's own membership and role rows only, so nothing held in
+ * another organization can leak in. Rows of another organization are rejected. */
+export function tenantContext(
+	login: LoginState,
+	org: OrgRow,
+	memberRows: MemberRow[],
+	roleRows: RoleRow[]
+): TenantContext {
+	if (memberRows.some((row) => row.org_id !== org.id) || roleRows.some((row) => row.org_id !== org.id)) {
+		throw new Error('Membership or role rows do not belong to the organization.');
+	}
+	const members: MemberRef[] = memberRows.map((row) => ({
+		userId: row.user_id,
+		roleId: row.role_id,
+		active: row.removed_at === null && row.invited === 0
+	}));
+	const roles: RoleRef[] = roleRows.map((row) => ({ id: row.id, permissions: row.permissions }));
+	const permissions = permissionsFor(members, roles, login.user.id);
 	return {
 		config: login.config,
 		session: login.session,

@@ -1,16 +1,62 @@
 <script lang="ts">
-	import Icon, { type IconName } from './Icon.svelte';
+	import { goto } from '$app/navigation';
+	import * as Select from './ui/select';
+	import { enhanced } from '#lib/controls.svelte.ts';
+	import SettingsIcon, { type SettingsIconName } from './settings/SettingsIcon.svelte';
+
+	export type SettingsSection =
+		| 'overview'
+		| 'pockets'
+		| 'routing'
+		| 'people'
+		| 'roles'
+		| 'notifications'
+		| 'email-history'
+		| 'ai-clients';
+
+	export interface SettingsCan {
+		roles: boolean;
+		members: boolean;
+		mappings: boolean;
+		notifications: boolean;
+		aiClients?: boolean;
+		emailHistory?: boolean;
+	}
 
 	interface Props {
 		slug: string;
-		current: 'overview' | 'pockets' | 'routing' | 'people' | 'roles' | 'notifications' | 'ai-clients' | 'email-history';
-		can: { roles: boolean; members: boolean; mappings: boolean; notifications: boolean; aiClients?: boolean; emailHistory?: boolean };
+		current: SettingsSection;
+		can: SettingsCan;
 	}
 
 	let { slug, current, can }: Props = $props();
 
-	// On narrow screens the tab row scrolls: keep the current tab visible
-	// (also after a resize) and flag hidden overflow so CSS can fade the edges.
+	const items = $derived(
+		(
+			[
+				{ key: 'overview', label: 'Overview', href: `/org/${slug}/settings`, icon: 'settings', show: true },
+				{ key: 'pockets', label: 'Pockets', href: `/org/${slug}/settings/pockets`, icon: 'pocket', show: true },
+				{ key: 'routing', label: 'Routing', href: `/org/${slug}/settings/routing`, icon: 'routing', show: can.mappings || can.roles },
+				{ key: 'people', label: 'People', href: `/org/${slug}/settings/people`, icon: 'people', show: can.members },
+				{ key: 'roles', label: 'Roles', href: `/org/${slug}/settings/roles`, icon: 'shield', show: can.roles },
+				{ key: 'notifications', label: 'Notifications', href: `/org/${slug}/settings/notifications`, icon: 'bell', show: can.notifications },
+				{ key: 'email-history', label: 'Email history', href: `/org/${slug}/settings/email-history`, icon: 'mail', show: can.emailHistory ?? false },
+				{ key: 'ai-clients', label: 'AI clients', href: `/org/${slug}/settings/ai-clients`, icon: 'plug', show: can.aiClients ?? false }
+			] satisfies Array<{ key: SettingsSection; label: string; href: string; icon: SettingsIconName; show: boolean }>
+		).filter((item) => item.show)
+	);
+
+	const childItems = $derived(items.filter((item) => item.key !== 'overview'));
+	const currentItem = $derived(items.find((item) => item.key === current) ?? items[0]);
+	const isChild = $derived(current !== 'overview');
+
+	function onSectionPick(nextKey: string) {
+		const target = items.find((item) => item.key === nextKey);
+		if (target && target.key !== current) {
+			void goto(target.href);
+		}
+	}
+
 	function tabs(nav: HTMLElement, _current?: string) {
 		const sync = () => {
 			nav.toggleAttribute('data-fade-start', nav.scrollLeft > 1);
@@ -32,27 +78,109 @@
 			}
 		};
 	}
-
-	const items = $derived(
-		(
-			[
-				{ key: 'ai-clients', label: 'AI clients', href: `/org/${slug}/settings/ai-clients`, icon: 'settings', show: can.aiClients ?? false },
-									{ key: 'overview', label: 'Overview', href: `/org/${slug}/settings`, icon: 'settings', show: true },
-				{ key: 'pockets', label: 'Pockets', href: `/org/${slug}/settings/pockets`, icon: 'pocket', show: true },
-				{ key: 'routing', label: 'Routing', href: `/org/${slug}/settings/routing`, icon: 'routing', show: can.mappings || can.roles },
-				{ key: 'people', label: 'People', href: `/org/${slug}/settings/people`, icon: 'people', show: can.members },
-				{ key: 'roles', label: 'Roles', href: `/org/${slug}/settings/roles`, icon: 'roles', show: can.roles },
-				{ key: 'notifications', label: 'Notifications', href: `/org/${slug}/settings/notifications`, icon: 'bell', show: can.notifications },
-								{ key: 'email-history', label: 'Email history', href: `/org/${slug}/settings/email-history`, icon: 'history', show: can.emailHistory ?? false }
-			] satisfies Array<{ key: string; label: string; href: string; icon: IconName; show: boolean }>
-		).filter((item) => item.show)
-	);
 </script>
 
-<nav class="tabs" aria-label="Settings sections" use:tabs={current}>
+{#if isChild}
+	<nav class="settings-mobile-nav" aria-label="Settings navigation">
+		<a class="settings-back" href="/org/{slug}/settings">
+			<SettingsIcon name="back" size={16} />
+			<span>Settings</span>
+		</a>
+		{#if enhanced.on}
+			<div class="settings-picker">
+				<Select.Root
+					type="single"
+					value={current}
+					items={childItems.map((item) => ({ value: item.key, label: item.label }))}
+					onValueChange={onSectionPick}
+				>
+					<Select.Trigger
+						class="settings-picker__trigger"
+						aria-label="Jump to settings section"
+					>
+						{currentItem?.label ?? 'Settings'}
+					</Select.Trigger>
+					<Select.Content>
+						{#each childItems as item (item.key)}
+							<Select.Item value={item.key} label={item.label}>{item.label}</Select.Item>
+						{/each}
+					</Select.Content>
+				</Select.Root>
+			</div>
+		{/if}
+	</nav>
+{/if}
+
+<nav
+	class="tabs settings-tabs"
+	class:settings-tabs--desktop-only={enhanced.on || !isChild}
+	aria-label="Settings sections"
+	use:tabs={current}
+>
 	{#each items as item (item.key)}
 		<a href={item.href} aria-current={current === item.key ? 'page' : undefined}>
-			<Icon name={item.icon} size={16} />{item.label}
+			<SettingsIcon name={item.icon} size={16} />{item.label}
 		</a>
 	{/each}
 </nav>
+
+<style>
+	.settings-mobile-nav {
+		display: none;
+	}
+
+	@media (max-width: 720px) {
+		.settings-mobile-nav {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			margin-bottom: 14px;
+		}
+
+		.settings-back {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			gap: 6px;
+			min-height: 44px;
+			padding: 0 14px;
+			border: 1px solid var(--border);
+			border-radius: 8px;
+			background: var(--surface);
+			color: var(--text);
+			font-size: 14px;
+			font-weight: 600;
+			text-decoration: none;
+			white-space: nowrap;
+			flex: none;
+			transition: background-color 120ms, border-color 120ms;
+		}
+
+		.settings-back:hover {
+			background: var(--surface-2);
+			border-color: var(--control-edge);
+		}
+
+		.settings-picker {
+			flex: 1;
+			min-width: 0;
+		}
+
+		.settings-picker :global(.settings-picker__trigger) {
+			width: 100%;
+			min-height: 44px;
+			height: 44px;
+			padding: 0 12px;
+			border-color: var(--control-edge);
+			border-radius: 8px;
+			background: var(--surface);
+			color: var(--text);
+			font-size: 14px;
+			font-weight: 500;
+		}
+
+		.settings-tabs--desktop-only {
+			display: none;
+		}
+	}
+</style>

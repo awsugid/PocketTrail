@@ -9,7 +9,6 @@
 	import OrgShell from '#lib/components/OrgShell.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
 	import { submit } from '#lib/forms.ts';
-	import { stack } from '#lib/table.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -21,7 +20,13 @@
 </svelte:head>
 
 <OrgShell {...data.shell} active="inventory">
-	<PageHead title="Inventory" icon="inventory" />
+	<PageHead title="Inventory" icon="inventory">
+		{#snippet actions()}
+			{#if data.can.updateStock && !data.showArchived}
+				<a class="btn btn--primary inventory-primary" href="#stock-change"><Icon name="plus" size={16} />Adjust stock</a>
+			{/if}
+		{/snippet}
+	</PageHead>
 
 	{#if data.message}<Notice tone="success">{data.message}</Notice>{/if}
 
@@ -32,53 +37,62 @@
 
 	<div class="stack">
 		<section class="panel" aria-labelledby="items-heading">
-			<div class="panel__head">
-				<Icon name="inventory" size={16} /><h2 id="items-heading">Items</h2>
+			<div class="panel__head inventory-head">
+				<Icon name="inventory" size={16} />
+				<h2 id="items-heading">Items</h2>
 				<span class="count">{data.items.length}</span>
+				{#if data.can.updateStock && !data.showArchived}
+					<a class="btn btn--sm section-add" href="#item-form"><Icon name="plus" size={14} />New item</a>
+				{/if}
 			</div>
 			{#if data.items.length === 0}
 				<Empty icon="inventory" title={data.showArchived ? 'No archived items' : 'No items yet'} inline />
 			{:else}
-				<div class="table-scroll">
-					<table class="ledger stack" use:stack>
-						<caption class="visually-hidden">Items with quantities per location</caption>
-						<thead>
-							<tr>
-								<th scope="col">Item</th>
-								<th scope="col">Holdings</th>
-								<th scope="col" class="cell--num">Total</th>
-							</tr>
-						</thead>
-						<tbody>
-							{#each data.items as item (item.id)}
-								<tr>
-									<td class="row-identity">
-										<a href="/org/{slug}/inventory/{item.id}">{item.name}</a>
-										{#if item.variant}<span class="cell__sub">{item.variant}</span>{/if}
+				<div class="inventory-cards">
+					{#each data.items as item (item.id)}
+						<article class="inventory-card">
+							<div class="inventory-card__top">
+								<div class="inventory-card__identity">
+									<div class="inventory-card__title">
+										<a class="inventory-card__name" href="/org/{slug}/inventory/{item.id}">{item.name}</a>
+										{#if item.variant}<span class="badge badge--muted">{item.variant}</span>{/if}
 										{#if item.archived}<span class="badge badge--muted">Archived</span>{/if}
-									</td>
-									<td data-label="Holdings">
-										{#if item.levels.length === 0}
-											<span class="muted">—</span>
-										{:else}
-											<ul class="holdings">
-												{#each item.levels as level (level.locationId)}
-													<li><strong>{level.qty}</strong> · {level.locationName}</li>
-												{/each}
-											</ul>
-										{/if}
-									</td>
-									<td class="cell--num" data-label="Total"><strong>{item.totalQty}</strong></td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
+									</div>
+									<p class="inventory-card__summary">{item.totalQty} in stock · {item.levels.length} {item.levels.length === 1 ? 'location' : 'locations'}</p>
+								</div>
+								{#if data.can.updateStock && !item.archived}
+									<a class="btn btn--sm inventory-card__action" href="/org/{slug}/inventory?adjust={item.id}#stock-change">
+										Adjust stock<span class="visually-hidden"> for {item.name}{item.variant ? ` (${item.variant})` : ''}</span>
+									</a>
+								{/if}
+							</div>
+							{#if item.levels.length > 0}
+								<ul class="inventory-holdings" aria-label="Holdings by location or holder">
+									{#each item.levels as level (level.locationId)}
+										<li>
+											<span>{level.locationName}</span>
+											<strong>{level.qty} {level.qty === 1 ? 'unit' : 'units'}</strong>
+										</li>
+									{/each}
+								</ul>
+							{:else}
+								<p class="muted inventory-card__empty">No stock recorded</p>
+							{/if}
+						</article>
+					{/each}
 				</div>
 			{/if}
 		</section>
 
 		<section class="panel" aria-labelledby="locations-heading">
-			<div class="panel__head"><Icon name="org" size={16} /><h2 id="locations-heading">Locations</h2><span class="count">{data.managedLocations.length}</span></div>
+			<div class="panel__head inventory-head">
+				<Icon name="org" size={16} />
+				<h2 id="locations-heading">Locations &amp; holders</h2>
+				<span class="count">{data.managedLocations.length}</span>
+				{#if data.can.updateStock && !data.showArchived}
+					<a class="btn btn--sm section-add" href="#location-form"><Icon name="plus" size={14} />New location</a>
+				{/if}
+			</div>
 			{#if data.managedLocations.length === 0}
 				<Empty icon="org" title={data.showArchived ? 'No archived locations' : 'No locations yet'} inline />
 			{:else}
@@ -126,14 +140,22 @@
 
 		{#if data.can.updateStock && !data.showArchived}
 			<div class="two-up">
-				<section class="panel" aria-labelledby="stock-heading">
-					<div class="panel__head"><Icon name="history" size={16} /><h2 id="stock-heading">Stock change</h2></div>
+				<section class="panel" id="stock-change" aria-labelledby="stock-heading">
+					<div class="panel__head"><Icon name="history" size={16} /><h2 id="stock-heading">Adjust stock</h2></div>
 					<div class="panel__body">
 						<form method="POST" action="?/updateStock" class="form" use:submit={{ reset: true }}>
 							<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 							<div class="field">
 								<Label for="stock-item">Item</Label>
-								<Select id="stock-item" name="item_id" items={data.stockItems.map((item) => ({ value: String(item.id), label: item.name + (item.variant ? ` — ${item.variant}` : '') }))} required />
+								{#key data.selectedItemId}
+									<Select
+										id="stock-item"
+										name="item_id"
+										value={data.selectedItemId ? String(data.selectedItemId) : ''}
+										items={data.stockItems.map((item) => ({ value: String(item.id), label: item.name + (item.variant ? ` — ${item.variant}` : '') }))}
+										required
+									/>
+								{/key}
 							</div>
 							<div class="field">
 								<Label for="stock-location">Location</Label>
@@ -161,7 +183,7 @@
 				</section>
 
 				<div class="stack">
-					<section class="panel" aria-labelledby="item-heading">
+					<section class="panel" id="item-form" aria-labelledby="item-heading">
 						<div class="panel__head"><Icon name="plus" size={16} /><h2 id="item-heading">New item</h2></div>
 						<div class="panel__body">
 							<form method="POST" action="?/addItem" class="form" use:submit={{ reset: true }}>
@@ -183,7 +205,7 @@
 						</div>
 					</section>
 
-					<section class="panel" aria-labelledby="location-heading">
+					<section class="panel" id="location-form" aria-labelledby="location-heading">
 						<div class="panel__head"><Icon name="org" size={16} /><h2 id="location-heading">New location</h2></div>
 						<div class="panel__body">
 							<form method="POST" action="?/addLocation" class="form" use:submit={{ reset: true }}>
@@ -203,3 +225,25 @@
 		{/if}
 	</div>
 </OrgShell>
+
+<style>
+	.inventory-head { flex-wrap: wrap; }
+	.inventory-head :global(.count) { margin-left: 0; }
+	.section-add { margin-left: auto; }
+	.inventory-cards { display: grid; gap: 12px; padding: 12px; }
+	.inventory-card { border: 1px solid var(--border); border-radius: var(--radius-panel); padding: 16px; background: var(--surface); }
+	.inventory-card__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px 16px; }
+	.inventory-card__identity { min-width: 0; }
+	.inventory-card__title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+	.inventory-card__name { font-weight: 650; }
+	.inventory-card__summary { color: var(--text-secondary); font-size: 13px; margin: 4px 0 0; font-variant-numeric: tabular-nums; }
+	.inventory-holdings { list-style: none; padding: 10px 0 0; margin: 12px 0 0; border-top: 1px solid var(--border); }
+	.inventory-holdings li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+	.inventory-card__empty { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--border); font-size: 13px; }
+	@media (max-width: 640px) {
+		.inventory-primary { width: 100%; justify-content: center; }
+		.inventory-card { padding: 14px; }
+		.inventory-card__top { flex-direction: column; }
+		.inventory-card__action { width: 100%; justify-content: center; }
+	}
+</style>

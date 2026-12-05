@@ -1,11 +1,8 @@
 <script lang="ts">
  import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { page } from '$app/state';
 	import { afterNavigate } from '$app/navigation';
-		import { page } from '$app/state';
-		import { enhance } from '$app/forms';
-		import * as Alert from '#lib/components/ui/alert/index.ts';
-		import { X } from '@lucide/svelte';
 	import type { Snippet } from 'svelte';
 	import Icon, { type IconName } from './Icon.svelte';
 	import Topbar from './Topbar.svelte';
@@ -14,7 +11,7 @@
 		user: { id: string; name: string; email: string; picture: string | null; isPlatformAdmin: boolean };
 		org: { slug: string; name: string; notificationsEnabled: boolean; synthetic: boolean };
 		organizations: Array<{ slug: string; name: string }>;
-		access: { finance: boolean; inventory: boolean; actions?: boolean };
+		access: { finance: boolean; inventory: boolean; actions?: boolean; document?: boolean };
 		csrfToken: string;
 		active: string;
 		children: Snippet;
@@ -46,21 +43,22 @@
 
 	// Phone drawer: focus the first link on open; closing (Escape, scrim, link)
 	// returns focus to the menu button unless navigation already moved on.
+	// The visible menu control: the bottom-bar More (phones) or the top-bar button (768–800px drawer).
+	const menuTrigger = () => [document.getElementById('bottom-more'), document.getElementById('menu-button')].find((el) => el && el.offsetParent !== null) ?? null;
 	let wasOpen = false;
 	$effect(() => {
 		if (navOpen) document.querySelector<HTMLElement>('#org-nav a')?.focus();
-		else if (wasOpen && document.activeElement?.closest('#org-nav')) document.getElementById('menu-button')?.focus();
+		else if (wasOpen && document.activeElement?.closest('#org-nav')) menuTrigger()?.focus();
 		wasOpen = navOpen;
 	});
 	function onKey(event: KeyboardEvent) {
 		if (event.key !== 'Escape' || !navOpen) return;
 		navOpen = false;
-		document.getElementById('menu-button')?.focus();
+		menuTrigger()?.focus();
 	}
 
 	const nav: Array<{ key: string; label: string; path: string; icon: IconName }> = [
-		{ key: 'actions', label: 'Actions', path: 'actions', icon: 'actions' },
-		{ key: 'approval', label: 'Approvals', path: 'approval', icon: 'check' },
+		{ key: 'actions', label: 'My work', path: 'actions', icon: 'actions' },
 		{ key: 'transactions', label: 'Ledger', path: 'transactions', icon: 'ledger' },
 		{ key: 'purposes', label: 'Purposes', path: 'purposes', icon: 'tag' },
 		{ key: 'imports', label: 'Imports', path: 'imports', icon: 'imports' },
@@ -78,6 +76,7 @@
 		org={org}
 		organizations={organizations}
 		locked={drawerOpen}
+		canSearch={access.finance}
 		bind:navOpen
 	/>
 
@@ -92,6 +91,7 @@
 			{#each nav.filter((item) => item.key === 'actions'
 				? access.actions ?? access.finance
 				: item.key === 'inventory' ? access.inventory : access.finance) as item (item.key)}
+				{#if item.key === 'settings'}<span class="sidebar__section">Organization</span>{/if}
 				<Tooltip.Provider>
 					<Tooltip.Root>
 						<Tooltip.Trigger>
@@ -101,7 +101,7 @@
 									href="/org/{org.slug}/{item.path}"
 									aria-current={active === item.key ? 'page' : undefined}
 								>
-					<Icon name={item.icon} /><span class="sidebar__label">{item.label}</span>
+					<Icon name={item.icon} /><span class="sidebar__label">{item.label}</span>{#if item.key === 'actions' && page.data.myWorkCount}<span class="count">{page.data.myWorkCount}</span>{/if}
 				</a>{/snippet}</Tooltip.Trigger><Tooltip.Content>{item.label}</Tooltip.Content></Tooltip.Root></Tooltip.Provider>
 			{/each}
 		</nav>
@@ -114,7 +114,7 @@
 				aria-label="Close menu"
 				onclick={() => {
 					navOpen = false;
-					document.getElementById('menu-button')?.focus();
+					menuTrigger()?.focus();
 				}}
 			/>
 		{/if}
@@ -125,19 +125,14 @@
 			tabindex="-1"
 			inert={drawerOpen}
 		><div class="main__inner">
-					{#if page.data.showMcpBanner}
-						<Alert.Root role="region" aria-labelledby="mcp-announcement-title" class="mb-5 p-4 pr-14">
-							<Alert.Title id="mcp-announcement-title">PocketTrail now works with AI assistants</Alert.Title>
-							<Alert.Description>
-								<p>Connect Claude, Zed or any MCP client to work with your ledger on your behalf — limited to your permissions.</p>
-								<Button href="/org/{org.slug}/settings/ai-clients" variant="link" size="sm" class="mt-1 h-auto p-0">Learn more</Button>
-							</Alert.Description>
-							<form method="POST" action="/org/{org.slug}?/dismissMcp" class="absolute right-2 top-2" use:enhance={() => async ({ update }) => { await update({ navigate: false }); }}>
-								<input type="hidden" name="csrf_token" value={csrfToken} />
-								<Button type="submit" variant="ghost" size="icon" aria-label="Dismiss"><X size={16} /></Button>
-							</form>
-						</Alert.Root>
-					{/if}
 					{@render children()}</div></main>
 	</div>
+	<nav class="bottom-nav" aria-label="Quick navigation">
+		{#if access.actions ?? access.finance}<a inert={drawerOpen} href="/org/{org.slug}/actions" aria-current={active === 'actions' ? 'page' : undefined}><Icon name="actions" /><span>My work {#if page.data.myWorkCount}<span class="count">{page.data.myWorkCount}</span>{/if}</span></a>{/if}
+		{#if access.finance}<a inert={drawerOpen} href="/org/{org.slug}/transactions" aria-current={active === 'transactions' ? 'page' : undefined}><Icon name="ledger" /><span>Ledger</span></a>
+		{#if access.document}<a inert={drawerOpen} class="bottom-nav__add" href="/org/{org.slug}/transactions/new" aria-label="Record a movement"><Icon name="plus" size={20} /><span>Add</span></a>{/if}
+		<a inert={drawerOpen} href="/org/{org.slug}/purposes" aria-current={active === 'purposes' ? 'page' : undefined}><Icon name="tag" /><span>Purposes</span></a>{/if}
+		<button id="bottom-more" type="button" aria-expanded={navOpen} aria-controls="org-nav" onclick={() => navOpen = !navOpen}><Icon name="menu" /><span>More</span></button>
+	</nav>
+	<noscript><nav class="nojs-org-nav" aria-label="Organization navigation">{#if access.finance}<a href="/org/{org.slug}/imports">Imports</a> <a href="/org/{org.slug}/settings">Settings</a> {/if}{#if access.inventory}<a href="/org/{org.slug}/inventory">Inventory</a>{/if}</nav></noscript>
 </div>

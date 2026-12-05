@@ -64,7 +64,7 @@ await withWorker(async () => {
 		await noJsPage.goto(`${ORIGIN}/org/demo-jakarta/transactions/new`);
 		check(
 			'without JavaScript the form uses native controls',
-			(await noJsPage.locator('select[name=pocket_id], select[name=direction], input[type=date][name=date], input[name=time]').count()) === 4 &&
+			(await noJsPage.locator('select[name=pocket_id], select[name=responsible_member_id], input[type=radio][name=direction], input[type=date][name=date], input[name=time]').count()) === 6 &&
 				(await noJsPage.locator('button.ui-trigger').count()) === 0
 		);
 		await noJs.close();
@@ -89,23 +89,8 @@ await withWorker(async () => {
 
 		// -------------------------------------------------------------- ledger
 		await page.goto(`${ORIGIN}/org/demo-jakarta/transactions`);
-		check('MCP announcement appears for documentation permission', await page.getByRole('region', { name: 'PocketTrail now works with AI assistants' }).isVisible());
-				await page.getByRole('link', { name: 'Learn more', exact: true }).click();
-				await page.waitForURL('**/settings/ai-clients');
-				check('Learn more opens AI clients setup', await page.getByRole('heading', { name: 'AI clients', exact: true }).isVisible() && await page.getByLabel('MCP server URL').inputValue() === `${ORIGIN}/mcp`);
-				await page.goto(`${ORIGIN}/org/demo-jakarta/transactions`);
-				await page.getByRole('button', { name: 'Dismiss', exact: true }).click();
-				await page.getByRole('region', { name: 'PocketTrail now works with AI assistants' }).waitFor({ state: 'hidden' });
-				check('dismiss preserves current page', new URL(page.url()).pathname.endsWith('/transactions'));
-				await page.reload();
-				check('MCP dismissal survives reload', await page.getByRole('region', { name: 'PocketTrail now works with AI assistants' }).count() === 0);
-				const anotherDevice = await browser.newContext();
-				const anotherPage = await anotherDevice.newPage();
-				await signIn(anotherPage, 'Alice');
-				await anotherPage.goto(`${ORIGIN}/org/demo-jakarta/transactions`);
-				check('MCP dismissal survives a fresh browser session', await anotherPage.getByRole('button', { name: 'Dismiss', exact: true }).count() === 0);
-				await anotherDevice.close();
-				const rows = page.locator('table.ledger tbody tr');
+		check('working pages omit the AI announcement', await page.getByRole('region', { name: 'PocketTrail now works with AI assistants' }).count() === 0);
+		const rows = page.locator('table.ledger tbody tr');
 		check('ledger renders bank movements as table rows', (await rows.count()) === 3, String(await rows.count()));
 		check(
 			'ledger shows exact money for the seeded fixture',
@@ -113,7 +98,7 @@ await withWorker(async () => {
 			'money cell missing'
 		);
 
-		for (const width of [320, 768, 1440, 1920]) {
+		for (const width of [320, 390, 768, 1440, 1920]) {
 			await page.setViewportSize({ width, height: width <= 768 ? 900 : 1080 });
 			const box = await overflow(page);
 			check(
@@ -126,34 +111,8 @@ await withWorker(async () => {
 			shots.push(name);
 		}
 
-		const card = page.locator('.list-summary [role="group"]').first();
-		await card.focus();
-		check('summary card has an accessible name and focus tooltip', !!(await card.getAttribute('aria-label')) && await page.getByRole('tooltip').isVisible());
-		await page.keyboard.press('Escape');
-		await page.getByRole('tooltip').waitFor({ state: 'hidden' });
-				check('Escape closes summary tooltip', await page.getByRole('tooltip').count() === 0);
-		await card.evaluate(node => node.blur());
-		await page.mouse.move(0, 0);
-		await card.hover();
-		const cardTooltip = page.getByRole('tooltip');
-		await cardTooltip.hover();
-		check('summary tooltip remains open when hovered', await cardTooltip.isVisible());
-		await page.mouse.move(0, 0);
-		await card.evaluate(node => node.blur());
-		await page.getByRole('tooltip').waitFor({ state: 'hidden' });
-		const member = page.locator('.member-avatar').first();
-		await member.scrollIntoViewIfNeeded();
-		await page.mouse.move(0, 0);
-		await member.focus();
-		check('member tooltip opens on focus', await page.getByRole('tooltip').isVisible());
-		await page.keyboard.press('Escape');
-		await page.getByRole('tooltip').waitFor({ state: 'hidden' });
-				check('Escape closes member tooltip', await page.getByRole('tooltip').count() === 0);
-		await member.evaluate(node => node.blur());
-		await page.mouse.move(0, 0);
-		await member.hover();
-		await page.getByRole('tooltip').hover();
-		check('member tooltip remains open when hovered', await page.getByRole('tooltip').isVisible());
+		check('summary has visible labels', await page.getByRole('region', { name: 'Matching transactions' }).getByText('Money in').isVisible());
+		check('responsible member is named', await page.locator('.owner-chip').first().isVisible());
 
 		// ----------------------------------------------------- mobile money labels
 		await page.setViewportSize({ width: 320, height: 900 });
@@ -163,8 +122,8 @@ await withWorker(async () => {
 			focusable: node.tabIndex === 0,
 			native: getComputedStyle(node.querySelector('table')).display === 'table'
 		}));
-		check('mobile ledger scrolls inside its wrapper', mobileTable.scrolls && mobileTable.focusable);
-		check('mobile ledger keeps native table semantics', mobileTable.native);
+		check('mobile ledger fits its wrapper', !mobileTable.scrolls);
+		check('mobile ledger stacks its rows', !mobileTable.native);
 		const expand = page.getByRole('button', { name: /^Allocations for/ }).first();
 		await expand.click();
 		check('ledger allocations expand accessibly', await expand.getAttribute('aria-expanded') === 'true');
@@ -200,7 +159,7 @@ await withWorker(async () => {
 		);
 		check(
 			'the current ledger filter is marked, not only coloured',
-			(await page.locator('nav[aria-label="Status filter"] button[data-state="on"]').count()) === 1
+			(await page.locator('nav[aria-label="Status filter"] a[aria-current="true"]').count()) === 1
 		);
 
 		// ------------------------------------------------------- revised list filters
@@ -209,13 +168,13 @@ await withWorker(async () => {
 		await page.getByRole('button', { name: 'Apply', exact: true }).click();
 		await page.waitForURL(url => url.searchParams.get('min') === '100');
 		check('popup applies IDR amounts through URL', new URL(page.url()).searchParams.get('min') === '100');
-		await page.locator('nav[aria-label="Status filter"] button').filter({ hasText: /^Approved$/ }).click();
+		await page.locator('nav[aria-label="Status filter"] a').filter({ hasText: /^Approved\s*\d*$/ }).click();
 		await page.waitForURL(url => url.searchParams.get('status') === 'approved');
 		check('status pills preserve popup filters and reset page', new URL(page.url()).searchParams.get('min') === '100' && !new URL(page.url()).searchParams.has('page'));
 		await page.goto(`${ORIGIN}/org/demo-jakarta/purposes`);
-		check('purposes summary and creation form remain available', await page.getByRole('definition').count() === 6 && await page.getByRole('button', { name: 'Add purpose', exact: true }).isVisible());
+		check('purposes summary and creation form remain available', await page.getByRole('definition').count() === 3 && await page.getByRole('button', { name: 'Add purpose', exact: true }).isVisible());
 		await page.getByRole('button', { name: /^Filters/ }).click();
-		check('purpose popup has kind and total filters', await page.getByLabel('Purpose kind filter', { exact: true }).isVisible() && await page.getByLabel('Total min (IDR)').isVisible());
+		check('purpose popup has kind and total filters', await page.getByLabel('Type', { exact: true }).isVisible() && await page.getByLabel('Total min (IDR)').isVisible());
 		await page.keyboard.press('Escape');
 		await page.screenshot({ path: `${ROOT}/.wrangler/ui/purposes-1440.png`, fullPage: true });
 		shots.push('purposes-1440.png');
@@ -224,11 +183,12 @@ await withWorker(async () => {
 		// Purpose responsibility bindings must hydrate even for unassigned members.
  await page.goto(`${ORIGIN}/org/demo-jakarta/purposes/1`);
  await page.getByRole('heading', { name: 'DEMO: workshop supplies', exact: true }).waitFor();
- await page.getByRole('button', { name: 'Change responsible members', exact: true }).click();
-  const responsibleChoice = page.locator('[role=checkbox][id^=responsible-]').first();
- const beforeResponsible = await responsibleChoice.getAttribute('aria-checked');
+ await page.getByRole('link', { name: 'Change responsible members', exact: true }).click();
+ await page.locator('#purpose-responsibles').click();
+ const responsibleChoice = page.locator('[data-slot=command-item][data-checked]').first();
+ const beforeResponsible = await responsibleChoice.getAttribute('data-checked');
  await responsibleChoice.click();
- check('purpose responsibility checkboxes hydrate and toggle', await responsibleChoice.getAttribute('aria-checked') !== beforeResponsible);
+ check('purpose responsibility picker hydrates and toggles', await responsibleChoice.getAttribute('data-checked') !== beforeResponsible);
  await page.goto(`${ORIGIN}/org/demo-jakarta/transactions`);
 
  // ------------------------------------------------------- menus + avatar
@@ -270,10 +230,11 @@ await withWorker(async () => {
 		await page.goto(`${ORIGIN}/org/demo-jakarta/transactions/1`);
 		check(
 			'detail page shows its allocated purposes',
-			(await page.locator('input[name="alloc_purpose[]"]').evaluateAll((inputs) => inputs.map((input) => input.value))).includes('DEMO: workshop supplies') &&
+			await page.getByRole('link', { name: 'DEMO: workshop supplies', exact: true }).isVisible() &&
 				(await page.getByText(/Needs details/).count()) >= 1,
 			'detail content missing'
 		);
+		await page.locator('summary').filter({ hasText: /^Edit allocations$/ }).click();
 		const labelAudit = await page.evaluate(() =>
 			[...document.querySelectorAll('label')].map((label) => `${label.getAttribute('for') ?? '?'}=${(label.textContent ?? '').trim()}`)
 		);
@@ -318,8 +279,9 @@ await withWorker(async () => {
 		check(
 			'settings overview links each section once, with status',
 			(await page.locator('h1').count()) === 1 &&
-				(await page.locator('nav[aria-label="Settings status"] a[href*="/settings/"]').count()) === 6 &&
-					(await page.locator('nav[aria-label="Settings sections"] a[aria-current="page"]').innerText()).trim() === 'Overview',
+				(await page.locator('nav[aria-label="Settings status"] a[href*="/settings/"]').count()) === 7 &&
+					(await page.locator('nav[aria-label="Settings sections"] a[aria-current="page"]').innerText()).trim() === 'Overview' &&
+					(await page.getByRole('region', { name: 'AI assistants' }).count()) === 1,
 			String(await page.locator('nav[aria-label="Settings status"] a').count())
 		);
 		for (const section of ['pockets', 'routing', 'people', 'roles', 'notifications']) {
@@ -359,8 +321,8 @@ await withWorker(async () => {
 		check(
 			'import staging page renders its labelled form',
 			(await page.getByLabel('Pocket', { exact: true }).count()) === 1 &&
-				(await page.getByLabel('Original statement PDF').count()) === 1 &&
-				(await page.getByRole('button', { name: 'Stage statement' }).count()) === 1,
+				(await page.getByLabel('Jago statement PDF').count()) === 1 &&
+				(await page.getByRole('button', { name: 'Preview transactions' }).count()) === 1,
 			'staging form controls missing'
 		);
 		await page.screenshot({ path: `${ROOT}/.wrangler/ui/imports-1440.png`, fullPage: true });
@@ -393,7 +355,7 @@ await withWorker(async () => {
 		check('every visible control has an accessible name', unlabeled.length === 0, unlabeled.join(' | '));
 
 		await page.setViewportSize({ width: 390, height: 844 });
-		const menuButton = page.getByRole('button', { name: 'Menu' });
+		const menuButton = page.getByRole('button', { name: 'More' });
 		await menuButton.click();
 		check(
 			'mobile menu opens the organization navigation',
@@ -405,26 +367,42 @@ await withWorker(async () => {
 		// ------------------------------------------------ controls (bits-ui)
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await page.goto(`${ORIGIN}/org/demo-jakarta/transactions/new`);
-		const direction = page.locator('button#new-direction');
+		const pocket = page.locator('button#new-pocket');
 		const date = page.locator('button#new-date');
-		await direction.waitFor();
+		await pocket.waitFor();
+		check(
+			'record manually page defaults to money out with responsible member',
+			(await page.getByRole('heading', { name: 'Record manually', exact: true }).count()) === 1 &&
+				(await page.getByRole('button', { name: 'Save and add purpose' }).count()) === 1 &&
+				(await page.locator('button#new-responsible').isVisible())
+		);
 
 		// Select: keyboard opens, arrow + Enter selects, Escape closes, value is submitted.
-		await direction.focus();
+		await pocket.focus();
 		await page.keyboard.press('Enter');
 		check('select opens from the keyboard', (await page.getByRole('listbox').count()) === 1);
 		await page.keyboard.press('ArrowDown');
 		await page.keyboard.press('Enter');
+		const pickedPocket = await page.locator('input[name="pocket_id"]').inputValue();
 		check(
 			'select shows the chosen label and submits its value',
-			(await direction.innerText()).includes('Money in') && (await page.locator('input[name="direction"]').inputValue()) === 'in',
-			await direction.innerText()
+			pickedPocket !== '' && !(await pocket.innerText()).includes('Choose'),
+			`${pickedPocket} / ${await pocket.innerText()}`
 		);
-		await direction.focus();
+		await pocket.focus();
 		await page.keyboard.press('Enter');
 		await page.keyboard.press('Escape');
 		await page.getByRole('listbox').waitFor({ state: 'detached' });
-		check('Escape closes the select and keeps its value', (await page.getByRole('listbox').count()) === 0 && (await page.locator('input[name="direction"]').inputValue()) === 'in');
+		check('Escape closes the select and keeps its value', (await page.getByRole('listbox').count()) === 0 && (await page.locator('input[name="pocket_id"]').inputValue()) === pickedPocket);
+
+		// Segmented direction radios switch label, responsible member requirement, and submit CTA.
+		await page.getByRole('radio', { name: /Money in/ }).check();
+		check(
+			'direction switches between Money out and Money in',
+			(await page.locator('input[name="direction"]:checked').inputValue()) === 'in' &&
+				(await page.locator('button#new-responsible').count()) === 0 &&
+				(await page.getByRole('button', { name: 'Save', exact: true }).isVisible())
+		);
 
 		// DatePicker: opens as a grid, a day is picked, ISO is submitted, human text is shown.
 		await date.focus();
@@ -484,13 +462,14 @@ await withWorker(async () => {
 			await cutoff.innerText()
 		);
 
-		// Inline confirm: no dialog; the button becomes Revoke/Cancel with focus on Revoke.
+		// Inline confirm: no dialog; Revoke inside overflow menu becomes inline Revoke/Cancel with focus on Cancel.
 		await page.goto(`${ORIGIN}/org/demo-jakarta/settings/people`);
-		await page.waitForFunction(() => document.querySelector('form[action="?/removeMember"]') !== null);
+		const moreForBob = page.getByRole('button', { name: /More actions for Bob/ });
+		await moreForBob.waitFor();
 		let dialogs = 0;
 		page.on('dialog', () => (dialogs += 1));
-		const revoke = page.getByRole('button', { name: /Revoke access for Bob/ });
-		await revoke.click();
+		await moreForBob.click();
+		await page.getByRole('menuitem', { name: /Revoke access for Bob/ }).click();
 		const confirmGroup = page.getByRole('group').filter({ hasText: 'Revoke Bob' });
 		check('revoke asks inline, not in a dialog', (await confirmGroup.count()) === 1 && dialogs === 0 && (await page.locator('dialog[open]').count()) === 0);
 		check('focus moves to Cancel, the safe choice, not the destructive button', (await page.evaluate(() => document.activeElement?.textContent?.trim())) === 'Cancel');
@@ -499,9 +478,10 @@ await withWorker(async () => {
 		await page.keyboard.press('Escape');
 		check(
 			'Escape cancels the inline confirm and restores the button focus',
-			(await confirmGroup.count()) === 0 && (await page.evaluate(() => document.activeElement?.textContent?.includes('Revoke')))
+			(await confirmGroup.count()) === 0 && (await page.evaluate(() => document.activeElement?.getAttribute('aria-label')?.includes('Bob')))
 		);
-		await revoke.click();
+		await moreForBob.click();
+		await page.getByRole('menuitem', { name: /Revoke access for Bob/ }).click();
 		await page.waitForTimeout(5400);
 		check('an inline confirm does not revert while focus is inside it', (await confirmGroup.count()) === 1);
 		await page.locator('main').click({ position: { x: 5, y: 5 } });
@@ -536,17 +516,18 @@ await withWorker(async () => {
 		await page.screenshot({ path: `${ROOT}/.wrangler/ui/new-date-375.png` });
 		shots.push('new-date-375.png');
 		await page.keyboard.press('Escape');
-		await page.locator('button#new-direction').click();
+		await page.locator('button#new-pocket').click();
 		const listBox = await page.getByRole('listbox').boundingBox();
 		check('select list stays inside a 375px viewport', listBox !== null && listBox.x >= 0 && listBox.x + listBox.width <= 375, JSON.stringify(listBox));
 		await page.keyboard.press('Escape');
 
+		await page.goto(`${ORIGIN}/org/demo-jakarta/settings/people`);
 		const columns = await page.evaluate(() => getComputedStyle(document.querySelector('.form-grid')).gridTemplateColumns.split(' ').length);
 		check('form grid is one column at 375px', columns === 1, String(columns));
 
 		// Drawer: overlay with a scrim; focus moves in; Escape closes and returns focus.
 		await page.goto(`${ORIGIN}/org/demo-jakarta/transactions`);
-		await page.getByRole('button', { name: 'Menu' }).click();
+		await page.getByRole('button', { name: 'More' }).click();
 		check(
 			'drawer opens over the page with focus on its first link',
 			(await page.evaluate(() => document.activeElement?.closest('#org-nav') !== null)) && (await page.locator('.scrim').count()) === 1
@@ -556,7 +537,7 @@ await withWorker(async () => {
 			viewport: window.innerHeight,
 			mainInert: document.querySelector('#main')?.inert,
 			barInert: [...document.querySelectorAll('.topbar details, .topbar .brand')].every((node) => node.inert),
-			buttonInert: document.querySelector('#menu-button')?.inert
+			buttonInert: document.querySelector('#bottom-more')?.inert
 		}));
 		check('open drawer fills the height under the topbar', drawer.navHeight >= drawer.viewport - 56 - 1, JSON.stringify(drawer));
 		check('open drawer makes the page and top bar inert, not its own button', drawer.mainInert && drawer.barInert && !drawer.buttonInert, JSON.stringify(drawer));
@@ -566,18 +547,18 @@ await withWorker(async () => {
 			trail.push(await page.evaluate(() => (document.activeElement?.closest('#org-nav') ? 'nav' : (document.activeElement?.id || document.activeElement?.tagName))));
 		}
 		// BODY and the skip link (A) are the browser chrome and the page-level skip link, not content behind the scrim.
-		check('Tab stays inside the open drawer and the menu button', trail.every((entry) => entry === 'nav' || entry === 'menu-button' || entry === 'BODY' || entry === 'A'), trail.join(','));
+		check('Tab stays inside the open drawer and the menu button', trail.every((entry) => entry === 'nav' || entry === 'bottom-more' || entry === 'BODY' || entry === 'A'), trail.join(','));
 		await page.waitForTimeout(300);
 		await page.screenshot({ path: `${ROOT}/.wrangler/ui/drawer-375.png` });
 		shots.push('drawer-375.png');
 		await page.keyboard.press('Escape');
-		check('Escape closes the drawer and returns focus to the menu button', (await page.locator('.scrim').count()) === 0 && (await page.evaluate(() => document.activeElement?.id)) === 'menu-button');
+		check('Escape closes the drawer and returns focus to the menu button', (await page.locator('.scrim').count()) === 0 && (await page.evaluate(() => document.activeElement?.id)) === 'bottom-more');
 		const closedNav = await page.evaluate(() => ({
 			inert: document.querySelector('#org-nav')?.inert,
 			mainInert: document.querySelector('#main')?.inert
 		}));
 		check('closed drawer is inert (out of the tab and accessibility order), page is live', closedNav.inert && !closedNav.mainInert, JSON.stringify(closedNav));
-		await page.getByRole('button', { name: 'Menu' }).click();
+		await page.getByRole('button', { name: 'More' }).click();
 		await page.locator('.scrim').click({ position: { x: 360, y: 400 } });
 		check('a backdrop press closes the drawer', (await page.locator('.scrim').count()) === 0);
 
@@ -595,28 +576,47 @@ await withWorker(async () => {
 		check('coarse pointer: top bar menu triggers are 44px', sizes.trigger >= 44, JSON.stringify(sizes));
 		await touch.close();
 
-		// Settings tab row: clipped edges fade (data-fade-* is styled), and Overview is a tab.
+		// Mobile settings child pages show a "<- Settings" back link + section picker instead of the horizontal tab strip.
 		await page.setViewportSize({ width: 375, height: 800 });
 		await page.goto(`${ORIGIN}/org/demo-jakarta/settings/notifications`);
-		await page.locator('nav.tabs[data-fade-start], nav.tabs[data-fade-end]').first().waitFor();
-		const fade = await page.evaluate(() => getComputedStyle(document.querySelector('nav.tabs')).maskImage);
-		check('settings tabs fade their clipped edges on a phone', fade.includes('linear-gradient'), fade);
+		const mobileSettingsNav = page.locator('nav[aria-label="Settings navigation"]');
+		const settingsBack = mobileSettingsNav.getByRole('link', { name: 'Settings' });
+		const sectionPicker = mobileSettingsNav.getByRole('combobox', { name: 'Jump to settings section' });
+		await settingsBack.waitFor();
+		check(
+			'mobile settings shows back link and section picker instead of tabs',
+			(await settingsBack.isVisible()) &&
+				(await settingsBack.getAttribute('href')) === '/org/demo-jakarta/settings' &&
+				(await sectionPicker.isVisible()) &&
+				(await sectionPicker.innerText()).trim() === 'Notifications' &&
+				!(await page.locator('nav[aria-label="Settings sections"]').isVisible())
+		);
+		await sectionPicker.click();
+		await page.getByRole('option', { name: 'Roles', exact: true }).click();
+		await page.waitForURL(url => url.pathname === '/org/demo-jakarta/settings/roles');
+		check('mobile settings section picker navigates between sections', new URL(page.url()).pathname === '/org/demo-jakarta/settings/roles');
 
-		// A successful Record puts the custom controls back to their defaults.
+		// A successful manual expense save redirects to allocations, and returning to Record manually starts at defaults.
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await page.goto(`${ORIGIN}/org/demo-jakarta/transactions/new`);
 		await page.locator('button#new-pocket').click();
 		await page.getByRole('option').first().click();
-		await page.locator('button#new-direction').click();
-		await page.getByRole('option', { name: 'Money in' }).click();
 		await page.locator('input#new-amount').fill('5000');
 		await page.locator('input#new-counterparty').fill('RESET-Check');
-		await page.getByRole('button', { name: 'Record' }).click();
-		await page.waitForFunction(() => document.querySelector('input#new-counterparty')?.value === '');
+		await page.locator('button#new-responsible').click();
+		await page.getByRole('option').first().click();
+		await page.getByRole('button', { name: 'Save and add purpose' }).click();
+		await page.waitForURL(url => /\/org\/demo-jakarta\/transactions\/\d+$/.test(url.pathname) && url.searchParams.get('tab') === 'allocations');
 		check(
-			'Record resets Direction and Pocket along with the text fields',
-			(await page.locator('button#new-direction').innerText()).includes('Money out') && (await page.locator('button#new-pocket').innerText()).includes('Choose'),
-			`${await page.locator('button#new-direction').innerText()} / ${await page.locator('button#new-pocket').innerText()}`
+			'Save and add purpose redirects to the new expense allocations',
+			new URL(page.url()).searchParams.get('tab') === 'allocations' && (await page.getByText('RESET-Check').count()) >= 1,
+			page.url()
+		);
+		await page.goto(`${ORIGIN}/org/demo-jakarta/transactions/new`);
+		check(
+			'Record manually starts at default direction and unselected pocket',
+			(await page.locator('input[name="direction"]:checked').inputValue()) === 'out' && (await page.locator('button#new-pocket').innerText()).includes('Choose'),
+			`${await page.locator('input[name="direction"]:checked').inputValue()} / ${await page.locator('button#new-pocket').innerText()}`
 		);
 
 		// Inventory metadata actions work through the rendered enhanced forms.
@@ -689,8 +689,10 @@ await withWorker(async () => {
 			await page.screenshot({ path: `${ROOT}/.wrangler/ui/routing-picker-${width}.png` });
 			shots.push(`routing-picker-${width}.png`);
 			await page.goto(`${ORIGIN}/org/demo-jakarta/settings/people`);
-			await page.waitForFunction(() => document.querySelector('form[action="?/removeMember"]') !== null);
-			await page.getByRole('button', { name: /Revoke access for Bob/ }).click();
+			const moreBtn = page.getByRole('button', { name: /More actions for Bob/ });
+			await moreBtn.waitFor();
+			await moreBtn.click();
+			await page.getByRole('menuitem', { name: /Revoke access for Bob/ }).click();
 			await page.screenshot({ path: `${ROOT}/.wrangler/ui/confirm-inline-${width}.png`, fullPage: true });
 			shots.push(`confirm-inline-${width}.png`);
 		}
@@ -701,12 +703,13 @@ await withWorker(async () => {
 		await signIn(noJsPage2, 'Alice');
 		await noJsPage2.goto(`${ORIGIN}/org/demo-jakarta/transactions/new`);
 		await noJsPage2.locator('select[name=pocket_id]').selectOption({ index: 1 });
-		await noJsPage2.locator('select[name=direction]').selectOption('in');
+		await noJsPage2.locator('input[type=radio][name=direction][value=in]').check();
 		await noJsPage2.locator('input[name=amount]').fill('123456');
 		await noJsPage2.locator('input[name=date]').fill('2025-06-07');
+		await noJsPage2.locator('details.bank-details summary').click();
 		await noJsPage2.locator('input[name=time]').fill('08:45');
 		await noJsPage2.locator('input[name=counterparty]').fill('NOJS-Counterparty');
-		await noJsPage2.getByRole('button', { name: 'Record' }).click();
+		await noJsPage2.getByRole('button', { name: /Save/ }).click();
 		await noJsPage2.waitForLoadState('load');
 		await noJsPage2.goto(`${ORIGIN}/org/demo-jakarta/transactions`);
 		const noJsRow = noJsPage2.locator('table.ledger tbody tr', { hasText: 'NOJS-Counterparty' });

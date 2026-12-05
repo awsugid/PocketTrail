@@ -4,10 +4,10 @@
 	let { items, emptyText = 'No evidence yet' }: { items: EvidenceItem[]; emptyText?: string } = $props();
 	let dialog: HTMLDialogElement;
 	let index = $state(0);
-	let trigger: HTMLButtonElement | undefined;
+	let trigger: HTMLAnchorElement | undefined;
 	const current = $derived(items[index]);
 	const image = (type: string | null) => type === 'image/png' || type === 'image/jpeg';
-	function open(i: number, button: HTMLButtonElement) {
+	function open(i: number, button: HTMLAnchorElement) {
 		trigger = button;
 		index = i;
 		dialog.showModal();
@@ -27,10 +27,10 @@
 {:else}
 	<div class="gallery">
 		{#each items as item, i (item.id)}
-			<button class="gallery__tile" type="button" aria-label="Open {item.filename}" onclick={(event) => open(i, event.currentTarget)}>
+			<a class="gallery__tile" href={item.url} aria-label="Open {item.filename}" onclick={(event) => { event.preventDefault(); open(i, event.currentTarget); }}>
 				{#if image(item.contentType)}<img src={item.url} loading="lazy" alt={item.filename} />{:else}<Icon name="file" size={28} />{/if}
 				<span>{item.filename}</span>
-			</button>
+			</a>
 		{/each}
 	</div>
 {/if}

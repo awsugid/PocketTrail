@@ -28,7 +28,7 @@ export async function checks(ctx) {
 	const html = await settings.text();
 	const csrf = csrfFrom(html) ?? '';
 	check('settings render for a member', settings.status === 200, String(settings.status));
-	const sectionPages = ['pockets', 'routing', 'people', 'roles', 'notifications'];
+	const sectionPages = ['pockets', 'routing', 'people', 'roles', 'notifications', 'email-history', 'ai-clients'];
 	for (const section of sectionPages) {
 		const page = await alice.get(`/org/demo-jakarta/settings/${section}`);
 		check(`settings/${section} renders its own page`, page.status === 200, String(page.status));
@@ -37,6 +37,18 @@ export async function checks(ctx) {
 		'the settings index links every focused section',
 		sectionPages.every((section) => html.includes(`/settings/${section}`)),
 		'section link missing'
+	);
+	const tabsBlock = html.match(/<nav[^>]*aria-label="Settings sections"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
+	const tabOrder = ['Overview', 'Pockets', 'Routing', 'People', 'Roles', 'Notifications', 'Email history', 'AI clients'];
+	const tabPositions = tabOrder.map((label) => tabsBlock.indexOf(label));
+	check(
+		'settings tabs follow the Overview-first canonical order',
+		tabPositions.every((pos, idx) => pos >= 0 && (idx === 0 || pos > tabPositions[idx - 1])),
+		JSON.stringify(tabPositions)
+	);
+	check(
+		'settings index includes the compact AI-assistants callout',
+		html.includes('PocketTrail works with AI assistants') && html.includes('See AI clients')
 	);
 	const bobSettings = await bob.get('/org/demo-jakarta/settings');
 	const bobCsrf = csrfFrom(await bobSettings.text()) ?? '';
@@ -226,7 +238,11 @@ export async function checks(ctx) {
 	const previewPage = await alice.get('/org/demo-jakarta/settings/notifications?cutoff_date=2025-01-01');
 	const previewHtml = await previewPage.text();
 	const previewToken = previewHtml.match(/name="preview_token"\s+value="([0-9a-f]+)"/)?.[1] ?? '';
-	check('the preview lists recipients for the cutoff', /recipient/.test(previewHtml) && previewToken !== '', 'no preview token');
+	check(
+		'the preview lists unique items and recipient assignments for the cutoff',
+		/unique items?/.test(previewHtml) && /recipient assignments?/.test(previewHtml) && previewToken !== '',
+		'no preview token or summary'
+	);
 	const enabled = await alice.postForm('/org/demo-jakarta/settings/notifications?/saveNotifications', {
 		csrf_token: csrf,
 		enabled: 'on',

@@ -28,7 +28,19 @@ export async function checks(ctx) {
 	const listHtml = await list.text();
 	check('inventory renders for a member', list.status === 200, String(list.status));
 	check('seeded items and holdings render', listHtml.includes('DEMO T-shirt') && listHtml.includes('DEMO storage box'), 'missing seed rows');
-	check('totals are correct', listHtml.includes('>12<'), 'missing total 12');
+	check('card holdings total is correct', listHtml.includes('12 in stock'), 'missing total 12');
+	check(
+		'heading and section actions render',
+		listHtml.includes('Adjust stock') && listHtml.includes('New item') && listHtml.includes('New location'),
+		'missing action controls'
+	);
+	const itemId = listHtml.match(/\/inventory\/(\d+)/)?.[1];
+	const preselected = itemId ? await (await alice.get(`/org/demo-jakarta/inventory?adjust=${itemId}#stock-change`)).text() : '';
+	check(
+		'an item stock action preselects that item',
+		Boolean(itemId && new RegExp(`<option[^>]*value="${itemId}"[^>]*selected|<option[^>]*selected[^>]*value="${itemId}"`).test(preselected)),
+		itemId ?? 'no item id'
+	);
 
 	const danaList = await dana.get('/org/demo-jakarta/inventory');
 	check('a member with no permissions still can view', danaList.status === 403, String(danaList.status));
@@ -82,7 +94,7 @@ export async function checks(ctx) {
 	});
 	check('valid change applies', add.status === 303, String(add.status));
 	const after = await (await alice.get(add.headers.get('location') ?? '/org/demo-jakarta/inventory')).text();
-	check('quantity updated', after.includes('>15<'), 'missing total 15');
+	check('quantity updated', after.includes('15 in stock'), 'missing total 15');
 	check('message shown', after.includes('Updated'), 'no flash');
 
 	const itemPage = await alice.get('/org/demo-jakarta/inventory/1');
@@ -117,7 +129,7 @@ export async function checks(ctx) {
 	const actionsHtml = await actions.text();
 	check('actions hub renders', actions.status === 200, String(actions.status));
 	check('actions list transaction 3 as owed by alice', actionsHtml.includes('Demo Cloud Provider'), 'missing owed task');
-	check('actions empty-state never implies empty ledger', actionsHtml.includes('browse all transactions') || actionsHtml.includes('Actions'), 'missing reassurance');
+	check('actions empty-state never implies empty ledger', actionsHtml.includes('My work') && actionsHtml.includes('Add details'), 'missing reassurance');
 
 	// bob holds a split of txn 1 (whose documentation is incomplete), so his
 	// action list correctly offers it as HIS explanation task; it must not

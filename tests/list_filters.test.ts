@@ -8,6 +8,7 @@ import type { TxnCtx } from '../src/lib/server/txns';
 describe('list filters', () => {
  it('validates dates, amounts, repeated ids and status', () => {
  const f = parseListFilters(new URLSearchParams('q=Food&status=pending_review&from=2026-02-29&to=2026-03-01&min=12.34&max=20&tag=2&tag=2&tag=-1&tag=3&responsible=9007199254740992&page=2'));
+ expect(parseListFilters(new URLSearchParams('status=complete')).status).toBe('complete');
  expect(f).toMatchObject({q:'Food',status:'pending_review',from:null,to:'2026-03-01',min:1234,max:2000,tag:[2,3],responsible:[],page:2});
  expect(parseListFilters(new URLSearchParams('status=pending&min=NaN&dir=bad&page=1e2'))).toMatchObject({status:null,min:null,dir:null,page:1});
  expect(parseListFilters(new URLSearchParams('min=20&max=10&from=2026-03-02&to=2026-03-01'))).toMatchObject({min:null,max:null,from:null,to:null});
@@ -46,8 +47,12 @@ describe('filtered list database contract', () => {
  expect(page.entries[0]).toMatchObject({status:'needs_details',tone:'action',unallocatedMinor:0,responsibles:[{id:2}]});
  expect(page.summary).toMatchObject({closingBalance:20000,expense:10000,income:0,net:-10000,needsActionAmount:10000});
  expect(page.filterOptions.purposes).toEqual([{id:1,name:'Food'}]);
- const income = await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams('dir=in&status=pending_review')),{membershipIds:[2],reviewer:true});
- expect(income.entries[0]).toMatchObject({bankId:'B2',status:'pending_review',tone:'review'});
+ const pendingIncome = await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams('dir=in&status=pending_review')),{membershipIds:[2],reviewer:true});
+ expect(pendingIncome.total).toBe(0);
+ const income = await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams('dir=in&status=complete')),{membershipIds:[2],reviewer:true});
+ expect(income.entries[0]).toMatchObject({bankId:'B2',status:'complete',tone:'none'});
+ expect(income.summary).toMatchObject({counts:{all:1,complete:1,inReview:0},pocket:{id:1,name:'Main',balance:null,balanceAfter:Date.parse('2026-01-02T12:00:00+07:00')}});
+ expect(pendingIncome.summary.counts).toEqual(income.summary.counts);
  expect(income.summary.closingBalance).toBeNull();
  const ctx = {db,org:{id:1,slug:'one'},user:{id:'v'},memberRows:[{id:2,user_id:'v',removed_at:null,invited:0}],can:() => true} as unknown as TxnCtx;
  const purposes = await filteredPurposesPage(ctx,parseListFilters(new URLSearchParams('tag=1&responsible=2')));
@@ -77,7 +82,7 @@ describe('allocation list regressions', () => {
  const viewer = {membershipIds:[2],reviewer:false};
  const draft = await filteredLedgerPage(db,1,selection,viewer);
  expect(draft.entries[0]).toMatchObject({status:'needs_details',tone:'action',allocations:[{status:'needs_details'}]});
- sqlite.exec("UPDATE purposes SET status='submitted' WHERE id=1");
+ sqlite.exec("UPDATE purposes SET status='submitted' WHERE id=1; INSERT INTO expense_review_requests(id,org_id,transaction_id,revision,requested_at,requested_by_membership_id) VALUES('request',1,1,0,1000,1)");
  const submitted = await filteredLedgerPage(db,1,selection,viewer);
  expect(submitted.entries[0]).toMatchObject({status:'pending_review',tone:'waiting',allocations:[{status:'pending_review'}]});
  });
@@ -88,13 +93,13 @@ describe('allocation list regressions', () => {
  const viewer = {membershipIds:[membershipId],reviewer:false};
  const page = await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams()),viewer);
  const filtered = await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams('status=needs_action')),viewer);
- expect(page.entries[0]).toMatchObject({status:'changes_requested',tone});
+ expect(page.entries[0]).toMatchObject({status:'needs_details',tone});
  expect(page.summary).toMatchObject({needsActionCount:count,needsActionAmount:count*10000});
  expect(filtered.total).toBe(count);
  expect(filtered.summary).toMatchObject({needsActionCount:count,needsActionAmount:count*10000});
  }
  sqlite.exec("UPDATE purposes SET status='submitted' WHERE id=2");
- for (const [membershipId,reviewer,tone] of [[1,false,'waiting'],[1,true,'review'],[2,true,'action']] as const) {
+ for (const [membershipId,reviewer,tone] of [[1,false,'waiting'],[1,true,'waiting'],[2,true,'action']] as const) {
  const page = await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams()),{membershipIds:[membershipId],reviewer});
  expect(page.entries[0]).toMatchObject({tone});
  }
@@ -112,7 +117,8 @@ describe('allocation list regressions', () => {
  }
  sqlite.exec('UPDATE allocations SET amount_minor=10000');
  const full = await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams()),{membershipIds:[1],reviewer:false});
- expect(full.entries[0]).toMatchObject({status:'approved',tone:'none',unallocatedMinor:0});
+ // Historical purpose approval is not a whole-expense decision.
+ expect(full.entries[0]).toMatchObject({status:'needs_details',tone:'none',unallocatedMinor:0,review:{state:'needs_details'}});
  });
 });
 

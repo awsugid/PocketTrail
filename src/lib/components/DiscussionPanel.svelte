@@ -9,7 +9,7 @@
 	import Icon from './Icon.svelte';
 
 	type Message = { id: number; author: string | number; authorName: string; createdAt: string; mine: boolean; body: string };
-	let { open, openHref, closeHref, messages, composer, members }:  { open: boolean; openHref: string; closeHref: string; messages: Message[]; composer: Snippet; members: readonly { id: number; handle: string; name: string }[] } = $props();
+	let { open, openHref, closeHref, messages, composer, members, showTrigger = true }:  { showTrigger?: boolean; open: boolean; openHref: string; closeHref: string; messages: Message[]; composer: Snippet; members: readonly { id: number; handle: string; name: string }[] } = $props();
 	const mentionNames = $derived(mentionNameMap(members));
 	let viewport = $state<HTMLDivElement>();
 	const day = (m: Message) => m.createdAt.slice(0, 10);
@@ -22,7 +22,7 @@
 		if (viewport) viewport.scrollTop = viewport.scrollHeight;
 	});
 	let panel = $state<HTMLDialogElement>();
-	let trigger: HTMLAnchorElement;
+	let trigger = $state<HTMLAnchorElement>();
 	let posting = false;
 	beforeNavigate(({ to, cancel }) => {
 		if (!posting) return;
@@ -44,6 +44,7 @@
 	$effect(() => {
 		const dialog = panel;
 		if (!dialog) return;
+		const opener = showTrigger ? trigger : document.querySelector<HTMLAnchorElement>('[data-discussion-trigger]');
 		// SSR renders an open, non-modal dialog so the link works without JS.
 		dialog.removeAttribute('open');
 		dialog.showModal();
@@ -59,16 +60,16 @@
 			dialog.removeEventListener('click', backdrop);
 			dialog.removeEventListener('formerror', failed);
 			dialog.close();
-			void tick().then(() => { if (!open) trigger?.focus({ preventScroll: true }); });
+			void tick().then(() => { if (!open) opener?.focus({ preventScroll: true }); });
 		};
 	});
 </script>
 
-<a class="discussion-fab bg-primary shadow-lg" hidden={open} href={openHref} bind:this={trigger} data-discussion-trigger
+{#if showTrigger}<a class="discussion-fab bg-primary shadow-lg" hidden={open} href={openHref} bind:this={trigger} data-discussion-trigger
 	data-sveltekit-reset="false" aria-label="Open discussion, {messages.length} messages" aria-expanded={open} aria-haspopup="dialog" title="Discussion">
 	<Icon name="comment" size={24} />
 	{#if messages.length > 0}<span class="discussion-count" aria-hidden="true">{messages.length > 99 ? '99+' : messages.length}</span>{/if}
-</a>
+</a>{/if}
 
 {#if open}
 <dialog open class="discussion-panel" aria-labelledby="discussion-heading" bind:this={panel} onsubmit={() => posting = true} oncancel={(event) => { event.preventDefault(); closeDiscussion(); }}>

@@ -1,7 +1,8 @@
 import type { D1Database } from '#lib/d1.ts';
 import { effectiveResponsibles, type PurposeKind } from '#lib/purposes.ts';
 import { qAll } from './db';
-import { needsDetails } from './ledger';
+import { incomeComplete } from '#lib/domain.ts';
+import { expenseReviews, compactReview, type ExpenseReviewSummary } from './expense_reviews';
 import { labelMatches } from './rows';
 import { viewerTone, type ListStatus } from './list_filters';
 
@@ -11,7 +12,7 @@ interface TransactionRow {
  id: number; txn_date: string; txn_time: string | null; counterparty: string; bank_id: string | null;
  amount_minor: number; balance_minor: number | null; status: string; explanation: string;
  evidence_unavailable_reason: string; evidence_count: number; responsible_membership_id: number | null;
- pocket_id: number; suppressed: number;
+ pocket_id: number; pocket_name: string; suppressed: number;
 }
 interface PurposeRow { id: number; name: string; kind: PurposeKind; status: string; notes: string; evidence_count: number }
 interface AllocationRow { purpose_id: number; transaction_id: number; amount_minor: number; responsible_membership_id: number | null }
@@ -21,6 +22,9 @@ export interface TransactionListEntry {
  amountMinor: number; balanceMinor: number | null; status: ListStatus; tone: ReturnType<typeof viewerTone>;
  responsibles: ListMember[]; allocations: ListAllocation[]; unallocatedMinor: number;
  suppressed: boolean;
+ pocketId: number;
+ pocketName: string;
+ review: ExpenseReviewSummary;
 }
 export interface PurposeListEntry {
  id: number; name: string; kind: PurposeKind; totalAllocatedMinor: number; status: ListStatus;
@@ -30,7 +34,7 @@ export interface PurposeListEntry {
 export async function readListData(db: D1Database, orgId: number, viewer: ListViewer) {
  // ponytail: loads whole org then filters in memory; fine for small orgs. Move filters/aggregates/pagination into SQL when list loads get slow.
  const [transactions, purposes, allocations, responsibleRows, members, tags, transactionTags, actors] = await Promise.all([
- qAll<TransactionRow>(db, `SELECT t.*, (SELECT COUNT(*) FROM documents d WHERE d.org_id=t.org_id AND d.transaction_id=t.id AND d.kind='evidence' AND d.superseded=0) evidence_count FROM transactions t WHERE t.org_id=?1 ORDER BY t.txn_date DESC, COALESCE(t.txn_time,'') DESC, t.id DESC`, [orgId]),
+ qAll<TransactionRow>(db, `SELECT t.*, (SELECT name FROM pockets WHERE id=t.pocket_id AND org_id=t.org_id) AS pocket_name, (SELECT COUNT(*) FROM documents d WHERE d.org_id=t.org_id AND d.transaction_id=t.id AND d.kind='evidence' AND d.superseded=0) evidence_count FROM transactions t WHERE t.org_id=?1 ORDER BY t.txn_date DESC, COALESCE(t.txn_time,'') DESC, t.id DESC`, [orgId]),
  qAll<PurposeRow>(db, `SELECT p.*, (SELECT COUNT(*) FROM documents d WHERE d.org_id=p.org_id AND d.purpose_id=p.id AND d.kind='evidence' AND d.superseded=0) evidence_count FROM purposes p WHERE p.org_id=?1 ORDER BY p.kind, lower(p.name), p.id`, [orgId]),
  qAll<AllocationRow>(db, `SELECT a.* FROM allocations a JOIN purposes p ON p.id=a.purpose_id AND p.org_id=a.org_id JOIN transactions t ON t.id=a.transaction_id AND t.org_id=a.org_id WHERE a.org_id=?1 ORDER BY a.id`, [orgId]),
  qAll<{purpose_id: number; membership_id: number}>(db, `SELECT pr.* FROM purpose_responsibles pr JOIN purposes p ON p.id=pr.purpose_id JOIN memberships m ON m.id=pr.membership_id AND m.org_id=p.org_id WHERE p.org_id=?1 ORDER BY pr.membership_id`, [orgId]),
@@ -39,6 +43,7 @@ export async function readListData(db: D1Database, orgId: number, viewer: ListVi
  qAll<{transaction_id: number; tag_id: number}>(db, `SELECT tt.transaction_id,tt.tag_id FROM transaction_tags tt JOIN transactions t ON t.id=tt.transaction_id AND t.org_id=tt.org_id WHERE tt.org_id=?1`, [orgId]),
  qAll<{id: number; pattern: string; pocket_id: number; membership_id: number; name: string}>(db, `SELECT a.id,a.pattern,a.pocket_id,a.membership_id,u.name FROM actor_mappings a JOIN memberships m ON m.id=a.membership_id AND m.org_id=a.org_id JOIN users u ON u.id=m.user_id WHERE a.org_id=?1 ORDER BY a.id`, [orgId])
  ]);
+ const reviews = await expenseReviews(db,orgId,viewer.membershipIds);
  const memberMap = new Map(members.map(m => [m.id,m]));
  const people = (ids: number[]) => [...new Set(ids)].flatMap(id => { const m = memberMap.get(id); return m ? [m] : []; });
  const purposeMap = new Map(purposes.map(p => [p.id,p]));
@@ -49,25 +54,23 @@ export async function readListData(db: D1Database, orgId: number, viewer: ListVi
  for (const t of transactionTags) tagIds.set(t.transaction_id,[...(tagIds.get(t.transaction_id) ?? []),t.tag_id]);
  const txnMap = new Map(transactions.map(t => [t.id,t]));
  const responsibleFor = (a: AllocationRow) => effectiveResponsibles(a.responsible_membership_id,purposeMembers.get(a.purpose_id) ?? [],txnMap.get(a.transaction_id)?.responsible_membership_id ?? null);
- const purposeStatus = (p: PurposeRow): ListStatus => p.status === 'approved' || p.status === 'changes_requested' ? p.status : p.status === 'submitted' ? 'pending_review' : 'needs_details';
+ const purposeStatus = (p: PurposeRow): ListStatus => p.kind==='income' ? (incomeComplete(p.notes)?'complete':'needs_details') : p.status === 'approved' || p.status === 'changes_requested' ? p.status : p.status === 'submitted' ? 'pending_review' : 'needs_details';
  const tone = (status: ListStatus, responsibles: ListMember[]) => viewerTone(status,responsibles.some(m => viewer.membershipIds.includes(m.id)),viewer.reviewer);
  const entries: TransactionListEntry[] = transactions.map(t => {
  const assigned = (byTxn.get(t.id) ?? []).map(a => { const p = purposeMap.get(a.purpose_id)!; return { purposeId: p.id,purposeName:p.name,amountMinor:a.amount_minor,status:purposeStatus(p),responsibles:people(responsibleFor(a)) }; });
  const unallocatedMinor = Math.abs(t.amount_minor)-assigned.reduce((s,a) => s+a.amountMinor,0);
- let status: ListStatus;
- if (t.amount_minor < 0) {
- status = unallocatedMinor === 0 && assigned.every(a => a.status === 'approved') ? 'approved' : assigned.some(a => a.status === 'changes_requested') ? 'changes_requested'
- : unallocatedMinor !== 0 || assigned.some(a => a.status === 'needs_details') ? 'needs_details' : 'pending_review';
- } else status = t.status === 'approved' || t.status === 'changes_requested' ? t.status : needsDetails(t.amount_minor,t.explanation,t.evidence_count,t.evidence_unavailable_reason,t.status) ? 'needs_details' : 'pending_review';
+ const review=reviews.get(t.id)!;
+ const status:ListStatus=t.amount_minor>=0 ? (incomeComplete(t.explanation)?'complete':'needs_details')
+ : review.state==='approved'?'approved':review.state==='changes_requested'?'changes_requested':review.state==='pending_review'||review.state==='no_eligible_reviewer'?'pending_review':'needs_details';
  const transactionResponsibles = people(t.responsible_membership_id === null ? [] : [t.responsible_membership_id]);
  const units = t.amount_minor < 0 ? [...assigned,...(unallocatedMinor !== 0 || !assigned.length ? [{status:'needs_details' as const,responsibles:transactionResponsibles}] : [])] : [{status,responsibles:transactionResponsibles}];
  const responsibles = people(units.flatMap(a => a.responsibles.map(m => m.id)));
- const tones = units.map(a => tone(a.status,a.responsibles));
- const rowTone = (['action','review','waiting','none'] as const).find(value => tones.includes(value)) ?? 'none';
+ const tones = units.map(a => viewerTone(a.status,a.responsibles.some(m=>viewer.membershipIds.includes(m.id)),review.viewerCanDecide));
+ const rowTone = status==='pending_review' ? viewerTone(status,false,review.viewerCanDecide) : (['action','review','waiting','none'] as const).find(value=>tones.includes(value)) ?? 'none';
  const matches = actors.filter(a => a.pocket_id === t.pocket_id && labelMatches(a.pattern,t.counterparty));
  const exact = matches.find(a => a.pattern.trim().toLowerCase() === t.counterparty.trim().toLowerCase());
  actorIds.set(t.id,(exact ? [exact] : matches.slice(0,1)).map(a => a.id));
- return {suppressed:!!t.suppressed,id:t.id,date:t.txn_date,time:t.txn_time,counterparty:t.counterparty,bankId:t.bank_id,amountMinor:t.amount_minor,balanceMinor:t.balance_minor,status,tone:rowTone,responsibles,allocations:assigned,unallocatedMinor};
+ return {pocketId:t.pocket_id,pocketName:t.pocket_name,review:compactReview(review),suppressed:!!t.suppressed,id:t.id,date:t.txn_date,time:t.txn_time,counterparty:t.counterparty,bankId:t.bank_id,amountMinor:t.amount_minor,balanceMinor:t.balance_minor,status,tone:rowTone,responsibles,allocations:assigned,unallocatedMinor};
  });
  const entryMap = new Map(entries.map(t => [t.id,t]));
  const purposeEntries: PurposeListEntry[] = purposes.map(p => {

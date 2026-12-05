@@ -7,7 +7,7 @@ import { csrfFrom, postMultipart, signIn, statement, syntheticPdf } from './_uti
 
 /** Rows rendered in the ledger table's body. */
 function ledgerRows(html) {
-	const body = html.match(/<tbody>[\s\S]*?<\/tbody>/)?.[0] ?? '';
+	const body = html.match(/<tbody[^>]*>[\s\S]*?<\/tbody>/)?.[0] ?? '';
 	return body.split('<tr').length - 1;
 }
 
@@ -31,7 +31,14 @@ export async function checks(ctx) {
 	const indexHtml = await importsIndex.text();
 	const csrf = csrfFrom(indexHtml) ?? '';
 	check('the import page renders for an importer', importsIndex.status === 200, String(importsIndex.status));
-	check('the staging form is present', /Stage statement/.test(indexHtml));
+	check(
+		'the preview form and stepper are present',
+		/Import a Jago statement/.test(indexHtml) &&
+			/Choose PDF/.test(indexHtml) &&
+			/Preview transactions/.test(indexHtml) &&
+			/Nothing is added until you confirm/.test(indexHtml)
+	);
+	const rowsBeforeImport = ledgerRows(await (await alice.get('/org/demo-jakarta/transactions')).text());
 
 	// ---------------------------------------------------- a clean staged batch
 	const cleanText = statement([
@@ -70,9 +77,9 @@ export async function checks(ctx) {
 		const preview = await alice.get(batchPath);
 		const previewHtml = await preview.text();
 		check('the batch preview renders', preview.status === 200, String(preview.status));
-		check('the batch is shown as a preview, not a result', /<title>Import preview/.test(previewHtml) && /Will import/.test(previewHtml));
+		check('the batch is shown as a preview, not a result', previewHtml.includes('Review transactions') && previewHtml.includes('Will import'));
 		check('new rows are planned for import', (previewHtml.split('Will import').length - 1) === 2, 'plan badges');
-		check('the confirm control is offered', /Confirm import/.test(previewHtml));
+		check('the import count is confirmed before importing', /Import 2 new transactions/.test(previewHtml));
 
 		const confirm = await alice.postForm(`${batchPath}?/confirm`, { csrf_token: csrf });
 		check('confirmation is accepted', confirm.status === 303, String(confirm.status));
@@ -86,7 +93,9 @@ export async function checks(ctx) {
 		const ledger = await (await alice.get('/org/demo-jakarta/transactions')).text();
 		check('the new movements reach the ledger', ledger.includes('Demo New Vendor') && ledger.includes('Demo Sponsor'));
 		const rowsBeforeRestage = ledgerRows(ledger);
-		check('two rows were added to the ledger', rowsBeforeRestage === 5, String(rowsBeforeRestage));
+		check('two rows were added to the ledger', rowsBeforeRestage === rowsBeforeImport + 2, `${rowsBeforeImport} -> ${rowsBeforeRestage}`);
+		const historyHtml = await (await alice.get('/org/demo-jakarta/imports')).text();
+		check('import history records pocket and outcome', historyHtml.includes('Main Pocket (demo)') && historyHtml.includes('Imported 2'));
 
 		// ---------------------------------------------- cumulative idempotence
 		const restage = await postMultipart(
@@ -166,7 +175,7 @@ export async function checks(ctx) {
 	check('a missing bank ID is flagged for review', missingHtml.includes('Needs review'));
 	check(
 		'the missing ID blocks confirmation',
-		/Resolve before confirming/.test(missingHtml) && !/Confirm import/.test(missingHtml),
+		/Resolve before confirming/.test(missingHtml) && !/Import 0 new transactions/.test(missingHtml),
 		'confirm still offered'
 	);
 	const blocked = await alice.postForm(`${missingPath}?/confirm`, { csrf_token: csrf });
@@ -217,6 +226,40 @@ export async function checks(ctx) {
 	check('a member without import permission is denied staging', noPermission.status === 403, String(noPermission.status));
 	const foreignBatch = await alice.get('/org/demo-indonesia/imports/1');
 	check('another organization\'s batch is not readable', foreignBatch.status === 403, String(foreignBatch.status));
+
+	// -------------------------------------------------- possible manual match
+	const manualSeed = await alice.postForm('/org/demo-jakarta/transactions/new', {
+		csrf_token: csrf,
+		pocket_id: '1',
+		direction: 'out',
+		amount: '37000',
+		date: '2025-06-08',
+		counterparty: 'DEMO: manual match candidate',
+		responsible_member_id: '1'
+	});
+	check('a manual entry can be recorded before import matching', manualSeed.status === 303, String(manualSeed.status));
+	const manualMatchText = statement([{
+		date: '09 Jun 2025',
+		time: '10:23',
+		source: 'DEMO: manual match candidate',
+		details: 'Outgoing Transfer',
+		notes: 'DEMO: possible manual match',
+		amount: '-37.000,00',
+		balance: '8.400.000,00',
+		id: 'DEMO-MANUAL-MATCH-1'
+	}]);
+	const matchStage = await postMultipart(
+		alice,
+		'/org/demo-jakarta/imports',
+		{ csrf_token: csrf, pocket_id: '1', statement_text: manualMatchText },
+		{ file: syntheticPdf('manual-match') }
+	);
+	const matchPath = matchStage.headers.get('location') ?? '';
+	const matchPreview = matchPath ? await (await alice.get(matchPath)).text() : '';
+	check(
+		'preview detects a same-pocket amount match within one day',
+		matchPreview.includes('Possible manual match (1)') && matchPreview.includes('DEMO: manual match candidate')
+	);
 
 	return failures;
 }

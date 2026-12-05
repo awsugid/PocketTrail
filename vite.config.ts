@@ -1,16 +1,24 @@
 import adapter from '@sveltejs/adapter-cloudflare';
 import { rename, writeFile } from 'node:fs/promises';
-import { relative, resolve } from 'node:path';
+import { build } from 'esbuild';
 
 const cloudflare = adapter({ config: 'wrangler.toml' });
 const adapt = cloudflare.adapt.bind(cloudflare);
 cloudflare.adapt = async (builder) => {
 	await adapt(builder);
 	const dir = `${builder.getBuildDirectory('cloudflare')}/worker`;
-	const scheduled = relative(dir, resolve('src/lib/server/scheduled.ts'));
+	// The adapter disables Wrangler bundling, so compile the scheduled entry here.
+	await build({
+		entryPoints: ['src/lib/server/scheduled.ts'],
+		outfile: `${dir}/scheduled.js`,
+		bundle: true,
+		format: 'esm',
+		platform: 'neutral',
+		external: ['cloudflare:*', 'node:*']
+	});
 	await rename(`${dir}/index.js`, `${dir}/fetch.js`);
 	await writeFile(`${dir}/index.js`, `import app from './fetch.js';
-import { runScheduled } from '${scheduled}';
+import { runScheduled } from './scheduled.js';
 export default { ...app, scheduled(_controller, env, ctx) { ctx.waitUntil(runScheduled(env)); } };
 `);
 };
