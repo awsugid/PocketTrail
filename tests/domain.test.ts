@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-	approveTransaction,
 	documentationOwed,
 	incomeComplete,
 	incomeRecipients,
-	requestChanges,
 	runtimeStatus,
 	statusLabel,
 	submitTransaction,
@@ -37,7 +35,6 @@ function expenseTxn(overrides: Partial<DomTxn> = {}): DomTxn {
 		],
 		documentation: { explanation: 'June meetup', evidence: ['org/1/transactions/1/tok'], evidenceUnavailableReason: null },
 		status: 'draft',
-		approvalExclusions: new Set<string>(),
 		...overrides
 	};
 }
@@ -83,46 +80,6 @@ describe('workflow decisions', () => {
 		expect(income.documentation.evidence.push('attachment')).toBe(1);
 		expect(validateDocumentation({ ...income, documentation: { explanation: ' \n\t', evidence: ['attachment'], evidenceUnavailableReason: null } })).toMatchObject({ kind: 'IncompleteDocumentation', what: 'explanation' });
 	});
-	it('approval only from submitted, comments never revert it', () => {
-		const draft = expenseTxn();
-		expect(approveTransaction(ACTIVE, draft, 'carol')).toMatchObject({ kind: 'InvalidStatus', expected: 'submitted', actual: 'draft' });
-	});
-	it('approve requires submitted state and excludes any responsible member', () => {
-		const submitted = expenseTxn({ status: 'submitted' });
-		expect(approveTransaction(ACTIVE, submitted, 'carol')).toBeNull();
-		expect(approveTransaction(ACTIVE, submitted, 'alice')).toMatchObject({ kind: 'SelfApprovalDenied' });
-		expect(approveTransaction(ACTIVE, submitted, 'bob')).toMatchObject({ kind: 'SelfApprovalDenied' });
-		const historical = expenseTxn({ status: 'submitted', approvalExclusions: new Set(['dana']) });
-		expect(approveTransaction(ACTIVE, historical, 'dana')).toMatchObject({ kind: 'SelfApprovalDenied' });
-	});
-	it('approve denies inactive responsible members', () => {
-		// alice is in the membership but removed; the purposes she is
-		// responsible for block approval until reassigned.
-		const realOrg: DecisionOrg = {
-			memberExists: (u) => u === 'carol' || u === 'alice' || u === 'bob',
-			memberIsActive: (u) => u === 'carol' || u === 'bob',
-			permissionsOf: (u) => (u === 'carol' ? new Set(['ApproveTransactions']) : new Set())
-		};
-		const submitted = expenseTxn({
-			status: 'submitted',
-			purposes: [{ id: '1', name: 'All supplies', amount: 1_500_000, responsibleUserId: 'alice' }]
-		});
-		expect(approveTransaction(realOrg, submitted, 'carol')).toMatchObject({ kind: 'ResponsibleMemberInactive' });
-	});
-
-	it('review decisions require the approval permission and submitted state', () => {
-		const submitted = expenseTxn({ status: 'submitted' });
-		const viewer: DecisionOrg = { memberExists: () => true, memberIsActive: () => true, permissionsOf: () => new Set() };
-		expect(requestChanges(viewer, submitted, 'carol')).toMatchObject({ kind: 'NotAuthorized' });
-		expect(approveTransaction(viewer, submitted, 'carol')).toMatchObject({ kind: 'NotAuthorized' });
-		const approver = org(new Set(['ApproveTransactions']));
-		expect(requestChanges(approver, submitted, 'carol')).toBeNull();
-		expect(requestChanges(approver, expenseTxn({ status: 'draft' }), 'carol')).toMatchObject({ kind: 'InvalidStatus' });
-		const removedMember: DecisionOrg = { memberExists: () => true, memberIsActive: () => false, permissionsOf: () => new Set(['ApproveTransactions']) };
-		expect(approveTransaction(removedMember, submitted, 'carol')).toMatchObject({ kind: 'InactiveMembership' });
-		const outsider: DecisionOrg = { memberExists: () => false, memberIsActive: () => false, permissionsOf: () => new Set() };
-		expect(approveTransaction(outsider, submitted, 'carol')).toMatchObject({ kind: 'NoMembership' });
-	});
 });
 
 describe('status mapping', () => {
@@ -165,7 +122,6 @@ describe('user messages hide internal states', () => {
 		expect(m).not.toContain('Draft');
 		expect(m).not.toContain('Submitted');
 		expect(m).toContain('completed');
-		expect(userMessage({ kind: 'SelfApprovalDenied' })).toContain('cannot approve');
 		expect(userMessage({ kind: 'NotAuthorized', required: 'ViewTransactions' })).toContain('View transactions');
 	});
 });

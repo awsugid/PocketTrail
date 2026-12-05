@@ -17,7 +17,7 @@ export { historyFacts, type AuditEntryView, type FactRow } from './txns/history'
 export { saveDetails, saveTag } from './txns/details';
 export { saveAllocations, type AllocationDraftRow } from './txns/allocations';
 export { submitDocumentation } from './txns/submission';
-export { approve, approveExpense, requestChanges, requestExpenseChanges } from './txns/review';
+export { approveExpense, requestExpenseChanges } from './txns/review';
 export { addComment } from './txns/comments';
 export { suppress, unsuppress } from './txns/suppression';
 export { DuplicateBankIdError, createTransaction } from './txns/create';

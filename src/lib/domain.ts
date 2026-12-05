@@ -79,8 +79,6 @@ export interface DomTxn {
 	purposes: Purpose[];
 	documentation: Documentation;
 	status: DocStatus;
-	/** Users ever responsible for any purpose (anti self-approval laundering). */
-	approvalExclusions: ReadonlySet<string>;
 }
 
 /** Everything a domain decision can reject; user messages mirror
@@ -93,7 +91,6 @@ export type DomainError =
 	| { kind: 'IncompleteDocumentation'; what: string }
 	| { kind: 'PurposeTotalMismatch'; bankAmount: number; purposeTotal: number }
 	| { kind: 'InvalidStatus'; expected: DocStatus; actual: DocStatus }
-	| { kind: 'SelfApprovalDenied' }
 	| { kind: 'ResponsibleMemberInactive'; member: string }
 	| { kind: 'InvalidAmount'; amount: number }
 	| { kind: 'InvalidPurpose'; purpose: string; reason: string }
@@ -117,8 +114,6 @@ export function userMessage(e: DomainError): string {
 			return 'purpose allocations must add up to the bank amount';
 		case 'InvalidStatus':
 			return invalidStatusMessage(e.actual);
-		case 'SelfApprovalDenied':
-			return 'a member responsible for any part of a transaction cannot approve it';
 		case 'ResponsibleMemberInactive':
 			return 'a responsible member is no longer active; reassign first';
 		case 'InvalidAmount':
@@ -156,6 +151,13 @@ export function statusLabel(statusRow: string): string {
 export function documentationOwed(statusRow: string, complete: boolean): boolean {
 	const status = runtimeStatus(statusRow, complete);
 	return status === 'draft' || status === 'changes_requested';
+}
+
+/** The one sign test for "income-like": a bank amount of zero or more records money coming in (or
+ * nothing), so it never needs approval; only a negative amount is an expense. Every surface asks this
+ * function rather than comparing `amount_minor` with 0 itself. */
+export function isIncome(amountMinor: number): boolean {
+	return amountMinor >= 0;
 }
 
 /** Income needs member-authored notes only; bank notes and attachments are
@@ -257,29 +259,4 @@ export function submitTransaction(org: DecisionOrg, txn: DomTxn, actor: string):
 	const invalid = validateDocumentation(txn);
 	if (invalid) return invalid;
 	return validateResponsible(org, txn.purposes);
-}
-
-/** Records a reviewer's request for changes. Requires ApproveTransactions;
- * allowed only from submitted. */
-export function requestChanges(org: DecisionOrg, txn: DomTxn, actor: string): DomainError | null {
-	const denied = authorize(org, actor, 'ApproveTransactions');
-	if (denied) return denied;
-	if (txn.status !== 'submitted') return { kind: 'InvalidStatus', expected: 'submitted', actual: txn.status };
-	return null;
-}
-
-/** Approves the whole transaction. Denied for anyone currently or
- * historically responsible for a purpose; only allowed from submitted. */
-export function approveTransaction(org: DecisionOrg, txn: DomTxn, actor: string): DomainError | null {
-	const denied = authorize(org, actor, 'ApproveTransactions');
-	if (denied) return denied;
-	if (txn.status !== 'submitted') return { kind: 'InvalidStatus', expected: 'submitted', actual: txn.status };
-	const invalid = validateDocumentation(txn);
-	if (invalid) return invalid;
-	const inactive = validateResponsible(org, txn.purposes);
-	if (inactive) return inactive;
-	if (txn.purposes.some((p) => p.responsibleUserId === actor) || txn.approvalExclusions.has(actor)) {
-		return { kind: 'SelfApprovalDenied' };
-	}
-	return null;
 }

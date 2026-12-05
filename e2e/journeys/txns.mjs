@@ -257,7 +257,7 @@ export async function checks(ctx) {
 	const incomeAfter = await (await alice.get('/org/demo-jakarta/transactions/2')).text();
 	check('income notes complete without an approval status', incomeAfter.includes('Complete') && !incomeAfter.includes('Waiting for approval'));
 	check('the income note is persisted', incomeAfter.includes('DEMO: venue refund credited to the pocket'));
-	const incomeApprove = await alice.postForm('/org/demo-jakarta/transactions/2?/approve', {
+	const incomeApprove = await alice.postForm('/org/demo-jakarta/transactions/2?/approveExpense', {
 		csrf_token: incomeCsrf,
 		revision: '1',
 		note: 'should be refused'

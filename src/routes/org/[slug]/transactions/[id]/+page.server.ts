@@ -1,4 +1,4 @@
-import { actionForm, approveExpense, requestExpenseChanges, approve, addComment, requireOrg, numericPathId, moveEvidence, requestChanges, saveAllocations, saveDetails, saveTag, submitDocumentation, suppress, txnDetail, txnShell, unsuppress, uploadDocument } from '#lib/server/txns.ts';
+import { actionForm, approveExpense, requestExpenseChanges, addComment, requireOrg, numericPathId, moveEvidence, saveAllocations, saveDetails, saveTag, submitDocumentation, suppress, txnDetail, txnShell, unsuppress, uploadDocument } from '#lib/server/txns.ts';
 import { qAll } from '#lib/server/db.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -49,16 +49,6 @@ submit: async (event) => {
 		const ctx = await requireOrg(event, event.params.slug);
 		const form = await actionForm(event, ctx.session);
 		return saveAllocations(ctx, numericPathId(event.params.id), form);
-	},
-	approve: async (event) => {
-		const ctx = await requireOrg(event, event.params.slug);
-		const form = await actionForm(event, ctx.session);
-		return approve(ctx, numericPathId(event.params.id), form);
-	},
-	requestChanges: async (event) => {
-		const ctx = await requireOrg(event, event.params.slug);
-		const form = await actionForm(event, ctx.session);
-		return requestChanges(ctx, numericPathId(event.params.id), form);
 	},
 	comment: async (event) => {
 		const ctx = await requireOrg(event, event.params.slug);

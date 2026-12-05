@@ -6,7 +6,6 @@ import type { D1PreparedStatement } from '../src/lib/d1';
 import { isHttpError, isRedirect } from '@sveltejs/kit';
 import { testDatabase } from './helpers/sqlite';
 import { expenseReview, expenseReviewQueue, decideExpense, compactReview } from '../src/lib/server/expense_reviews';
-import { reviewPurpose } from '../src/lib/server/purposes';
 import { submitDocumentation, saveAllocations, createTransaction, DuplicateBankIdError, type TxnCtx } from '../src/lib/server/txns';
 import { filteredLedgerPage } from '../src/lib/server/ledger';
 import { parseListFilters } from '../src/lib/server/list_filters';
@@ -146,15 +145,6 @@ describe('whole expense reviews',()=>{
   const {submit}=world();const first=await submit();const next=await submit();
   expect(next.requestId).toBe(first.requestId);expect(next.requestedAt).toBe(first.requestedAt);
  });
- it('legacy single-purpose action enforces the whole-expense conflicts',async()=>{
-  const {db,ctx,submit}=world();await submit();
-  const p=await db.prepare('SELECT revision FROM purposes WHERE id=1').first<{revision:number}>();
-  const form=new FormData();form.set('revision',String(p!.revision));form.set('note','Checked');
-  // Alice owns the sibling purpose, so cannot approve through Coffee's action.
-  await expect(reviewPurpose(ctx(),1,form,false)).rejects.toMatchObject({status:403});
-  expect(isRedirect(await reviewPurpose(ctx(3),1,form,false).catch(e=>e))).toBe(true);
-  expect((await expenseReview(db,1,1,[3])).state).toBe('approved');
- });
  it('rejects a submission when purpose documentation changes after validation',async()=>{
   const {db,sqlite,ctx}=world();const batch=db.batch.bind(db);
   db.batch=statements=>{sqlite.exec("UPDATE purposes SET notes='',revision=revision+1 WHERE id=1");return batch(statements);};
@@ -282,18 +272,6 @@ describe('backend review fixes',()=>{
   const rows=await readListData(db,1,{membershipIds:[1],reviewer:true});
   expect(rows.entries.filter(e=>[1,2,3,4].includes(e.id)).sort((a,b)=>a.id-b.id).map(e=>e.status)).toEqual(['approved','changes_requested','approved','needs_details']);
   sqlite.close();
- });
-
- it('M2: a purpose decision outside an active whole-expense request is rejected',async()=>{
-  const {db,sqlite,ctx}=world();
-  sqlite.exec("UPDATE purposes SET status='submitted'");
-  const p=await db.prepare('SELECT revision FROM purposes WHERE id=1').first<{revision:number}>();
-  for(const changes of [false,true]) {
-   const form=new FormData();form.set('revision',String(p!.revision));form.set('note','Checked');
-   await expect(reviewPurpose(ctx(3),1,form,changes)).rejects.toMatchObject({status:409});
-  }
-  expect(await db.prepare("SELECT status FROM purposes WHERE id=1").first()).toEqual({status:'submitted'});
-  expect(await db.prepare("SELECT COUNT(*) AS n FROM purpose_audit WHERE action IN ('approved','changes_requested')").first()).toEqual({n:0});
  });
 
  it('M3: re-saving identical allocations does not un-approve the expense',async()=>{

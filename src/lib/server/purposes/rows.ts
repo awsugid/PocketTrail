@@ -96,11 +96,6 @@ export async function purposeResponsibles(db: D1Database, purposeId: number): Pr
 	return rows.map((r) => r.membership_id);
 }
 
-export async function purposeResponsibleHistory(db: D1Database, purposeId: number): Promise<number[]> {
-	const rows = await qAll<{ membership_id: number }>(db, 'SELECT membership_id FROM purpose_responsible_history WHERE purpose_id = ?1 ORDER BY membership_id', [purposeId]);
-	return rows.map((r) => r.membership_id);
-}
-
 export interface PurposeMessageRow {
 	id: number;
 	body_md: string;

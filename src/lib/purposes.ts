@@ -109,21 +109,3 @@ export function effectiveResponsibles(
 	if (purposeResponsibles.length > 0) return [...purposeResponsibles];
 	return txnResponsible !== null ? [txnResponsible] : [];
 }
-
-/** Aggregated status of a transaction's purposes, for the transaction view:
- * approved only when every allocated purpose is approved. */
-export function aggregatePurposeStatuses(
-	statuses: readonly string[]
-): { status: string; label: string; tone: 'needs' | 'review' | 'approved' | 'changes' } {
-	if (statuses.length === 0) return { status: 'unallocated', label: 'Unallocated', tone: 'needs' };
-	if (statuses.every((s) => s === 'approved')) return { status: 'approved', label: 'Approved', tone: 'approved' };
-	if (statuses.some((s) => s === 'changes_requested')) return { status: 'changes_requested', label: 'Changes requested', tone: 'changes' };
-	if (statuses.some((s) => s === 'submitted')) return { status: 'submitted', label: 'Pending review', tone: 'review' };
-	return { status: 'pending', label: 'Needs details', tone: 'needs' };
-}
-
-/** Whether a member may approve a purpose: never a current or historical
- * responsible member of that purpose. */
-export function mayApprovePurpose(currentResponsible: readonly number[], historyResponsible: readonly number[], actorMembershipId: number): boolean {
-	return !currentResponsible.includes(actorMembershipId) && !historyResponsible.includes(actorMembershipId);
-}

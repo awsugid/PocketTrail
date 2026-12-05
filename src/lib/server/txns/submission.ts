@@ -4,7 +4,7 @@ import { expenseReview, openExpenseReviewStatements } from '../expense_reviews';
 import type { Permission } from '../permissions';
 import { nowMs, qAll } from '../db';
 import { randomHex } from '../tokens';
-import { activeMem, buildDomTxn, historyOf, memActive } from '../rows';
+import { activeMem, buildDomTxn, memActive } from '../rows';
 import { purposeResponsibles } from '../purposes';
 import { allocationExact, effectiveResponsibles, purposeReady } from '#lib/purposes.ts';
 import { ALL_PERMISSIONS, submitTransaction, userMessage } from '#lib/domain.ts';
@@ -113,8 +113,7 @@ export async function submitDocumentation(ctx: TxnCtx, txnId: number, form: Form
 	// Legacy unallocated expense path (pre-purpose records).
 	const invalidResponsibles = validateResponsiblesActive(t, splits, ctx.memberRows);
 	if (invalidResponsibles !== null) throw error(400, invalidResponsibles);
-	const history = await historyOf(ctx.db, txnId);
-	const dom = buildDomTxn(t, splits, evidence, ctx.memberRows, history);
+	const dom = buildDomTxn(t, splits, evidence, ctx.memberRows);
 	const denial = submitTransaction(decisionOrg(ctx), { ...dom, status: 'draft' }, ctx.user.id);
 	if (denial !== null) throw error(400, `This transaction cannot be submitted: ${userMessage(denial)}.`);
 	const token = randomHex(24);

@@ -6,7 +6,7 @@ import { counterpartyDisplay } from '../ledger';
 import { expenseReview, type ExpenseReview } from '../expense_reviews';
 import { permissionsFor } from '../permissions';
 import { qAll, qOne } from '../db';
-import { activeMem, buildDomTxn, commentsOf, evidenceOf, historyOf, memActive, splitsOf, txnById, type SplitRow, type TxnRow } from '../rows';
+import { activeMem, buildDomTxn, commentsOf, evidenceOf, memActive, splitsOf, txnById, type SplitRow, type TxnRow } from '../rows';
 import { allocationsOfTxn, purposeResponsibles, purposesOfKind } from '../purposes';
 import { allocationExact, allocationRemainder, effectiveResponsibles, purposeKindOf, purposeReady, purposeStatusLabel, purposeStatusTone, type PurposeKind } from '#lib/purposes.ts';
 import { markdownToPlain } from '#lib/markdown.ts';
@@ -19,9 +19,7 @@ import { evidenceItem } from './evidence';
 import type { EvidenceItem } from './evidence';
 import { historyFacts } from './history';
 import type { AuditEntryView } from './history';
-import { approve, requestChanges, review } from './review';
 import { validateResponsiblesActive } from './splits';
-import { suppress } from './suppression';
 
 interface FullTxn {
 	t: TxnRow;
@@ -145,8 +143,7 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 	}
 	const canDocument = ctx.can('DocumentTransactions') || incomeAccess;
 	const pocket = await qOne<{ name: string }>(ctx.db, 'SELECT name FROM pockets WHERE id = ?1', [t.pocket_id]);
-	const exclusions = await historyOf(ctx.db, t.id);
-	const dom = buildDomTxn(t, splits, evidence, ctx.memberRows, exclusions);
+	const dom = buildDomTxn(t, splits, evidence, ctx.memberRows);
 
 	// All review surfaces and writes share the same whole-expense rule.
 	const approval = { eligible: review.viewerCanDecide, ineligibleReason: review.viewerIneligibleReason };
