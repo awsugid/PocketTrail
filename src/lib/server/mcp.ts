@@ -2,11 +2,7 @@ import { error } from '@sveltejs/kit';
 import type { D1Database } from '#lib/d1.ts';
 import { hashToken } from './tokens';
 import { qAll, qOne, exec, nowMs } from './db';
-import { filteredLedgerPage, counterpartyDisplay, statusLabel } from './ledger';
-import { readListData } from './list_data';
-import { expenseReview } from './expense_reviews';
-import { parseListFilters } from './list_filters';
-import { READ_TOOLS, mcpRead } from './mcp_read';
+import { READ_TOOLS, mcpRead, financeSummaryData, transactionDetailData } from './mcp_read';
 
 
 /** The only decision tools: one eligible reviewer decides the whole expense. */
@@ -112,15 +108,13 @@ export async function mcpMessage(db: D1Database, credential: Credential, body: u
 	if (!org) throw error(403,'MCP organization unavailable.');
 	// Fail closed: no finance response without durable machine attribution.
 	await exec(db,`INSERT INTO audit_events(actor_id,org_id,action,target,outcome,created_at,actor_type,delegated_user_id,client_id) VALUES(NULL,?1,'ai.mcp.read',?2,'committed',?3,'AI',?4,?5)`,[org.id,JSON.stringify({actorType:'AI',onBehalfOf:credential.userId ?? null,clientId:credential.clientId,tool:name}),nowMs(),credential.userId ?? null,credential.clientId]);
-	const viewer={membershipIds:[] as number[],reviewer:false};
- let data:unknown;
- if(name==='finance_summary') data=(await filteredLedgerPage(db,org.id,parseListFilters(new URLSearchParams()),viewer)).summary;
- else {
-  const entry=(await readListData(db,org.id,viewer)).entries.find(t=>t.id===args.id && !t.suppressed);
-  if(!entry)return reply({content:[{type:'text',text:'Transaction not found'}],isError:true});
-  const detail=await qOne<{explanation:string;revision:number}>(db,'SELECT explanation,revision FROM transactions WHERE org_id=?1 AND id=?2',[org.id,args.id]);
-  const tags=await qAll(db,'SELECT g.id,g.name FROM tags g JOIN transaction_tags tt ON tt.tag_id=g.id AND tt.org_id=g.org_id WHERE tt.org_id=?1 AND tt.transaction_id=?2 ORDER BY g.id',[org.id,args.id]);
-  data={...entry,counterparty:counterpartyDisplay(entry.counterparty),statusLabel:statusLabel(entry.status,entry.status==='needs_details'),...detail,tags,review:await expenseReview(db,org.id,args.id,viewer.membershipIds)};
- }
+	// Static credentials carry no member identity: the same reads as an OAuth connection, without a viewer.
+	const viewer={membershipIds:[] as number[]};
+	let data:unknown;
+	if(name==='finance_summary') data=await financeSummaryData(db,org.id,viewer);
+	else {
+		data=await transactionDetailData(db,org.id,Number(args.id),viewer);
+		if(!data)return reply({content:[{type:'text',text:'Transaction not found'}],isError:true});
+	}
  return reply({content:[{type:'text',text:JSON.stringify({actorType:'AI',data:mcpOutput(data)})}],isError:false});
 }

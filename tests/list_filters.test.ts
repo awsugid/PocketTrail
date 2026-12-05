@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { parseListFilters, viewerTone, matchesCommon, paginate } from '../src/lib/server/list_filters';
-import { toEntry, LIST_SQL, filteredLedgerPage } from '../src/lib/server/ledger';
+import { parseListFilters, matchesCommon, paginate } from '../src/lib/server/list_filters';
+import { needsAction, statusLabel, statusTone, transactionStatus, transactionTone, viewerTone } from '#lib/review_rules.ts';
+import { filteredLedgerPage } from '../src/lib/server/ledger';
 import { filteredPurposesPage } from '../src/lib/server/purposes';
 import { testDatabase } from './helpers/sqlite';
 import type { TxnCtx } from '../src/lib/server/txns';
@@ -42,14 +43,14 @@ describe('filtered list database contract', () => {
  INSERT INTO transaction_tags(org_id,transaction_id,tag_id) VALUES(1,1,1);
  INSERT INTO actor_mappings(id,org_id,pocket_id,pattern,membership_id,created_by_membership_id,created_at) VALUES(1,1,1,'Shop',1,1,0);`);
  const selection = parseListFilters(new URLSearchParams('purpose=1&actor=1&tag=1&responsible=2&status=needs_action'));
- const page = await filteredLedgerPage(db,1,selection,{membershipIds:[2],reviewer:false});
+ const page = await filteredLedgerPage(db,1,selection,{membershipIds:[2]});
  expect(page.total).toBe(1);
  expect(page.entries[0]).toMatchObject({status:'needs_details',tone:'action',unallocatedMinor:0,responsibles:[{id:2}]});
  expect(page.summary).toMatchObject({closingBalance:20000,expense:10000,income:0,net:-10000,needsActionAmount:10000});
  expect(page.filterOptions.purposes).toEqual([{id:1,name:'Food'}]);
- const pendingIncome = await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams('dir=in&status=pending_review')),{membershipIds:[2],reviewer:true});
+ const pendingIncome = await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams('dir=in&status=pending_review')),{membershipIds:[2]});
  expect(pendingIncome.total).toBe(0);
- const income = await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams('dir=in&status=complete')),{membershipIds:[2],reviewer:true});
+ const income = await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams('dir=in&status=complete')),{membershipIds:[2]});
  expect(income.entries[0]).toMatchObject({bankId:'B2',status:'complete',tone:'none'});
  expect(income.summary).toMatchObject({counts:{all:1,complete:1,inReview:0},pocket:{id:1,name:'Main',balanceMinor:null,balanceAsOf:new Date('2026-01-02T12:00:00+07:00').toISOString()}});
  expect(pendingIncome.summary.counts).toEqual(income.summary.counts);
@@ -79,7 +80,7 @@ describe('allocation list regressions', () => {
  it('requires persisted submission, not complete purpose notes', async () => {
  const {db,sqlite} = fixture();
  const selection = parseListFilters(new URLSearchParams());
- const viewer = {membershipIds:[2],reviewer:false};
+ const viewer = {membershipIds:[2]};
  const draft = await filteredLedgerPage(db,1,selection,viewer);
  expect(draft.entries[0]).toMatchObject({status:'needs_details',tone:'action',allocations:[{status:'needs_details'}]});
  sqlite.exec("UPDATE purposes SET status='submitted' WHERE id=1; INSERT INTO expense_review_requests(id,org_id,transaction_id,revision,requested_at,requested_by_membership_id) VALUES('request',1,1,0,1000,1)");
@@ -90,7 +91,7 @@ describe('allocation list regressions', () => {
  const {db,sqlite} = fixture();
  sqlite.exec("UPDATE purposes SET status='changes_requested' WHERE id=1; UPDATE allocations SET amount_minor=6000; INSERT INTO allocations(org_id,purpose_id,transaction_id,amount_minor,created_at) VALUES(1,2,1,4000,0)");
  for (const [membershipId,tone,count] of [[1,'none',0],[2,'action',1]] as const) {
- const viewer = {membershipIds:[membershipId],reviewer:false};
+ const viewer = {membershipIds:[membershipId]};
  const page = await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams()),viewer);
  const filtered = await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams('status=needs_action')),viewer);
  expect(page.entries[0]).toMatchObject({status:'needs_details',tone});
@@ -99,8 +100,8 @@ describe('allocation list regressions', () => {
  expect(filtered.summary).toMatchObject({needsActionCount:count,needsActionAmount:count*10000});
  }
  sqlite.exec("UPDATE purposes SET status='submitted' WHERE id=2");
- for (const [membershipId,reviewer,tone] of [[1,false,'waiting'],[1,true,'waiting'],[2,true,'action']] as const) {
- const page = await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams()),{membershipIds:[membershipId],reviewer});
+ for (const [membershipId,tone] of [[1,'waiting'],[2,'action']] as const) {
+ const page = await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams()),{membershipIds:[membershipId]});
  expect(page.entries[0]).toMatchObject({tone});
  }
  });
@@ -108,7 +109,7 @@ describe('allocation list regressions', () => {
  const {db,sqlite} = fixture();
  sqlite.exec("UPDATE purposes SET status='approved' WHERE id=1; UPDATE allocations SET amount_minor=6000");
  for (const [membershipId,tone,count] of [[1,'action',1],[2,'none',0]] as const) {
- const viewer = {membershipIds:[membershipId],reviewer:false};
+ const viewer = {membershipIds:[membershipId]};
  const page = await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams()),viewer);
  expect(page.entries[0]).toMatchObject({status:'needs_details',tone,unallocatedMinor:4000,allocations:[{status:'approved'}]});
  expect(page.summary).toMatchObject({needsActionCount:count,needsActionAmount:count*10000});
@@ -116,7 +117,7 @@ describe('allocation list regressions', () => {
  expect(filtered.total).toBe(count);
  }
  sqlite.exec('UPDATE allocations SET amount_minor=10000');
- const full = await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams()),{membershipIds:[1],reviewer:false});
+ const full = await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams()),{membershipIds:[1]});
  // Historical purpose approval is not a whole-expense decision.
  expect(full.entries[0]).toMatchObject({status:'needs_details',tone:'none',unallocatedMinor:0,review:{state:'needs_details'}});
  });
@@ -132,13 +133,25 @@ describe('viewer tone', () => {
  expect(viewerTone('approved',true,true)).toBe('none');
  });
 });
-describe('allocated ledger documentation', () => {
- const row = {id:1,pocket_name:'Main',txn_date:'2026-01-01',txn_time:null,counterparty:'Shop',transaction_type:'',amount_minor:-100,balance_minor:null,explanation:'',evidence_unavailable_reason:'',status:'pending',suppressed:0,responsible_membership_id:1,responsible_name:'One',evidence_count:0,derived_status:'needs'};
- it('passes owed, not its inverse, to labels and tones', () => {
- expect(toEntry(row)).toMatchObject({statusLabel:'Needs details',statusTone:'needs',needsDetails:true});
- expect(toEntry({...row,derived_status:'submitted'})).toMatchObject({statusLabel:'Pending review',statusTone:'review',needsDetails:false});
+describe('status presentation and action routing (single source)', () => {
+ it('labels and tones every derived status once', () => {
+ expect([statusLabel('needs_details'),statusTone('needs_details')]).toEqual(['Needs details','needs']);
+ expect([statusLabel('pending_review'),statusTone('pending_review')]).toEqual(['Pending review','review']);
+ expect([statusLabel('approved'),statusTone('approved')]).toEqual(['Approved','approved']);
+ expect([statusLabel('changes_requested'),statusTone('changes_requested')]).toEqual(['Changes requested','changes']);
+ expect([statusLabel('complete'),statusTone('complete')]).toEqual(['Complete','approved']);
  });
- it('legacy SQL accepts income notes without evidence', () => {
- expect(LIST_SQL.match(/amount_minor > 0 OR trim\(evidence_unavailable_reason\)/g)).toHaveLength(2);
+ it('derives income as never reviewed and expenses from their review', () => {
+ expect(transactionStatus({amountMinor:100,explanation:''},'not_required')).toBe('needs_details');
+ expect(transactionStatus({amountMinor:100,explanation:'Grant'},'approved')).toBe('complete');
+ expect(transactionStatus({amountMinor:0,explanation:'Zero'},'pending_review')).toBe('complete');
+ expect(transactionStatus({amountMinor:-1,explanation:''},'unknown')).toBe('needs_details');
+ expect(transactionStatus({amountMinor:-1,explanation:''},'pending_review')).toBe('pending_review');
+ expect(transactionStatus({amountMinor:-1,explanation:''},'no_eligible_reviewer')).toBe('pending_review');
+ });
+ it('counts only action and review tones as needing the viewer', () => {
+ expect(['action','review','waiting','none'].map(tone => needsAction(tone as never))).toEqual([true,true,false,false]);
+ expect(transactionTone('pending_review',false,[{status:'approved',responsible:true}])).toBe('waiting');
+ expect(transactionTone('needs_details',true,[{status:'approved',responsible:false},{status:'needs_details',responsible:true}])).toBe('action');
  });
 });

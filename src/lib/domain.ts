@@ -153,6 +153,20 @@ export function documentationOwed(statusRow: string, complete: boolean): boolean
 	return status === 'draft' || status === 'changes_requested';
 }
 
+/** Legacy (pre-purpose) expense documentation gate: an explanation plus evidence or a stated reason it is
+ * unavailable. Allocated expenses are governed by purposes instead (see purposeReady). */
+export function expenseDocumentationComplete(explanation: string, evidenceCount: number, evidenceUnavailableReason: string): boolean {
+	return explanation.trim() !== '' && (evidenceCount > 0 || evidenceUnavailableReason.trim() !== '');
+}
+
+/** Whether a transaction NOT governed by purposes still owes documentation: income owes its notes, a legacy
+ * unallocated expense owes the legacy gate above (unless approved; changes requested always owes). The one
+ * place reminders, digests, My work and row badges ask this. */
+export function legacyDocumentationOwed(t: { amountMinor: number; explanation: string; evidenceCount: number; evidenceUnavailableReason: string; status: string }): boolean {
+	if (isIncome(t.amountMinor)) return !incomeComplete(t.explanation);
+	return documentationOwed(t.status, expenseDocumentationComplete(t.explanation, t.evidenceCount, t.evidenceUnavailableReason));
+}
+
 /** The one sign test for "income-like": a bank amount of zero or more records money coming in (or
  * nothing), so it never needs approval; only a negative amount is an expense. Every surface asks this
  * function rather than comparing `amount_minor` with 0 itself. */

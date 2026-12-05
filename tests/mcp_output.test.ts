@@ -32,12 +32,12 @@ it('returns explicit missing/foreign transaction errors, derived detail status a
  const detail=JSON.parse((await call('transaction_details',{id:1})).content[0].text).data;
  expect(detail).toMatchObject({amountMinor:10000,direction:'out',status:'needs_details',statusLabel:'Needs details',tone:'none',responsibles:[{id:1}],allocations:[],unallocatedMinor:10000,revision:0,tags:[],explanation:'Account •••• 7890',bankId:'123456789012',counterparty:{bankAccount:'•••• 7890'}});
  const summary=JSON.parse((await call('finance_summary')).content[0].text).data;
- const page=await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams('page=9999')),{membershipIds:[],reviewer:false});
+ const page=await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams('page=9999')),{membershipIds:[]});
  expect(page.selection.page).toBe(page.page);
  expect(page.selection.page).toBe(1);
  expect(summary).toEqual(mcpOutput(page.summary));
  expect(summary).toMatchObject({incomeMinor:5000,expenseMinor:10000,netMinor:-5000,closingBalanceMinor:25000,needsActionAmountMinor:0});
- const filtered=await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams('dir=out&page=2')),{membershipIds:[],reviewer:false});
+ const filtered=await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams('dir=out&page=2')),{membershipIds:[]});
  expect(filtered.selection.page).toBe(1);
  expect(mcpOutput(filtered.summary).closingBalanceMinor).toBe(20000);
 });
@@ -86,7 +86,7 @@ it('finance_summary pocket reports money in minor units and a human-readable as-
  expect(summary.pocket).not.toHaveProperty('balanceAfter');
  expect(summary.pocket).not.toHaveProperty('balance');
  // Filtered views: closing balance follows the latest matching row; pocket balance stays the pocket's current balance.
- const outOnly=mcpOutput((await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams('dir=out')),{membershipIds:[],reviewer:false})).summary);
+ const outOnly=mcpOutput((await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams('dir=out')),{membershipIds:[]})).summary);
  expect(outOnly).toMatchObject({incomeMinor:0,expenseMinor:expense,netMinor:-expense,closingBalanceMinor:balance-(250000000+120*100)});
  expect(outOnly.pocket.balanceMinor).toBe(balance);
 });

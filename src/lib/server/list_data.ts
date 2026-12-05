@@ -1,13 +1,21 @@
 import type { D1Database } from '#lib/d1.ts';
+import { isIncome } from '#lib/domain.ts';
 import { effectiveResponsibles, type PurposeKind } from '#lib/purposes.ts';
+import { purposeStatus, transactionStatus, transactionTone, viewerTone, type ViewerTone } from '#lib/review_rules.ts';
 import { qAll } from './db';
-import { incomeComplete } from '#lib/domain.ts';
 import { expenseReviews, compactReview, type ExpenseReviewSummary } from './expense_reviews';
 import { labelMatches } from './rows';
-import { viewerTone, type ListStatus } from './list_filters';
+import type { ListStatus } from './list_filters';
 
 export interface ListMember { id: number; name: string; picture: string | null }
-export interface ListViewer { membershipIds: number[]; reviewer: boolean }
+/** The viewer's active membership ids in this organization. Review eligibility comes from the review
+ * projection (`ExpenseReview.viewerCanDecide`), never from a bare permission flag. */
+export interface ListViewer { membershipIds: number[] }
+/** The signed-in member's active (non-removed, non-invited) membership ids in the context's organization:
+ * the one definition of "the viewer" for every list, detail, MCP and My work read. */
+export function listViewer(ctx: { user: { id: string }; memberRows: ReadonlyArray<{ id: number; user_id: string; removed_at: number | null; invited: number }> }): ListViewer {
+ return { membershipIds: ctx.memberRows.filter(m => m.user_id === ctx.user.id && m.removed_at === null && !m.invited).map(m => m.id) };
+}
 interface TransactionRow {
  id: number; txn_date: string; txn_time: string | null; counterparty: string; bank_id: string | null;
  amount_minor: number; balance_minor: number | null; status: string; explanation: string;
@@ -19,7 +27,7 @@ interface AllocationRow { purpose_id: number; transaction_id: number; amount_min
 export interface ListAllocation { purposeId: number; purposeName: string; amountMinor: number; status: ListStatus; responsibles: ListMember[] }
 export interface TransactionListEntry {
  id: number; date: string; time: string | null; counterparty: string; bankId: string | null;
- amountMinor: number; balanceMinor: number | null; status: ListStatus; tone: ReturnType<typeof viewerTone>;
+ amountMinor: number; balanceMinor: number | null; status: ListStatus; tone: ViewerTone;
  responsibles: ListMember[]; allocations: ListAllocation[]; unallocatedMinor: number;
  suppressed: boolean;
  pocketId: number;
@@ -28,7 +36,7 @@ export interface TransactionListEntry {
 }
 export interface PurposeListEntry {
  id: number; name: string; kind: PurposeKind; totalAllocatedMinor: number; status: ListStatus;
- tone: ReturnType<typeof viewerTone>; responsibles: ListMember[];
+ tone: ViewerTone; responsibles: ListMember[];
  transactions: { id: number; date: string; counterparty: string; bankId: string | null; allocatedMinor: number; status: ListStatus }[];
 }
 export async function readListData(db: D1Database, orgId: number, viewer: ListViewer) {
@@ -54,19 +62,16 @@ export async function readListData(db: D1Database, orgId: number, viewer: ListVi
  for (const t of transactionTags) tagIds.set(t.transaction_id,[...(tagIds.get(t.transaction_id) ?? []),t.tag_id]);
  const txnMap = new Map(transactions.map(t => [t.id,t]));
  const responsibleFor = (a: AllocationRow) => effectiveResponsibles(a.responsible_membership_id,purposeMembers.get(a.purpose_id) ?? [],txnMap.get(a.transaction_id)?.responsible_membership_id ?? null);
- const purposeStatus = (p: PurposeRow): ListStatus => p.kind==='income' ? (incomeComplete(p.notes)?'complete':'needs_details') : p.status === 'approved' || p.status === 'changes_requested' ? p.status : p.status === 'submitted' ? 'pending_review' : 'needs_details';
- const tone = (status: ListStatus, responsibles: ListMember[]) => viewerTone(status,responsibles.some(m => viewer.membershipIds.includes(m.id)),viewer.reviewer);
+ const isMine = (responsibles: ListMember[]) => responsibles.some(m => viewer.membershipIds.includes(m.id));
  const entries: TransactionListEntry[] = transactions.map(t => {
- const assigned = (byTxn.get(t.id) ?? []).map(a => { const p = purposeMap.get(a.purpose_id)!; return { purposeId: p.id,purposeName:p.name,amountMinor:a.amount_minor,status:purposeStatus(p),responsibles:people(responsibleFor(a)) }; });
+ const assigned = (byTxn.get(t.id) ?? []).map(a => { const p = purposeMap.get(a.purpose_id)!; return { purposeId: p.id,purposeName:p.name,amountMinor:a.amount_minor,status:purposeStatus(p.kind,p.notes,p.status),responsibles:people(responsibleFor(a)) }; });
  const unallocatedMinor = Math.abs(t.amount_minor)-assigned.reduce((s,a) => s+a.amountMinor,0);
  const review=reviews.get(t.id)!;
- const status:ListStatus=t.amount_minor>=0 ? (incomeComplete(t.explanation)?'complete':'needs_details')
- : review.state==='approved'?'approved':review.state==='changes_requested'?'changes_requested':review.state==='pending_review'||review.state==='no_eligible_reviewer'?'pending_review':'needs_details';
+ const status:ListStatus=transactionStatus({amountMinor:t.amount_minor,explanation:t.explanation},review.state);
  const transactionResponsibles = people(t.responsible_membership_id === null ? [] : [t.responsible_membership_id]);
- const units = t.amount_minor < 0 ? [...assigned,...(unallocatedMinor !== 0 || !assigned.length ? [{status:'needs_details' as const,responsibles:transactionResponsibles}] : [])] : [{status,responsibles:transactionResponsibles}];
+ const units = !isIncome(t.amount_minor) ? [...assigned,...(unallocatedMinor !== 0 || !assigned.length ? [{status:'needs_details' as const,responsibles:transactionResponsibles}] : [])] : [{status,responsibles:transactionResponsibles}];
  const responsibles = people(units.flatMap(a => a.responsibles.map(m => m.id)));
- const tones = units.map(a => viewerTone(a.status,a.responsibles.some(m=>viewer.membershipIds.includes(m.id)),review.viewerCanDecide));
- const rowTone = status==='pending_review' ? viewerTone(status,false,review.viewerCanDecide) : (['action','review','waiting','none'] as const).find(value=>tones.includes(value)) ?? 'none';
+ const rowTone = transactionTone(status,review.viewerCanDecide,units.map(a => ({status:a.status,responsible:isMine(a.responsibles)})));
  const matches = actors.filter(a => a.pocket_id === t.pocket_id && labelMatches(a.pattern,t.counterparty));
  const exact = matches.find(a => a.pattern.trim().toLowerCase() === t.counterparty.trim().toLowerCase());
  actorIds.set(t.id,(exact ? [exact] : matches.slice(0,1)).map(a => a.id));
@@ -76,8 +81,10 @@ export async function readListData(db: D1Database, orgId: number, viewer: ListVi
  const purposeEntries: PurposeListEntry[] = purposes.map(p => {
  const allocated = byPurpose.get(p.id) ?? [];
  const responsibles = people(allocated.length ? allocated.flatMap(responsibleFor) : purposeMembers.get(p.id) ?? []);
- const status = purposeStatus(p);
- return {id:p.id,name:p.name,kind:p.kind,totalAllocatedMinor:allocated.reduce((s,a) => s+a.amount_minor,0),status,tone:tone(status,responsibles),responsibles,
+ const status = purposeStatus(p.kind,p.notes,p.status);
+ // A purpose asks the viewer to review only when they can decide an expense it funds.
+ const canDecide = allocated.some(a => reviews.get(a.transaction_id)?.viewerCanDecide);
+ return {id:p.id,name:p.name,kind:p.kind,totalAllocatedMinor:allocated.reduce((s,a) => s+a.amount_minor,0),status,tone:viewerTone(status,isMine(responsibles),canDecide),responsibles,
  transactions:allocated.map(a => { const t = entryMap.get(a.transaction_id)!; return {id:t.id,date:t.date,counterparty:t.counterparty,bankId:t.bankId,allocatedMinor:a.amount_minor,status:t.status}; }).sort((a,b) => b.date.localeCompare(a.date) || b.id-a.id)};
  });
  return {entries,purposeEntries,tagIds,actorIds,filterOptions:{tags,members,actors:actors.map(a => ({id:a.id,name:a.name,pattern:a.pattern,pocketId:a.pocket_id,membershipId:a.membership_id})),purposes:purposes.map(p => ({id:p.id,name:p.name}))}};

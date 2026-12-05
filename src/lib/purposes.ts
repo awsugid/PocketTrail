@@ -2,6 +2,8 @@
 // to bank transactions. Pure functions only: the server feeds freshly read
 // rows, pages feed drafts, tests feed fixtures.
 
+import { statusLabel, statusTone, storedPurposeStatus, type StatusTone } from './review_rules';
+
 export type PurposeKind = 'income' | 'expense';
 
 /** A purpose's kind is fixed by the direction of money it records. */
@@ -21,23 +23,13 @@ export type PurposeStatus = 'pending' | 'submitted' | 'approved' | 'changes_requ
 export const PURPOSE_STATUSES: readonly PurposeStatus[] = ['pending', 'submitted', 'approved', 'changes_requested'];
 
 export function purposeStatusLabel(status: string, ready: boolean): string {
-	switch (status) {
-		case 'approved':
-			return 'Approved';
-		case 'changes_requested':
-			return 'Changes requested';
-		case 'submitted':
-			return 'Pending review';
-		default:
-			return ready ? 'Ready to submit' : 'Needs details';
-	}
+	const mapped = storedPurposeStatus(status);
+	return mapped === 'needs_details' && ready ? 'Ready to submit' : statusLabel(mapped);
 }
 
-export function purposeStatusTone(status: string, ready: boolean): 'needs' | 'review' | 'approved' | 'changes' {
-	if (status === 'approved') return 'approved';
-	if (status === 'changes_requested') return 'changes';
-	if (status === 'submitted') return 'review';
-	return 'needs';
+export function purposeStatusTone(status: string, ready: boolean): StatusTone {
+	void ready;
+	return statusTone(storedPurposeStatus(status));
 }
 
 /** Documentation gate for one purpose. Expense purposes need evidence OR

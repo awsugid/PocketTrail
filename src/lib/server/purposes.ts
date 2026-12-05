@@ -8,7 +8,7 @@
 
 export { allocationsOfPurpose, allocationsOfTxn, messagesOf, purposeAuditOf, purposeById, purposeEvidenceOf, purposeResponsibles, purposesOfKind, type AllocationRow, type PurposeAllocationView, type PurposeAuditRow, type PurposeMessageRow, type PurposeRow, type TxnAllocationView } from './purposes/rows';
 export { INSERT_PURPOSE_NOTICE_SQL, enqueuePurposeNotices, purposeNoticeRecipients } from './purposes/notices';
-export { filteredPurposesPage, purposesPage, type PurposesListEntry } from './purposes/list';
+export { filteredPurposesPage } from './purposes/list';
 export { purposeDetail, type PurposeDetail } from './purposes/detail';
 export { owedPurposeState, type OwedPurposeTask } from './purposes/owed';
 export { INSERT_PURPOSE_GUARDED_SQL, createPurposeRow } from './purposes/mutation';

@@ -3,12 +3,14 @@ import type { D1Database, D1PreparedStatement } from '#lib/d1.ts';
 import { nowMs, qAll, qOne } from './db';
 import { randomHex } from './tokens';
 import type { TxnCtx } from './txns';
+import { isIncome } from '#lib/domain.ts';
+import { isPendingReview, type ReviewState } from '#lib/review_rules.ts';
 
 export type ReviewExclusionReason = 'responsible_for_purpose' | 'formerly_responsible_for_purpose' | 'responsible_for_transaction' | 'formerly_responsible_for_transaction';
 export interface ReviewIdentity { membershipId: number; displayName: string }
 export interface EligibleReviewer extends ReviewIdentity { roleName: string; avatarUrl: string | null }
 export interface ExpenseReview {
- state: 'not_required' | 'needs_details' | 'unknown' | 'pending_review' | 'no_eligible_reviewer' | 'approved' | 'changes_requested';
+ state: ReviewState;
  requestId: string | null;
  revision: number | null;
  requestedAt: number | null;
@@ -52,7 +54,7 @@ export async function expenseReviews(db: D1Database, orgId: number, viewerMember
   const r=byTxn.get(t.id);
   const excludedReviewers:ExpenseReview['excludedReviewers']=[];
   const eligibleReviewers:EligibleReviewer[]=[];
-  if(t.amount_minor<0) for(const candidate of candidates) {
+  if(!isIncome(t.amount_minor)) for(const candidate of candidates) {
    const reasons=(conflictMap.get(t.id) ?? []).filter(c=>c.membership_id===candidate.membership_id);
    if(reasons.length) {
     // Prefer current responsibility over history, and attach all affected purposes.
@@ -60,12 +62,12 @@ export async function expenseReviews(db: D1Database, orgId: number, viewerMember
     excludedReviewers.push({...identity(candidate.membership_id),excludedReason:priority.find(reason=>reasons.some(r=>r.reason===reason))!,purposeIds:[...new Set(reasons.flatMap(r=>r.purpose_id===null?[]:[r.purpose_id]))].sort((a,b)=>a-b)});
    } else eligibleReviewers.push({...identity(candidate.membership_id),roleName:candidate.role_name,avatarUrl:candidate.avatar_url});
   }
-  const pending=t.amount_minor<0 && !!r && !r.outcome;
-  const state:ExpenseReview['state']=t.amount_minor>=0?'not_required':r?.outcome ?? (pending?(eligibleReviewers.length?'pending_review':'no_eligible_reviewer'):t.legacy_submitted?'unknown':'needs_details');
+  const pending=!isIncome(t.amount_minor) && !!r && !r.outcome;
+  const state:ReviewState=isIncome(t.amount_minor)?'not_required':r?.outcome ?? (pending?(eligibleReviewers.length?'pending_review':'no_eligible_reviewer'):t.legacy_submitted?'unknown':'needs_details');
   const excluded=excludedReviewers.find(c=>viewerMembershipIds.includes(c.membershipId));
   const eligible=eligibleReviewers.some(c=>viewerMembershipIds.includes(c.membershipId));
   result.set(t.id,{state,requestId:r?.id ?? null,revision:r?.revision ?? null,requestedAt:r?.requested_at ?? null,requestedBy:r?identity(r.requested_by_membership_id):null,eligibleReviewers,excludedReviewers,
-   viewerCanDecide:pending && eligible,viewerIneligibleReason:t.amount_minor>=0?null:excluded?.excludedReason ?? (!eligible?'approval_permission_required':!pending?'not_pending_review':null),
+   viewerCanDecide:pending && eligible,viewerIneligibleReason:isIncome(t.amount_minor)?null:excluded?.excludedReason ?? (!eligible?'approval_permission_required':!pending?'not_pending_review':null),
    decision:r?.outcome?{outcome:r.outcome,decidedAt:r.decided_at!,decidedBy:identity(r.decided_by_membership_id!),note:r.note}:null});
  }
  return result;
@@ -151,8 +153,19 @@ export async function decideExpense(ctx:TxnCtx,transactionId:number,revision:num
  return {...review,state:outcome,viewerCanDecide:false,viewerIneligibleReason:'not_pending_review',decision:{outcome,decidedAt:now,decidedBy:{membershipId:mine.id,displayName:mine.name},note}};
 }
 
+/** Reviews the viewer can decide, as My work "review" items. `rows` are unsuppressed transactions. */
+export function reviewQueueEntries<T extends { id: number; txn_date: string; counterparty: string; pocket_name: string; amount_minor: number }>(rows:readonly T[],reviews:ReadonlyMap<number,ExpenseReview>) {
+ return rows.filter(t=>!isIncome(t.amount_minor) && reviews.get(t.id)?.viewerCanDecide).map(t=>({txnId:t.id,txnDate:t.txn_date,counterparty:t.counterparty,pocketName:t.pocket_name,amountMinor:t.amount_minor,purposeId:undefined as number|undefined,purposeName:undefined as string|undefined,review:reviews.get(t.id)!}));
+}
+
+/** The viewer's own expense is pending review and they cannot decide it (they submitted it or are
+ * responsible for it): "waiting on someone else" in My work. Blocked reviews (nobody eligible) wait too. */
+export function waitingOnOthers(review:ExpenseReview,viewerMembershipId:number,responsible:boolean):boolean {
+ return isPendingReview(review.state) && !review.viewerCanDecide && (responsible || review.requestedBy?.membershipId===viewerMembershipId);
+}
+
 export async function expenseReviewQueue(db:D1Database,orgId:number,viewerMembershipIds:readonly number[]) {
  const reviews=await expenseReviews(db,orgId,viewerMembershipIds);
- const rows=await qAll<{txnId:number;txnDate:string;counterparty:string;pocketName:string;amountMinor:number}>(db,`SELECT t.id AS txnId,t.txn_date AS txnDate,t.counterparty,p.name AS pocketName,t.amount_minor AS amountMinor FROM transactions t JOIN pockets p ON p.id=t.pocket_id WHERE t.org_id=?1 AND t.amount_minor<0 AND t.suppressed=0 ORDER BY t.txn_date,t.id`,[orgId]);
- return rows.filter(t=>reviews.get(t.txnId)?.viewerCanDecide).map(t=>({...t,purposeId:undefined as number|undefined,purposeName:undefined as string|undefined,review:reviews.get(t.txnId)!}));
+ const rows=await qAll<{id:number;txn_date:string;counterparty:string;pocket_name:string;amount_minor:number}>(db,`SELECT t.id,t.txn_date,t.counterparty,p.name AS pocket_name,t.amount_minor FROM transactions t JOIN pockets p ON p.id=t.pocket_id WHERE t.org_id=?1 AND t.suppressed=0 ORDER BY t.txn_date,t.id`,[orgId]);
+ return reviewQueueEntries(rows,reviews);
 }

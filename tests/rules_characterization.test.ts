@@ -85,7 +85,7 @@ const NEEDS_DETAILS_FLAG = { 1: true, 2: true, 3: true, 4: true, 5: false, 6: tr
 describe('characterization: one status answer on every surface', () => {
 	it('review state, list status, MCP detail/list and ledger counts agree for every transaction', async () => {
 		const w = await world();
-		const viewer = { membershipIds: [3], reviewer: true };
+		const viewer = { membershipIds: [3] };
 		const list = (await readListData(w.db, 1, viewer as never)).entries;
 		const credential: Credential = { orgSlug: 'demo', clientId: 'test', tokenHash: '', expiresAt: Date.now() + 60000, audience: 'https://test/mcp' };
 		const call = async (name: string, args = {}) => JSON.parse(((await mcpMessage(w.db, credential, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) as any).result.content[0].text)).data;
@@ -147,7 +147,7 @@ describe('characterization: reviewer eligibility', () => {
 describe('characterization: needs my action and My work', () => {
 	it('derives the viewer tone and the My work queues from the same review projection', async () => {
 		const w = await world();
-		const toneOf = async (member: number, txn: number) => (await readListData(w.db, 1, { membershipIds: [member], reviewer: true } as never)).entries.find((t) => t.id === txn)!.tone;
+		const toneOf = async (member: number, txn: number) => (await readListData(w.db, 1, { membershipIds: [member] } as never)).entries.find((t) => t.id === txn)!.tone;
 		// Pending T1: eligible reviewer -> 'review'; its responsible members and others -> 'waiting'.
 		expect(await toneOf(3, 1)).toBe('review');
 		expect(await toneOf(1, 1)).toBe('waiting');
@@ -174,21 +174,22 @@ describe('characterization: needs my action and My work', () => {
 			const page = await myWork(w.tenant(id));
 			expect(await myWorkCount(w.tenant(id))).toBe(page.explain.length + page.ready.length + page.review.length + page.imports.length);
 		}
-		const summary = (await filteredLedgerPage(w.db, 1, parseListFilters(new URLSearchParams()), { membershipIds: [3], reviewer: true } as never)).summary;
+		const summary = (await filteredLedgerPage(w.db, 1, parseListFilters(new URLSearchParams()), { membershipIds: [3] } as never)).summary;
 		expect(summary.counts.needsMyAction).toBe(1);
 		expect(summary.needsActionCount).toBe(1);
 		expect(summary.needsActionAmount).toBe(100);
-		const filtered = await filteredLedgerPage(w.db, 1, parseListFilters(new URLSearchParams('status=needs_action')), { membershipIds: [3], reviewer: true } as never);
+		const filtered = await filteredLedgerPage(w.db, 1, parseListFilters(new URLSearchParams('status=needs_action')), { membershipIds: [3] } as never);
 		expect(filtered.entries.map((e) => e.id)).toEqual([1]);
 	});
 
 	it('purpose list tone: a purpose is a review item only for a viewer who can decide a funded expense', async () => {
 		const w = await world();
-		const purposeTone = async (member: number, purpose: number) => (await readListData(w.db, 1, { membershipIds: [member], reviewer: true } as never)).purposeEntries.find((p) => p.id === purpose)!.tone;
-		// CURRENT behaviour (to be replaced): the flag is the ApproveTransactions *permission*, so even the
-		// responsible member sees 'review' on their own purpose.
+		const purposeTone = async (member: number, purpose: number) => (await readListData(w.db, 1, { membershipIds: [member] } as never)).purposeEntries.find((p) => p.id === purpose)!.tone;
+		// Consolidated: "review" comes from the funded expense's eligibility (viewerCanDecide), not from the
+		// ApproveTransactions permission, so the responsible member (and anyone else who cannot decide) waits.
 		expect(await purposeTone(3, 1)).toBe('review');
-		expect(await purposeTone(2, 1)).toBe('review');
+		expect(await purposeTone(2, 1)).toBe('waiting');
+		expect(await purposeTone(1, 1)).toBe('waiting');
 	});
 });
 

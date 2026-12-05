@@ -108,9 +108,9 @@ describe('whole expense reviews',()=>{
   const {db,sqlite}=world();
   for(const status of ['pending','approved','changes_requested']) {
    sqlite.exec(`UPDATE transactions SET status='${status}',explanation='Sponsor donation' WHERE id=2`);
-   expect((await readListData(db,1,{membershipIds:[1],reviewer:true})).entries.find(t=>t.id===2)).toMatchObject({status:'complete',tone:'none',review:{state:'not_required',viewerCanDecide:false}});
+   expect((await readListData(db,1,{membershipIds:[1]})).entries.find(t=>t.id===2)).toMatchObject({status:'complete',tone:'none',review:{state:'not_required',viewerCanDecide:false}});
    sqlite.exec("UPDATE transactions SET explanation='' WHERE id=2");
-   expect((await readListData(db,1,{membershipIds:[1],reviewer:true})).entries.find(t=>t.id===2)?.status).toBe('needs_details');
+   expect((await readListData(db,1,{membershipIds:[1]})).entries.find(t=>t.id===2)?.status).toBe('needs_details');
   }
  });
  it('does not turn legacy purpose approvals or exemptions into whole-expense approval',async()=>{
@@ -155,7 +155,7 @@ describe('whole expense reviews',()=>{
  it('ledger pocket summary is current, scoped, and never combines pockets',async()=>{
   const {db,sqlite}=world();
   sqlite.exec("UPDATE transactions SET balance_minor=1000 WHERE id=1; UPDATE transactions SET balance_minor=1100,explanation='Sponsor donation',txn_time='12:00:00' WHERE id=2");
-  const page=async(q='')=>filteredLedgerPage(db,1,parseListFilters(new URLSearchParams(q)),{membershipIds:[],reviewer:false});
+  const page=async(q='')=>filteredLedgerPage(db,1,parseListFilters(new URLSearchParams(q)),{membershipIds:[]});
   expect((await page('to=2026-01-01')).summary.pocket).toEqual({id:1,name:'Main',balanceMinor:1100,balanceAsOf:new Date('2026-01-02T12:00:00+07:00').toISOString()});
   expect((await page('status=complete')).summary.counts).toMatchObject({all:2,complete:1,needsDetails:1});
   sqlite.exec("INSERT INTO pockets(id,org_id,name,owner_membership_id) VALUES(2,1,'Other',1); INSERT INTO transactions(id,org_id,pocket_id,txn_date,amount_minor,balance_minor,created_at,updated_at) VALUES(3,1,2,'2026-01-03',100,500,0,0)");
@@ -198,7 +198,7 @@ describe('whole expense reviews',()=>{
   const output=await mcpMessage(db,credential,{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'transaction_details',arguments:{id:1}}});
   const data=JSON.parse((output as {result:{content:{text:string}[]}}).result.content[0]!.text).data;
   expect(data.review).toMatchObject({requestId:review.requestId,requestedBy:{membershipId:1},eligibleReviewers:[{membershipId:3},{membershipId:4}],decision:null});
-  const row=(await readListData(db,1,{membershipIds:[3],reviewer:true})).entries.find(t=>t.id===1)!;
+  const row=(await readListData(db,1,{membershipIds:[3]})).entries.find(t=>t.id===1)!;
   expect(Object.keys(row.review).sort()).toEqual(['state','requestedAt','firstReviewerName','eligibleReviewerCount','viewerCanDecide'].sort());
   expect(row.tone).toBe('review');
  });
@@ -269,7 +269,7 @@ describe('backend review fixes',()=>{
   expect(await expenseReview(db,1,3,[1])).toMatchObject({state:'approved',decision:{outcome:'approved',decidedBy:{membershipId:2}}});
   // One purpose still pending: nothing to carry forward.
   expect(await expenseReview(db,1,4,[1])).toMatchObject({state:'needs_details',decision:null});
-  const rows=await readListData(db,1,{membershipIds:[1],reviewer:true});
+  const rows=await readListData(db,1,{membershipIds:[1]});
   expect(rows.entries.filter(e=>[1,2,3,4].includes(e.id)).sort((a,b)=>a.id-b.id).map(e=>e.status)).toEqual(['approved','changes_requested','approved','needs_details']);
   sqlite.close();
  });
