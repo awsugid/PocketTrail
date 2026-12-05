@@ -205,6 +205,7 @@ client-side copy of permission authority; hiding a control is never the gate.
 
 - [Product decisions](PRODUCT.md)
 - [Domain glossary](CONTEXT.md)
+- [Architecture decision records](docs/adr/README.md)
 - [Design system](DESIGN.md)
 - [SvelteKit migration record](docs/sveltekit-migration.md)
 - [Deployment notes](docs/deployment.md)

@@ -1,5 +1,13 @@
 # PocketTrail — agent notes
 
+## Read first
+
+- [`CONTEXT.md`](CONTEXT.md) — domain glossary; use these terms in code, UI copy and tests.
+- [`docs/adr/README.md`](docs/adr/README.md) — durable decisions (whole-expense approval, separation of
+  duties, MCP scoping, config and migrations, money and unit names); add or amend an ADR when you change one.
+- [`docs/expense-review-rules.md`](docs/expense-review-rules.md) and [`docs/mcp.md`](docs/mcp.md) — the review
+  rules map and the MCP interface.
+
 ## Testing
 
 Run `npm test` before you hand work back. It runs everything (type check,

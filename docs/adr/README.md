@@ -3,7 +3,8 @@
 Short, durable records of product and technical decisions in PocketTrail. For the
 code-level map of expense review rules (TypeScript homes and SQL views/triggers),
 see [expense-review-rules.md](../expense-review-rules.md). For domain terms, see
-[CONTEXT.md](../../CONTEXT.md).
+[CONTEXT.md](../../CONTEXT.md). For the MCP tool contract see [mcp.md](../mcp.md), and for
+contributor conventions (units in names, one MCP contract, tests) see [AGENTS.md](../../AGENTS.md).
 
 | ADR | Title | Status |
 |---|---|---|
@@ -13,5 +14,5 @@ see [expense-review-rules.md](../expense-review-rules.md). For domain terms, see
 | [0004](0004-user-wide-mcp-live-per-org-isolation.md) | User-wide MCP connections with live per-organization isolation | Accepted |
 | [0005](0005-legacy-org-bound-mcp-grants.md) | Legacy org-bound MCP grants stay org-bound | Accepted |
 | [0006](0006-retire-legacy-purpose-level-review.md) | Retire legacy purpose-level review while preserving history | Accepted |
-| [0007](0007-config-secrets-and-additive-migrations.md) | Non-secret config in wrangler.toml, secrets in dashboard, additive D1 migrations | Accepted |
+| [0007](0007-config-secrets-and-additive-migrations.md) | Non-secret config in wrangler.toml, secrets in dashboard, validated config, additive D1 migrations | Accepted |
 | [0008](0008-money-minor-units-and-unit-named-fields.md) | Money as integer minor units and unit-carrying field names | Accepted |

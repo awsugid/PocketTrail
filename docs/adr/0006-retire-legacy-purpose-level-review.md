@@ -12,7 +12,7 @@ Before whole-expense review ([0001](0001-whole-expense-approval.md)), organizers
 
 All purpose-level decision surfaces are retired:
 
-- MCP removes `approve_purpose` and `request_purpose_changes`, exposing only `approve_expense` and `request_expense_changes` (`src/lib/server/mcp.ts`, `src/lib/server/mcp_write.ts`).
+- MCP removes `approve_purpose` and `request_purpose_changes`, exposing only `approve_expense` and `request_expense_changes`. The tool list and their schemas are defined once in the MCP contract (`EXPENSE_REVIEW_TOOLS` in `src/lib/server/mcp_contract.ts`), served by `src/lib/server/mcp.ts` and executed by `src/lib/server/mcp_write.ts`; the removal is recorded in [docs/mcp.md](../mcp.md).
 - Purpose routes and services remove `approve`, `requestChanges`, and `reviewPurpose` (`src/routes/org/[slug]/purposes/[id]/+page.server.ts`, `src/lib/server/purposes.ts`).
 - Legacy domain helpers `approveTransaction` and `requestChanges` are removed from `src/lib/domain.ts`, and transaction routes expose only `approveExpense` and `requestExpenseChanges` (`src/lib/server/txns/review.ts`).
 

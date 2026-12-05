@@ -30,7 +30,10 @@ Permissions never cross organization boundaries.
 _Avoid_: Global role, when describing access granted within one organization.
 
 **Pocket**:
-A bank pocket holding community funds tracked for an organization.
+A bank pocket holding community funds tracked for an organization. Its
+current balance is reported as `balanceMinor` together with `balanceReportedAt`,
+the ISO instant of the latest transaction the balance was reported on (not a
+money value).
 _Avoid_: Organization, when referring to the bank-held funds rather than the
 community unit.
 
@@ -92,11 +95,38 @@ An OAuth delegation letting an AI client act on a user's behalf within granted
 scopes and the user's live per-organization permissions. New grants are
 **user-wide** (covering every joined organization, evaluated per request), while
 **legacy org-bound** grants remain restricted to the single organization they
-were created in until reconnected.
+were created in until reconnected. See [ADR 0004](docs/adr/0004-user-wide-mcp-live-per-org-isolation.md),
+[ADR 0005](docs/adr/0005-legacy-org-bound-mcp-grants.md) and [docs/mcp.md](docs/mcp.md).
+
+**MCP contract**:
+The single definition of every MCP tool's name, scope, input and output shape,
+in `src/lib/server/mcp_contract.ts` (built with `src/lib/server/mcp_schema.ts`).
+`tools/list` and its `outputSchema` are generated from it, and
+`tests/mcp_contract.test.ts` validates real tool results against it. Output
+renames are listed in [docs/mcp.md](docs/mcp.md).
+
+**Scheduled run**:
+One cron invocation of the daily digest job, recorded in `scheduled_runs` as
+`ok`, `skipped` (with the reason, such as a configuration problem) or `error`,
+so a silent no-op is visible in Settings. Configuration (`APP_ORIGIN`,
+`EMAIL_DELIVERY_ENABLED`, secrets) is validated by `src/lib/server/env.ts`. See
+[ADR 0007](docs/adr/0007-config-secrets-and-additive-migrations.md).
 
 **Money minor units**:
 Exact integer currency amounts where 100 minor units equal Rp 1, used in storage
-and APIs to avoid floating-point rounding.
+and APIs to avoid floating-point rounding. Fields that carry them end in
+`Minor` (`_minor` in SQL), e.g. `amountMinor`, `balanceMinor`; human-facing
+forms take rupiah and convert at the boundary. See
+[ADR 0008](docs/adr/0008-money-minor-units-and-unit-named-fields.md).
+
+**Unit-named fields**:
+The naming rule for any value crossing a boundary: money ends in `Minor`,
+instants are ISO-8601 UTC strings ending in `At` (`review.requestedAt`,
+`decision.decidedAt`, `pocket.balanceReportedAt`, every `purpose_details`
+timestamp), calendar dates are `YYYY-MM-DD` ending in `Date`/`On` or named
+`date` (`selection.fromDate`, `selection.toDate`), and display strings end in
+`Label`/`Text` and never reach MCP. Epoch milliseconds stay inside D1 rows. See
+[AGENTS.md](AGENTS.md) conventions.
 
 **Transaction notification suppression**:
 An authorized decision to stop all notifications and summaries concerning a
@@ -177,3 +207,6 @@ quantity is recorded.
 
 - [Expense review rules](docs/expense-review-rules.md) — authoritative map of review rules in TypeScript and SQL.
 - [Architecture Decision Records](docs/adr/README.md) — durable product and technical decisions.
+- [MCP interface](docs/mcp.md) — tool contract, naming rules and output-field renames.
+- [AGENTS.md](AGENTS.md) — contributor conventions (testing, units in names, MCP contract).
+- [Deployment](docs/deployment.md) — configuration, secrets, migrations and the deploy command.
