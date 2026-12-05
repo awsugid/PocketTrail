@@ -7,7 +7,7 @@ import { randomHex } from '../tokens';
 import { activeMem, buildDomTxn, memActive } from '../rows';
 import { purposeResponsibles } from '../purposes';
 import { allocationExact, effectiveResponsibles, purposeReady } from '#lib/purposes.ts';
-import { ALL_PERMISSIONS, submitTransaction, userMessage } from '#lib/domain.ts';
+import { ALL_PERMISSIONS, isIncome, submitTransaction, userMessage } from '#lib/domain.ts';
 import { fmtMoney } from '#lib/fmt.ts';
 import type { D1PreparedStatement } from '#lib/d1.ts';
 import { me, permissionLabel } from './context';
@@ -41,7 +41,7 @@ export async function submitDocumentation(ctx: TxnCtx, txnId: number, form: Form
 	const loaded = await loadFull(ctx.db, ctx.org.id, txnId);
 	if (!loaded) throw error(404, 'Transaction not found.');
 	const { t, splits, allocations, comments, evidence } = loaded;
-	if (t.amount_minor > 0) throw error(400, 'Income notes require no submission or approval.');
+	if (isIncome(t.amount_minor)) throw error(400, 'Income notes require no submission or approval.');
 	requireRevision(form, t);
 	const existingReview = await expenseReview(ctx.db,ctx.org.id,txnId,[me(ctx).id]);
 	if (existingReview.requestId && existingReview.state !== 'changes_requested') {

@@ -1,3 +1,4 @@
+import { isIncome } from '#lib/domain.ts';
 // Transaction evidence: upload, move to a purpose, authenticated download.
 import { error } from '@sveltejs/kit';
 import { nowMs, qOne } from '../db';
@@ -23,7 +24,7 @@ export interface EvidenceItem { id: string; url: string; filename: string; conte
 export async function uploadDocument(ctx: TxnCtx, txnId: number, form: FormData): Promise<never> {
 	const t = await txnById(ctx.db, ctx.org.id, txnId);
 	if (!t) throw error(404, 'Transaction not found.');
-	if (t.amount_minor <= 0 || !(await mayDocument(ctx, t))) throw error(403, 'Income documentation access denied.');
+	if (!isIncome(t.amount_minor) || !(await mayDocument(ctx, t))) throw error(403, 'Income documentation access denied.');
 	const value = form.get('file');
 	const file = value instanceof File ? value : null;
 	if (file === null) throw error(400, 'Choose a supporting document.');
@@ -58,21 +59,21 @@ export async function uploadDocument(ctx: TxnCtx, txnId: number, form: FormData)
 	const won = await commitMutation(ctx, txnId, token, [
 		update,
 		insert,
-		auditStatement(ctx, t, 'evidence_attached', t.amount_minor > 0 ? t.status : 'pending', { filename: file.name, note }, token),
+		auditStatement(ctx, t, 'evidence_attached', isIncome(t.amount_minor) ? t.status : 'pending', { filename: file.name, note }, token),
 		auditEventStatement(ctx, txnId, 'transaction.evidence_attached', token)
 	]);
 	if (!won) {
 		// Retain the unattached private object for recovery rather than delete evidence.
 		throw error(409, 'The transaction changed during upload. Reload and attach the document again.');
 	}
-	return destination(ctx, txnId, t.amount_minor > 0 ? 'Income attachment retained; no approval required' : 'Evidence retained; transaction requires review');
+	return destination(ctx, txnId, isIncome(t.amount_minor) ? 'Income attachment retained; no approval required' : 'Evidence retained; transaction requires review');
 }
 
 /** Move legacy transaction evidence to one allocated purpose atomically. */
 export async function moveEvidence(ctx: TxnCtx, txnId: number, form: FormData): Promise<never> {
 	const t = await txnById(ctx.db, ctx.org.id, txnId);
 	if (!t) throw error(404, 'Transaction not found.');
-	if (t.amount_minor > 0 || !ctx.can('DocumentTransactions')) throw error(403, 'Documentation access denied.');
+	if (isIncome(t.amount_minor) || !ctx.can('DocumentTransactions')) throw error(403, 'Documentation access denied.');
 	requireRevision(form, t);
 	const documentId = formInt(form, 'documentId');
 	const purposeId = formInt(form, 'purposeId');
@@ -103,7 +104,7 @@ export async function downloadDocument(ctx: TxnCtx, documentId: number, download
 		if (document.transaction_id === null) throw error(403, 'Document access denied.');
 		const t = await txnById(ctx.db, ctx.org.id, document.transaction_id);
 		if (!t) throw error(404, 'Transaction not found.');
-		if (t.amount_minor <= 0 || !(await incomeRecipientsOf(ctx, t)).includes(me(ctx).id)) {
+		if (!isIncome(t.amount_minor) || !(await incomeRecipientsOf(ctx, t)).includes(me(ctx).id)) {
 			throw error(403, 'Document access denied.');
 		}
 	}

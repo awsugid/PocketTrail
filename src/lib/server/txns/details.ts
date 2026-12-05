@@ -1,3 +1,4 @@
+import { isIncome } from '#lib/domain.ts';
 // Tag edits and documentation (explanation/evidence reason) edits.
 import { error } from '@sveltejs/kit';
 import { nowMs, qOne } from '../db';
@@ -52,7 +53,7 @@ export async function saveDetails(ctx: TxnCtx, txnId: number, form: FormData): P
 	requireRevision(form, t);
 	const explanation = formStr(form, 'explanation').trim();
 
-	if (t.amount_minor > 0) {
+	if (isIncome(t.amount_minor)) {
 		if (explanation === '' || byteLen(explanation) > 16000) {
 			throw error(400, 'Supply income notes of up to 16,000 characters.');
 		}
@@ -77,7 +78,7 @@ export async function saveDetails(ctx: TxnCtx, txnId: number, form: FormData): P
 
 	// Expense documentation now lives on purposes (Notes, evidence,
 	// responsibility, approval). The transaction records allocations only.
-	if (t.amount_minor <= 0) {
+	if (!isIncome(t.amount_minor)) {
 		throw error(400, 'Expense documentation is recorded through purpose allocations.');
 	}
 	throw error(400, 'Unexpected details request.');

@@ -1,9 +1,10 @@
 import type { TenantContext } from './auth';
-import { expenseReviews } from '#lib/server/expense_reviews.ts';
+import { expenseReviews, reviewQueueEntries, waitingOnOthers } from '#lib/server/expense_reviews.ts';
 import { ownActions } from '#lib/server/own_actions.ts';
 import { qAll } from '#lib/server/db.ts';
-import { incomeRecipients } from '#lib/domain.ts';
+import { incomeRecipients, isIncome, legacyDocumentationOwed } from '#lib/domain.ts';
 import { effectiveResponsibles, purposeReady } from '#lib/purposes.ts';
+import { isPendingReview } from '#lib/review_rules.ts';
 import { owedPurposeState } from '#lib/server/purposes.ts';
 
 // The in-app action list: the member's own documentation tasks and in-flight imports. Expense work on
@@ -34,11 +35,7 @@ const OWED_SQL = `SELECT t.id, t.txn_date, t.counterparty, p.name AS pocket_name
 	ORDER BY t.txn_date ASC, t.id ASC`;
 
 function isOwed(row: TaskRow & { has_evidence: number }): boolean {
-	if (row.amount_minor > 0) return row.explanation.trim() === '';
-	const complete = row.explanation.trim() !== '' && (row.has_evidence !== 0 || row.evidence_unavailable_reason.trim() !== '');
-	if (row.status === 'approved') return false;
-	if (row.status === 'changes_requested') return true;
-	return !complete;
+	return legacyDocumentationOwed({ amountMinor: row.amount_minor, explanation: row.explanation, evidenceCount: row.has_evidence, evidenceUnavailableReason: row.evidence_unavailable_reason, status: row.status });
 }
 
 export async function myWork(ctx: TenantContext) {
@@ -67,7 +64,7 @@ export async function myWork(ctx: TenantContext) {
 			active: m.removed_at === null
 		}));
 		for (const row of rows) {
-			if (row.amount_minor > 0 && incomeRecipients(ctx.org.income_explanation_role_id, row.pocket_owner, members).includes(myMembership.id)) {
+			if (isIncome(row.amount_minor) && incomeRecipients(ctx.org.income_explanation_role_id, row.pocket_owner, members).includes(myMembership.id)) {
 				incomeMine.add(row.id);
 			}
 		}
@@ -93,7 +90,7 @@ export async function myWork(ctx: TenantContext) {
 	};
 
 	for (const row of rows) {
-		if (row.amount_minor > 0) {
+		if (isIncome(row.amount_minor)) {
 			if (isOwed(row) && incomeMine.has(row.id)) {
 				addExplain({ id: row.id, date: row.txn_date, counterparty: row.counterparty, pocketName: row.pocket_name, income: true });
 			}
@@ -155,16 +152,16 @@ export async function myWork(ctx: TenantContext) {
 		for (const a of allocations) byTxn.set(a.txnId, [...(byTxn.get(a.txnId) ?? []), a]);
 		const canDocument = ctx.can('DocumentTransactions');
 		for (const row of rows) {
-			if (row.amount_minor >= 0) continue;
+			if (isIncome(row.amount_minor)) continue;
 			const review = reviews.get(row.id);
 			const state = review?.state ?? '';
 			const parts = byTxn.get(row.id) ?? [];
 			const owners = parts.map(a => effectiveResponsibles(a.override, (a.members ?? '').split(',').filter(Boolean).map(Number), row.responsible_membership_id));
 			const responsible = owners.some(ids => ids.includes(myMembership.id)) || row.responsible_membership_id === myMembership.id;
-			if (['pending_review', 'no_eligible_reviewer'].includes(state)) {
+			if (review && isPendingReview(review.state)) {
 				// Only the viewer's own expenses (submitted by them or theirs to document).
-				if (!review!.viewerCanDecide && (responsible || review!.requestedBy?.membershipId === myMembership.id)) {
-					waiting.push({ id: row.id, names: review!.eligibleReviewers.map(m => m.displayName) });
+				if (waitingOnOthers(review, myMembership.id, responsible)) {
+					waiting.push({ id: row.id, names: review.eligibleReviewers.map(m => m.displayName) });
 				}
 				continue;
 			}
@@ -175,10 +172,8 @@ export async function myWork(ctx: TenantContext) {
 	}
 	const readyIds = new Set(ready.map(t => t.id));
 	const amountById = new Map(rows.map(row => [row.id, row.amount_minor]));
-	// Whole-expense review queue: same eligibility projection, no second query.
-	const review = myMembership && ctx.can('ApproveTransactions')
-		? rows.filter(t => t.amount_minor < 0 && reviews.get(t.id)?.viewerCanDecide).map(t => ({ txnId: t.id, txnDate: t.txn_date, counterparty: t.counterparty, pocketName: t.pocket_name, amountMinor: t.amount_minor, purposeId: undefined as number | undefined, purposeName: undefined as string | undefined, review: reviews.get(t.id)! }))
-		: [];
+	// Whole-expense review queue: the same eligibility projection as everywhere else.
+	const review = myMembership && ctx.can('ApproveTransactions') ? reviewQueueEntries(rows, reviews) : [];
 	return {
 		explain: explain.filter(t => !readyIds.has(t.id)).map(t => ({ ...t, amountMinor: amountById.get(t.id) ?? null })),
 		ready, waiting, review,

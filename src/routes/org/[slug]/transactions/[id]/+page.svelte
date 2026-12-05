@@ -3,6 +3,7 @@
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { isPendingReview } from '#lib/review_rules.ts';
 	import { fmtMoment, fmtDate, fmtDateTime, parseRupiah, fmtMoney, rupiahInput } from '#lib/fmt.ts';
 	import { initials } from '#lib/components/list/helpers.ts';
 	import Combobox from '#lib/components/ui/LabelCombobox.svelte';
@@ -26,18 +27,13 @@
 
 	const txn = $derived(data.txn);
  const review = $derived(data.review);
- const reviewPending = $derived(review.state === 'pending_review' || review.state === 'no_eligible_reviewer');
+ const reviewPending = $derived(isPendingReview(review.state));
  const waitingDays = $derived(Math.max(0, Math.floor((Date.now() - (review.requestedAt ?? Date.now())) / 86400000)));
  const blocker = $derived(!txn.allocations.length ? 'Allocate this expense to a purpose.' : !txn.allocationTotals?.exact ? `Allocate the remaining ${txn.allocationTotals?.remainder ?? txn.amount}.` : txn.allocations.some(a => a.effectiveInactive) ? `Choose an active owner for ${txn.allocations.find(a => a.effectiveInactive)?.purposeName}.` : txn.allocations.some(a => !a.ready) ? `Add evidence or notes to ${txn.allocations.find(a => !a.ready)?.purposeName}.` : txn.missing.join(' '));
  const exclusions = { responsible_for_purpose: 'Responsible for a purpose', formerly_responsible_for_purpose: 'Previously responsible for a purpose', responsible_for_transaction: 'Responsible for this expense', formerly_responsible_for_transaction: 'Previously responsible for this expense' };
  let requestingChanges = $state(false);
-	const tone = $derived(txn.purposeReview ? txn.purposeReview.tone : txn.status === 'approved'
-		? 'approved'
-		: txn.status === 'changes_requested'
-			? 'changes'
-			: txn.needsDetails
-				? 'needs'
-				: 'review');
+	// Tone and label are derived once on the server (review_rules.ts), shared with the list and MCP.
+	const tone = $derived(txn.statusTone);
 
 	interface AllocDraft {
 		purpose: string;
@@ -97,21 +93,7 @@
 		allocations = allocations.filter((_, i) => i !== index);
 	}
 
-	const statusLabel = $derived(
-		txn.isIncome
-			? txn.incomeComplete
-				? 'Complete'
-				: 'Income notes needed'
-			: txn.purposeReview
-				? txn.purposeReview.label
-				: txn.status === 'approved'
-					? 'Approved'
-					: txn.status === 'changes_requested'
-						? 'Changes requested'
-						: txn.needsDetails
-							? 'Needs details'
-							: 'Pending review'
-	);
+	const statusLabel = $derived(txn.statusLabel);
 
 	const inheritedName = $derived(txn.members.find((member) => String(member.id) === responsible)?.name);
 	const inheritLabel = $derived(txn.isIncome ? 'Not overridden' : inheritedName ? `Inherit (${inheritedName})` : 'Inherit');

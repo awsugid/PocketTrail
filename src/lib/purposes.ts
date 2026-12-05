@@ -2,13 +2,14 @@
 // to bank transactions. Pure functions only: the server feeds freshly read
 // rows, pages feed drafts, tests feed fixtures.
 
+import { isIncome } from './domain';
 import { statusLabel, statusTone, storedPurposeStatus, type StatusTone } from './review_rules';
 
 export type PurposeKind = 'income' | 'expense';
 
 /** A purpose's kind is fixed by the direction of money it records. */
 export function purposeKindOf(amountMinor: number): PurposeKind {
-	return amountMinor > 0 ? 'income' : 'expense';
+	return isIncome(amountMinor) ? 'income' : 'expense';
 }
 
 export const PURPOSE_KIND_LABELS: Record<PurposeKind, string> = {

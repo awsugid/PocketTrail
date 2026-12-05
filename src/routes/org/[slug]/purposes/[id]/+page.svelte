@@ -1,5 +1,6 @@
 <script lang="ts">
 	import MemberPicker from '#lib/components/MemberPicker.svelte';
+	import { reviewStateLabel } from '#lib/review_rules.ts';
 		import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
@@ -116,7 +117,7 @@
 						</form></div>{/if}
 		{#if purpose.kind === 'expense'}<div class="review-area">
  <p class="muted">Expense review · decisions happen on the transaction</p>
- <ul class="rows">{#each purpose.expenseReviews as entry}<li><a href="/org/{data.shell.org.slug}/transactions/{entry.transactionId}">{purpose.allocations.find(a => a.txnId === entry.transactionId)?.counterparty ?? 'Transaction'} · {entry.review.state === 'pending_review' ? 'In review' : entry.review.state === 'no_eligible_reviewer' ? 'No eligible reviewer' : entry.review.state === 'approved' ? 'Approved' : entry.review.state === 'changes_requested' ? 'Changes requested' : entry.review.state === 'unknown' ? 'Review status unknown' : purpose.ready ? 'Ready to submit' : 'Needs details'}</a></li>{/each}</ul>
+ <ul class="rows">{#each purpose.expenseReviews as entry}<li><a href="/org/{data.shell.org.slug}/transactions/{entry.transactionId}">{purpose.allocations.find(a => a.txnId === entry.transactionId)?.counterparty ?? 'Transaction'} · {reviewStateLabel(entry.review.state, purpose.ready)}</a></li>{/each}</ul>
  {#if data.exemption}
 							<div class="stack">
 								<p><span class="badge badge--muted"><Icon name="history" size={12} />Historical exemption</span></p>

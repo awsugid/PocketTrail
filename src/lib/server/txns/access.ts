@@ -1,7 +1,7 @@
 // Who may document a transaction (DocumentTransactions, or the income recipient for income).
 import { qOne } from '../db';
 import { memActive, type TxnRow } from '../rows';
-import { incomeRecipients } from '#lib/domain.ts';
+import { incomeRecipients, isIncome } from '#lib/domain.ts';
 import { me } from './context';
 import type { TxnCtx } from './context';
 
@@ -21,5 +21,5 @@ export async function incomeRecipientsOf(ctx: TxnCtx, t: TxnRow): Promise<number
 /** DocumentTransactions, or an income recipient for income movements. */
 export async function mayDocument(ctx: TxnCtx, t: TxnRow): Promise<boolean> {
 	if (ctx.can('DocumentTransactions')) return true;
-	return t.amount_minor > 0 && (await incomeRecipientsOf(ctx, t)).includes(me(ctx).id);
+	return isIncome(t.amount_minor) && (await incomeRecipientsOf(ctx, t)).includes(me(ctx).id);
 }

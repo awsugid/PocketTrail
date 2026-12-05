@@ -10,7 +10,8 @@ import { activeMem, buildDomTxn, commentsOf, evidenceOf, memActive, splitsOf, tx
 import { allocationsOfTxn, purposeResponsibles, purposesOfKind } from '../purposes';
 import { allocationExact, allocationRemainder, effectiveResponsibles, purposeKindOf, purposeReady, purposeStatusLabel, purposeStatusTone, type PurposeKind } from '#lib/purposes.ts';
 import { markdownToPlain } from '#lib/markdown.ts';
-import { documentationOwed, incomeComplete, statusLabel as domainStatusLabel, validateDocumentation } from '#lib/domain.ts';
+import { incomeComplete, isIncome, statusLabel as domainStatusLabel, validateDocumentation } from '#lib/domain.ts';
+import { isPendingReview, statusLabel, statusTone, transactionStatus, type StatusTone, type TransactionStatus } from '#lib/review_rules.ts';
 import { fmtMoney, fmtMoment, fmtTs, rupiahInput } from '#lib/fmt.ts';
 import { incomeRecipientsOf } from './access';
 import { me, memName, memberRefs, roleRefs } from './context';
@@ -65,8 +66,9 @@ export interface TxnDetail {
 	responsibleName: string | null;
 	responsibleMemberId: number | null;
 	responsibleInactive: boolean;
-	status: string;
+	status: TransactionStatus;
 	statusLabel: string;
+	statusTone: StatusTone;
 	needsDetails: boolean;
 	suppressed: boolean;
 	suppressedReason: string;
@@ -96,15 +98,11 @@ export interface TxnDetail {
 		statusLabel: string;
 		statusTone: 'needs' | 'review' | 'approved' | 'changes';
 		ready: boolean;
-		canApprove: boolean;
-		approveIneligibleReason: string | null;
 		notesPreview: string;
 		url: string;
 		evidence: EvidenceItem[];
 	}>;
 	allocationTotals: { amountMinor: number; allocatedMinor: number; remainderMinor: number; remainder: string; exact: boolean } | null;
-	/** Derived review state once purposes own approval (null while unallocated). */
-	purposeReview: { label: string; tone: 'needs' | 'review' | 'approved' | 'changes' } | null;
 	/** Purpose catalogue of the matching kind, for the allocation picker. */
 	purposes: Array<{ id: number; name: string }>;
 	kindLabel: string;
@@ -137,7 +135,7 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 	const { t, splits, allocations, comments, evidence } = loaded;
 	const mine = me(ctx);
 	const review = await expenseReview(ctx.db, ctx.org.id, txnId, [mine.id]);
-	const incomeAccess = t.amount_minor > 0 && (await incomeRecipientsOf(ctx, t)).includes(mine.id);
+	const incomeAccess = isIncome(t.amount_minor) && (await incomeRecipientsOf(ctx, t)).includes(mine.id);
 	if (!ctx.can('ViewTransactions') && !incomeAccess) {
 		throw error(403, 'Transaction access denied.');
 	}
@@ -207,11 +205,6 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 			statusLabel: purposeStatusLabel(a.purpose_status, ready),
 			statusTone: purposeStatusTone(a.purpose_status, ready),
 			ready,
-			canApprove: false,
-			approveIneligibleReason:
-				a.purpose_status === 'submitted' && ctx.can('ApproveTransactions')
-					? 'Review the entire expense from its transaction detail.'
-					: null,
 			notesPreview: a.purpose_notes.trim() === '' ? '' : markdownToPlain(a.purpose_notes, 120),
 			url: `/org/${ctx.org.slug}/purposes/${a.purpose_id}`,
 			evidence: purposeEvidence.get(a.purpose_id) ?? []
@@ -226,24 +219,16 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 		remainder: fmtMoney(remainderMinor),
 		exact: allocationExact(bankAbs, allocations.map((a) => a.amount_minor))
 	};
-	const purposeReview =
-		kind === 'expense' && hasAllocations
-			? (() => {
-					return review.state === 'approved' ? { label: 'Approved', tone: 'approved' as const }
-                        : review.state === 'changes_requested' ? { label: 'Changes requested', tone: 'changes' as const }
-                        : review.state === 'pending_review' || review.state === 'no_eligible_reviewer' ? { label: 'Pending review', tone: 'review' as const }
-                        : { label: 'Needs details', tone: 'needs' as const };
-				})()
-			: null;
-
-	// needs_details: documentation still owed (Draft/ChangesRequested domain
-	// states), derived from completeness; submit/approve enforce the full rule.
+	// Status, label and tone come from the single review-derived rule (shared with the list and MCP).
+	const status = transactionStatus({ amountMinor: t.amount_minor, explanation: t.explanation }, review.state);
+	// Purposes own documentation once an expense is allocated; the legacy checklist covers unallocated records.
+	const allocationDriven = !isIncome(t.amount_minor) && hasAllocations;
+	// Legacy (unallocated) submission gate: split/responsible validation on top of the legacy documentation rule.
 	const docsComplete = validateDocumentation(dom) === null && responsiblesOk && activeMem(ctx.memberRows, t.responsible_membership_id) !== null;
-	const needsDetails = t.amount_minor > 0 ? !incomeComplete(t.explanation) : purposeReview !== null ? purposeReview.tone !== 'approved' : documentationOwed(t.status, docsComplete);
 
 	// What the "Still needed" notice should actually list.
 	const missing: string[] = [];
-	if (purposeReview !== null) {
+	if (allocationDriven) {
 		// Purposes own the documentation; report allocation-level gaps.
 		if (remainderMinor > 0) missing.push(`purpose allocations for the remaining ${fmtMoney(remainderMinor)}`);
 		for (const view of allocationViews) {
@@ -317,7 +302,7 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 		review,
 		id: t.id,
 		revision: t.revision,
-		isIncome: t.amount_minor > 0,
+		isIncome: isIncome(t.amount_minor),
 		incomeComplete: incomeComplete(t.explanation),
 		date: t.txn_date,
 		time: t.txn_time ?? '',
@@ -337,9 +322,10 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 		responsibleName: memName(ctx, t.responsible_membership_id),
 		responsibleMemberId: t.responsible_membership_id,
 		responsibleInactive: t.responsible_membership_id !== null && activeMem(ctx.memberRows, t.responsible_membership_id) === null,
-		status: t.amount_minor > 0 ? (incomeComplete(t.explanation) ? 'complete' : 'needs_details') : t.status,
-		statusLabel: t.amount_minor > 0 ? (incomeComplete(t.explanation) ? 'Complete' : 'Needs details') : purposeReview !== null ? purposeReview.label : domainStatusLabel(t.status),
-		needsDetails,
+		status,
+		statusLabel: statusLabel(status),
+		statusTone: statusTone(status),
+		needsDetails: status === 'needs_details',
 		suppressed: t.suppressed !== 0,
 		suppressedReason: t.suppressed_reason,
 		missing,
@@ -353,13 +339,12 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 		})),
 		totals,
 		allocations: allocationViews,
-		allocationTotals: purposeReview !== null || hasAllocations ? allocationTotals : null,
-		purposeReview,
+		allocationTotals: hasAllocations ? allocationTotals : null,
 		purposes: purposeCatalogue,
 		kindLabel: kind === 'income' ? 'Income' : 'Expense',
 		members: activeMembers(ctx),
 		evidence: evidence.filter((d) => d.purpose_id === null).map((d) => evidenceItem(d, ctx.org.slug, memName(ctx, d.uploaded_by_membership_id))),
-		unassignedEvidence: t.amount_minor > 0 ? [] : evidence.filter((d) => d.purpose_id === null).map((d) => evidenceItem(d, ctx.org.slug, memName(ctx, d.uploaded_by_membership_id))),
+		unassignedEvidence: isIncome(t.amount_minor) ? [] : evidence.filter((d) => d.purpose_id === null).map((d) => evidenceItem(d, ctx.org.slug, memName(ctx, d.uploaded_by_membership_id))),
 		comments: comments.map((c) => ({
 					id: c.id, authorId: c.author_membership_id, authorName: c.author_name,
 					body: c.body, createdAt: fmtTs(c.created_at), mine: c.author_membership_id === mine?.id
@@ -368,17 +353,17 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 		reviewDecision,
 		audit,
 		can: {
-			edit: t.amount_minor <= 0 && ctx.can('DocumentTransactions'),
+			edit: !isIncome(t.amount_minor) && ctx.can('DocumentTransactions'),
 			allocate: ctx.can('DocumentTransactions'),
-			incomeNotes: t.amount_minor > 0 && canDocument,
+			incomeNotes: isIncome(t.amount_minor) && canDocument,
 			approve: review.viewerCanDecide,
 			requestChanges: review.viewerCanDecide,
 			comment: ctx.can('CommentTransactions'),
 			suppress: ctx.can('SuppressNotifications'),
 			upload: canDocument,
 			submit:
-				ctx.can('DocumentTransactions') && t.amount_minor < 0 && !['approved','pending_review','no_eligible_reviewer'].includes(review.state) &&
-				(purposeReview !== null
+				ctx.can('DocumentTransactions') && !isIncome(t.amount_minor) && review.state !== 'approved' && !isPendingReview(review.state) &&
+				(allocationDriven
 					? allocationTotals.exact && allocationViews.every((view) => view.ready && !view.effectiveInactive)
 					: docsComplete)
 		}

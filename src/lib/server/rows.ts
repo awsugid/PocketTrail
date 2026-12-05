@@ -6,7 +6,7 @@ import { qAll, qOne } from './db';
 import { counterpartyDisplay } from './ledger';
 import { extractMentions, resolveMentions } from '#lib/mentions.ts';
 import { fmtTs } from '#lib/fmt.ts';
-import { documentationOwed, incomeComplete, runtimeStatus, validateDocumentation, type DomTxn, type DocStatus, type Documentation, type Purpose } from '#lib/domain.ts';
+import { incomeComplete, isIncome, runtimeStatus, validateDocumentation, type DomTxn, type DocStatus, type Documentation, type Purpose } from '#lib/domain.ts';
 import { parseRolePermissions, type Permission } from './permissions';
 
 export interface OrgRow {
@@ -316,12 +316,12 @@ export function buildDomTxn(
 		evidenceUnavailableReason: t.evidence_unavailable_reason.trim() === '' ? null : t.evidence_unavailable_reason
 	};
 
-	const complete = t.amount_minor > 0 ? incomeComplete(t.explanation) : validateDocumentation(previewTxn(t, purposes, documentation)) === null;
+	const complete = isIncome(t.amount_minor) ? incomeComplete(t.explanation) : validateDocumentation(previewTxn(t, purposes, documentation)) === null;
 	const status: DocStatus = runtimeStatus(t.status, complete);
 
 	return {
 		id: String(t.id),
-		direction: t.amount_minor < 0 ? 'out' : 'in',
+		direction: isIncome(t.amount_minor) ? 'in' : 'out',
 		amount: bankMagnitude,
 		date: t.txn_date,
 		purposes,
@@ -333,23 +333,13 @@ export function buildDomTxn(
 function previewTxn(t: TxnRow, purposes: Purpose[], documentation: Documentation): DomTxn {
 	return {
 		id: String(t.id),
-		direction: t.amount_minor < 0 ? 'out' : 'in',
+		direction: isIncome(t.amount_minor) ? 'in' : 'out',
 		amount: Math.abs(t.amount_minor),
 		date: t.txn_date,
 		purposes,
 		documentation,
 		status: 'draft'
 	};
-}
-
-/** Persisted-status badge info: documentation still owed by the responsible
- * member (Draft/ChangesRequested domain states). */
-export function rowNeedsDetails(t: Pick<TxnRow, 'amount_minor' | 'explanation' | 'evidence_unavailable_reason' | 'status'>, evidenceCount: number): boolean {
-	if (t.amount_minor > 0) return !incomeComplete(t.explanation);
-	const complete =
-		t.explanation.trim() !== '' &&
-		(evidenceCount > 0 || t.evidence_unavailable_reason.trim() !== '');
-	return documentationOwed(t.status, complete);
 }
 
 /** Mention author/handle resolution for a stored comment body, restricted to

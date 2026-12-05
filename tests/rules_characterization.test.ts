@@ -80,8 +80,6 @@ const EXPECTED = {
 	8: { state: 'not_required', status: 'complete', label: 'Complete', income: true }
 } as const;
 
-const NEEDS_DETAILS_FLAG = { 1: true, 2: true, 3: true, 4: true, 5: false, 6: true, 7: true, 8: false } as const;
-
 describe('characterization: one status answer on every surface', () => {
 	it('review state, list status, MCP detail/list and ledger counts agree for every transaction', async () => {
 		const w = await world();
@@ -116,12 +114,10 @@ describe('characterization: one status answer on every surface', () => {
 			const detail = await txnDetail(w.ctx(3), Number(id));
 			expect(detail.review.state, `detail review ${id}`).toBe(want.state);
 			expect(detail.isIncome).toBe(want.income);
-			// CURRENT quirk (to be replaced): for allocated expenses `needsDetails` means "not approved".
-			expect(detail.needsDetails, `needsDetails ${id}`).toBe(NEEDS_DETAILS_FLAG[Number(id) as keyof typeof NEEDS_DETAILS_FLAG]);
-			// Income never carries review; unallocated expenses are the one place the detail label
-			// historically came from stored status instead of the review ("Pending review").
-			if (Number(id) === 3) expect(detail.statusLabel).toBe('Pending review');
-			else expect(detail.statusLabel, `label ${id}`).toBe(want.label);
+			// One answer: the detail's flags and label come from the same derivation as the list.
+			expect(detail.needsDetails, `needsDetails ${id}`).toBe(want.status === 'needs_details');
+			expect(detail.status, `status ${id}`).toBe(want.status);
+			expect(detail.statusLabel, `label ${id}`).toBe(want.label);
 		}
 	});
 });
