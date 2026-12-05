@@ -22,7 +22,7 @@ export const POST:RequestHandler=async({request,url,platform})=>{
  const raw=String(form.get(refreshing?'refresh_token':'code') ?? '');if(!/^[A-Za-z0-9_-]{43}$/.test(raw))return bad();
  const digest=hashToken(raw);
  type Grant={grant_id:string;scope:string;created_at:number;used_at:number|null;expires_at:number;revoked_at:number|null};
- const row=await qOne<Grant>(env.DB,`SELECT c.grant_id,g.scope,g.created_at,c.used_at,c.expires_at,g.revoked_at FROM ${refreshing?'mcp_refresh_tokens':'mcp_codes'} c JOIN mcp_grants g ON g.id=c.grant_id JOIN memberships m ON m.user_id=g.user_id AND m.org_id=g.org_id WHERE c.${refreshing?'token_hash':'code_hash'}=?1 AND c.resource=?2 AND g.client_id=?3 AND m.removed_at IS NULL AND m.invited=0`,[digest,resource,clientId]);
+ const row=await qOne<Grant>(env.DB,`SELECT c.grant_id,g.scope,g.created_at,c.used_at,c.expires_at,g.revoked_at FROM ${refreshing?'mcp_refresh_tokens':'mcp_codes'} c JOIN mcp_grants g ON g.id=c.grant_id WHERE c.${refreshing?'token_hash':'code_hash'}=?1 AND c.resource=?2 AND g.client_id=?3 AND EXISTS(SELECT 1 FROM memberships m WHERE m.user_id=g.user_id AND (g.all_orgs=1 OR m.org_id=g.org_id) AND m.removed_at IS NULL AND m.invited=0)`,[digest,resource,clientId]);
  if(!row)return bad();
  if(refreshing && row.used_at!==null){await env.DB.prepare('UPDATE mcp_grants SET revoked_at=COALESCE(revoked_at,?1) WHERE id=?2').bind(now,row.grant_id).run();return bad();}
  if(row.revoked_at!==null || row.used_at!==null || row.expires_at<=now || row.created_at+90*86400000<=now || row.scope.split(' ').some(s=>!client.scopes.includes(s)))return bad();

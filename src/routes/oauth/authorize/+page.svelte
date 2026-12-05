@@ -1,10 +1,7 @@
 <script lang="ts">
  import {Button} from '#lib/components/ui/button/index.ts';
-  import {Label} from '#lib/components/ui/label/index.ts';
-  import * as Select from '#lib/components/ui/select/index.ts';
   import type {PageData} from './$types';
  let {data}:{data:PageData}=$props();
-  let organization=$state('');
 </script>
 <svelte:head><title>Connect AI client · PocketTrail</title></svelte:head>
 <main class="consent flex flex-col gap-5">
@@ -19,7 +16,7 @@
  <p class="hint">Your current role permissions limit every call. Purpose reviews require your approval permission; reviewing your own responsibilities stays forbidden. No membership or payment access. Access tokens last 15 minutes; refresh access lasts up to 30 days between uses, at most 90 days total. Revoke anytime in Settings.</p>
  <form method="POST" class="form">
  <input type="hidden" name="csrf_token" value={data.csrf}/>
- <div class="field"><Label for="organization">Organization</Label><Select.Root type="single" name="org_slug" bind:value={organization} required><Select.Trigger id="organization">{data.organizations.find(org=>org.slug===organization)?.name ?? 'Select organization'}</Select.Trigger><Select.Content>{#each data.organizations as org}<Select.Item value={org.slug} label={org.name}>{org.name}</Select.Item>{/each}</Select.Content></Select.Root></div>
+ <div class="field"><h2>Organizations</h2><p class="hint">This connection covers every organization you have joined, now and in the future: {#if data.organizations.length}<strong>{data.organizations.map(org=>org.name).join(', ')}</strong>{:else}none yet{/if}. Each call uses your role in the organization it touches; leaving an organization removes access to it immediately.</p></div>
  <div class="form-actions"><Button type="submit" variant="outline" name="decision" value="deny" formnovalidate>Cancel</Button><Button type="submit" name="decision" value="allow">Allow access</Button></div>
  </form>
  </div></section>

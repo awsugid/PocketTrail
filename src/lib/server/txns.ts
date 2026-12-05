@@ -184,6 +184,17 @@ export async function requireOrg(event: CtxEvent, slug: string, permission?: Per
 	return ctx;
 }
 
+/** Transaction context for one organization of a cross-org tenant set (see
+ * `userTenantContexts`). Permissions come from that organization's own rows
+ * only; the caller has already filtered to usable (non-restricted) memberships. */
+export function txnCtxOfTenant(event: CtxEvent, tenant: import('./auth').TenantContext): TxnCtx {
+	if (tenant.can('ExplainOwnActions')) throw error(403, 'Assigned Actions access only.');
+	const ctx = buildCtx(tenant.config, tenant.session, tenant.user, tenant.db, bindings(event.platform), tenant.org as unknown as OrgRow, tenant.memberRows as unknown as MemRow[], tenant.roleRows as unknown as RoleRow[]);
+	ctx.can = (permission: Permission) => tenant.permissions.has(permission);
+	ctx.deliverMail = () => scheduleDelivery(event, ctx.db, ctx.org.id);
+	return ctx;
+}
+
 /** Shared action preamble: same-origin, body parse, session CSRF. */
 export async function actionForm(event: CtxEvent, session: Session): Promise<FormData> {
 	assertSameOrigin(event.request, event.url);
@@ -313,8 +324,8 @@ async function commitMutation(ctx: TxnCtx, id: number, token: string, statements
 	if (ctx.delegation) {
 		// Revalidate at the write transaction boundary; abort rolls back every statement.
 		statements.unshift(ctx.db.prepare(`INSERT INTO mcp_write_guard(valid) SELECT CASE WHEN EXISTS(
- SELECT 1 FROM mcp_grants g JOIN memberships m ON m.user_id=g.user_id AND m.org_id=g.org_id JOIN roles r ON r.id=m.role_id AND r.org_id=m.org_id
- WHERE g.id=?1 AND g.user_id=?2 AND g.org_id=?3 AND g.client_id=?4 AND g.revoked_at IS NULL AND m.removed_at IS NULL AND m.invited=0
+ SELECT 1 FROM mcp_grants g JOIN memberships m ON m.user_id=g.user_id AND m.org_id=?3 JOIN roles r ON r.id=m.role_id AND r.org_id=m.org_id
+ WHERE g.id=?1 AND g.user_id=?2 AND (g.org_id=?3 OR g.all_orgs=1) AND g.client_id=?4 AND g.revoked_at IS NULL AND m.removed_at IS NULL AND m.invited=0
  AND EXISTS(SELECT 1 FROM mcp_tokens t WHERE t.grant_id=g.id AND t.token_hash=?7 AND t.expires_at>?5)
  AND EXISTS(SELECT 1 FROM json_each(g.scope_json) WHERE value=?6)
  AND EXISTS(SELECT 1 FROM json_each(r.permissions) WHERE value='DocumentTransactions')

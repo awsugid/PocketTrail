@@ -57,7 +57,7 @@
 			<div class="panel__head"><h2 id="clients-heading">Connected clients</h2></div>
 			{#if data.grants.length}
 				<ul class="rows">{#each data.grants as grant (grant.id)}
-					<li><span class="rows__main"><strong class="break-all">{grant.client_id}</strong><span class="rows__sub">{grant.scope}</span></span>
+					<li><span class="rows__main"><strong class="break-all">{grant.client_id}</strong><span class="rows__sub">{grant.all_orgs ? 'All your organizations · ' : ''}{grant.scope}</span></span>
 						<form method="POST" action="?/revokeMcp" use:enhance><input type="hidden" name="csrf_token" value={data.shell.csrfToken} /><input type="hidden" name="grant_id" value={grant.id} /><Button type="submit" variant="outline" size="sm">Revoke access</Button></form>
 					</li>
 				{/each}</ul>

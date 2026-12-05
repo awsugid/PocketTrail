@@ -26,7 +26,7 @@ it('Google-backed session consents; PKCE exchange, scoped writes and trusted ato
  let sid='';
  async function rpc(method:string,params?:unknown){return mcp({platform:{env},url:new URL(origin+'/mcp'),request:new Request(origin+'/mcp',{method:'POST',headers:{authorization:'Bearer '+access,accept:'application/json, text/event-stream','content-type':'application/json','mcp-protocol-version':'2025-11-25',...(sid?{'mcp-session-id':sid}:{})},body:JSON.stringify({jsonrpc:'2.0',...(method.startsWith('notifications/')?{}:{id:1}),method,params})})} as any);}
  const init=await rpc('initialize',{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'AI',version:'1'}});sid=init.headers.get('mcp-session-id')!;await rpc('notifications/initialized');
- expect((await (await rpc('tools/list')).json()).result.tools).toHaveLength(8);
+ expect((await (await rpc('tools/list')).json()).result.tools).toHaveLength(9);
  const call=async(name:string,args:unknown)=>(await (await rpc('tools/call',{name,arguments:args})).json()).result;
  expect((await call('list_transactions',{})).isError).toBe(false);
   await db.prepare("UPDATE transactions SET explanation='Sponsor donation' WHERE id=1").run();
@@ -34,7 +34,7 @@ it('Google-backed session consents; PKCE exchange, scoped writes and trusted ato
   expect(complete).toMatchObject({total:1,selection:{status:'complete'},entries:[{status:'complete',review:{state:'not_required'}}],summary:{counts:{complete:1,inReview:0}}});
   await db.prepare("UPDATE transactions SET explanation='' WHERE id=1").run();
   const read=async(name:string,args={})=>JSON.parse((await call(name,args)).content[0].text).data;
-  expect(await read('finance_summary')).toEqual((await read('list_transactions')).summary);
+  expect((await read('finance_summary')).summary).toEqual((await read('list_transactions')).summary);
   for(const page of [2,9999]){
    const listed=await read('list_transactions',{filters:'page='+page});
    expect(listed).toMatchObject({page:1,selection:{page:1,minMinor:null,maxMinor:null},total:1});

@@ -108,9 +108,9 @@ export async function decideExpense(ctx:TxnCtx,transactionId:number,revision:num
  const statements:D1PreparedStatement[]=[];
  if(ctx.delegation) statements.push(ctx.db.prepare(`INSERT INTO mcp_write_guard(valid) SELECT CASE WHEN EXISTS(
   SELECT 1 FROM mcp_grants g JOIN mcp_tokens t ON t.grant_id=g.id
-  WHERE g.id=?1 AND g.user_id=?2 AND g.org_id=?3 AND g.client_id=?4 AND g.revoked_at IS NULL
+  WHERE g.id=?1 AND g.user_id=?2 AND (g.org_id=?3 OR g.all_orgs=1) AND g.client_id=?4 AND g.revoked_at IS NULL
   AND t.token_hash=?5 AND t.expires_at>?6 AND EXISTS(SELECT 1 FROM json_each(g.scope_json) WHERE value='purposes:write')
-  AND EXISTS(SELECT 1 FROM memberships m JOIN roles r ON r.id=m.role_id AND r.org_id=m.org_id WHERE m.id=?7 AND m.user_id=g.user_id AND m.org_id=g.org_id AND m.invited=0 AND m.removed_at IS NULL AND EXISTS(SELECT 1 FROM json_each(r.permissions) WHERE value='ViewTransactions'))
+  AND EXISTS(SELECT 1 FROM memberships m JOIN roles r ON r.id=m.role_id AND r.org_id=m.org_id WHERE m.id=?7 AND m.user_id=g.user_id AND m.org_id=?3 AND m.invited=0 AND m.removed_at IS NULL AND EXISTS(SELECT 1 FROM json_each(r.permissions) WHERE value='ViewTransactions'))
  ) THEN 1 ELSE 0 END`).bind(ctx.delegation.grantId,ctx.user.id,ctx.org.id,ctx.delegation.clientId,ctx.delegation.tokenHash,now,mine.id));
  statements.push(
   ctx.db.prepare(`UPDATE expense_review_requests SET outcome=?1,decided_at=?2,decided_by_membership_id=?3,note=?4,mutation_token=?5

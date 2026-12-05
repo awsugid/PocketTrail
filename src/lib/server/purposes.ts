@@ -283,14 +283,14 @@ export interface PurposesListEntry {
 	url: string;
 }
 
-export async function filteredPurposesPage(ctx: TxnCtx, selection: ListFilters) {
+export async function filteredPurposesPage(ctx: TxnCtx, selection: ListFilters, take?: number) {
  const data = await readListData(ctx.db,ctx.org.id,{membershipIds:ctx.memberRows.filter(m => m.user_id === ctx.user.id && m.removed_at === null && !m.invited).map(m => m.id),reviewer:ctx.can('ApproveTransactions')});
  const scope = data.purposeEntries.filter(p => matchesCommon({...selection,status:null},p,p.totalAllocatedMinor,p.transactions.flatMap(t => data.tagIds.get(t.id) ?? []))
  && (!selection.kind || p.kind === selection.kind) && (!selection.q || p.name.toLowerCase().includes(selection.q.toLowerCase())));
  const rows = scope.filter(p => matchesCommon(selection,p,p.totalAllocatedMinor,p.transactions.flatMap(t => data.tagIds.get(t.id) ?? [])));
  const byStatus = {complete:0,needs_details:0,pending_review:0,approved:0,changes_requested:0};
  for (const p of scope) byStatus[p.status]++;
- const paged = paginate(rows,selection.page);
+ const paged = take===undefined ? paginate(rows,selection.page) : {entries:rows.slice(0,take),total:rows.length,pageCount:Math.max(1,Math.ceil(rows.length/50)),page:1,hasNext:false};
  return {...paged,entries:paged.entries.map(p => ({...p,kindLabel:PURPOSE_KIND_LABELS[p.kind],totalMinor:p.totalAllocatedMinor,total:fmtMoney(p.totalAllocatedMinor),statusLabel:p.status==='complete'?'Complete':purposeStatusLabel(p.status === 'pending_review' ? 'submitted' : p.status,false),statusTone:(p.status === 'approved' ? 'approved' : p.status === 'changes_requested' ? 'changes' : p.status === 'pending_review' ? 'review' : 'needs') as 'approved' | 'changes' | 'review' | 'needs',allocationCount:p.transactions.length,url:purposeUrl(ctx,p.id)})),
  summary:{totalAllocated:rows.reduce((s,p) => s+p.totalAllocatedMinor,0),byStatus,needsActionCount:scope.filter(p => p.tone === 'action' || p.tone === 'review').length},selection,filterOptions:data.filterOptions,canCreate:ctx.can('DocumentTransactions')};
 }
@@ -718,8 +718,8 @@ function purposeAuditStatement(
 async function commitPurposeMutation(ctx: TxnCtx, id: number, token: string, statements: D1PreparedStatement[]): Promise<boolean> {
  if(ctx.delegation){
  statements.unshift(ctx.db.prepare(`INSERT INTO mcp_write_guard(valid) SELECT CASE WHEN EXISTS(
- SELECT 1 FROM mcp_grants g JOIN memberships m ON m.user_id=g.user_id AND m.org_id=g.org_id JOIN roles r ON r.id=m.role_id AND r.org_id=m.org_id
- WHERE g.id=?1 AND g.user_id=?2 AND g.org_id=?3 AND g.client_id=?4 AND g.revoked_at IS NULL AND m.removed_at IS NULL AND m.invited=0
+ SELECT 1 FROM mcp_grants g JOIN memberships m ON m.user_id=g.user_id AND m.org_id=?3 JOIN roles r ON r.id=m.role_id AND r.org_id=m.org_id
+ WHERE g.id=?1 AND g.user_id=?2 AND (g.org_id=?3 OR g.all_orgs=1) AND g.client_id=?4 AND g.revoked_at IS NULL AND m.removed_at IS NULL AND m.invited=0
  AND EXISTS(SELECT 1 FROM mcp_tokens t WHERE t.grant_id=g.id AND t.token_hash=?5 AND t.expires_at>?6)
  AND EXISTS(SELECT 1 FROM json_each(g.scope_json) WHERE value='purposes:write')
  AND EXISTS(SELECT 1 FROM json_each(r.permissions) WHERE value='ApproveTransactions')

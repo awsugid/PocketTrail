@@ -250,7 +250,8 @@ export interface LedgerPage {
 	owedCount: number;
 }
 
-export async function filteredLedgerPage(db: D1Database, orgId: number, selection: ListFilters, viewer: ListViewer) {
+/** `take` returns the first `take` rows instead of one 50-row page (cross-org merges re-page themselves). */
+export async function filteredLedgerPage(db: D1Database, orgId: number, selection: ListFilters, viewer: ListViewer, take?: number) {
  const data = await readListData(db, orgId, viewer);
  const scopeRows = data.entries.filter(t => matchesCommon({...selection,status:null},t,Math.abs(t.amountMinor),data.tagIds.get(t.id) ?? [])
  && (!selection.q || [t.counterparty,t.bankId ?? '',...t.allocations.map(a => a.purposeName)].some(s => s.toLowerCase().includes(selection.q.toLowerCase())))
@@ -271,7 +272,7 @@ export async function filteredLedgerPage(db: D1Database, orgId: number, selectio
  const income = rows.reduce((s,t) => s+Math.max(0,t.amountMinor),0), expense = rows.reduce((s,t) => s+Math.max(0,-t.amountMinor),0);
  const needsAction = rows.filter(t => t.tone === 'action' || t.tone === 'review');
  const summary = {pocket,counts,closingBalance:rows[0]?.balanceMinor ?? null,income,expense,net:income-expense,needsActionCount:needsAction.length,needsActionAmount:needsAction.reduce((s,t) => s+Math.abs(t.amountMinor),0),pendingReviewCount:rows.filter(t => t.status === 'pending_review').length,changesRequestedCount:rows.filter(t => t.status === 'changes_requested').length};
- const paged = paginate(rows,selection.page);
+ const paged = take===undefined ? paginate(rows,selection.page) : {entries:rows.slice(0,take),total:rows.length,pageCount:Math.max(1,Math.ceil(rows.length/50)),page:1,hasNext:false};
  return {...paged, entries:paged.entries.map(t => ({...t,counterparty:counterpartyDisplay(t.counterparty),amount:fmtMoney(t.amountMinor),balance:t.balanceMinor === null ? '—' : fmtMoney(t.balanceMinor),statusLabel:statusLabel(t.status,t.status === 'needs_details')})),summary,selection:{...selection,page:paged.page},filterOptions:data.filterOptions};
 }
 

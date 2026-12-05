@@ -11,5 +11,5 @@ export const load:PageServerLoad=async(event)=>{
 export const actions:Actions={default:async(event)=>{
  const login=await requireLogin(event),form=await verifiedForm(event,login.session);
  if(form.get('decision')!=='allow'){const r=await authorizationRequest(event),url=new URL(r.redirectUri);url.searchParams.set('error','access_denied');url.searchParams.set('state',r.state);redirect(303,url.href,{external:true});}
- redirect(303,await issueCode(event,String(form.get('org_slug') ?? '')),{external:true});
+ redirect(303,await issueCode(event,String(form.get('org_slug') ?? '') || undefined),{external:true});
 }};

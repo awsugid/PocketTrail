@@ -1,8 +1,9 @@
 import { error } from '@sveltejs/kit';
 import { createHash } from 'node:crypto';
-import { bindings, requireMember, type CtxEvent } from './auth';
+import { bindings, requireMember, requireLogin, type CtxEvent, type TenantContext } from './auth';
+import { userTenantContexts } from './cross_org_work';
 import { hashToken, encodeToken } from './tokens';
-import { qOne, nowMs } from './db';
+import { qAll, qOne, nowMs } from './db';
 export const MCP_SCOPES=['finance:read','purposes:read','income:write','tags:write','purposes:write'] as const;
 export interface OAuthClient {clientId:string;name:string;redirectUris:string[];scopes:string[]}
 export function oauthClients(config:string|undefined):OAuthClient[]{
@@ -19,14 +20,24 @@ export async function authorizationRequest(event:CtxEvent){
  if(event.url.protocol!=='https:' && !['localhost','127.0.0.1'].includes(event.url.hostname))throw error(403,'HTTPS required.');
   return {client,redirectUri,resource,challenge,state,scopes:[...new Set(scopes)].sort()};
 }
-export async function issueCode(event:CtxEvent,slug:string){
- const request=await authorizationRequest(event),ctx=await requireMember(event,slug,'ViewTransactions');
+/** Consent covers every organization the user has joined (evaluated live per
+ * request); `org_id` records only the organization the grant was created from.
+ * `slug`, when given, must be an org where the user may view transactions. */
+export async function issueCode(event:CtxEvent,slug?:string){
+ const request=await authorizationRequest(event);
+ let ctx:TenantContext;
+ if(slug)ctx=await requireMember(event,slug,'ViewTransactions');
+ else{
+  const login=await requireLogin(event),usable=(await userTenantContexts(login)).filter(c=>c.can('ViewTransactions') && !c.can('ExplainOwnActions'));
+  if(!usable.length)throw error(403,'Active membership with transaction access required.');
+  ctx=usable[0]!;
+ }
  // Scopes describe consent, not authority: current member permissions gate each tool.
  const code=encodeToken(),grant=crypto.randomUUID(),now=nowMs();
  await ctx.db.batch([
- // Reconnecting replaces only this user's same-client/org/scope delegation.
- ctx.db.prepare('UPDATE mcp_grants SET revoked_at=?1 WHERE user_id=?2 AND org_id=?3 AND client_id=?4 AND scope=?5 AND revoked_at IS NULL').bind(now,ctx.user.id,ctx.org.id,request.client.clientId,request.scopes.join(' ')),
- ctx.db.prepare('INSERT INTO mcp_grants(id,user_id,org_id,client_id,scope,scope_json,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7)').bind(grant,ctx.user.id,ctx.org.id,request.client.clientId,request.scopes.join(' '),JSON.stringify(request.scopes),now),
+ // Reconnecting replaces this user's same-client/scope delegation (all-org grants, and the org-bound grant of the anchor org).
+ ctx.db.prepare('UPDATE mcp_grants SET revoked_at=?1 WHERE user_id=?2 AND (all_orgs=1 OR org_id=?3) AND client_id=?4 AND scope=?5 AND revoked_at IS NULL').bind(now,ctx.user.id,ctx.org.id,request.client.clientId,request.scopes.join(' ')),
+ ctx.db.prepare('INSERT INTO mcp_grants(id,user_id,org_id,client_id,scope,scope_json,created_at,all_orgs) VALUES(?1,?2,?3,?4,?5,?6,?7,1)').bind(grant,ctx.user.id,ctx.org.id,request.client.clientId,request.scopes.join(' '),JSON.stringify(request.scopes),now),
  ctx.db.prepare('INSERT INTO mcp_codes(code_hash,grant_id,redirect_uri,challenge,resource,expires_at) VALUES(?1,?2,?3,?4,?5,?6)').bind(hashToken(code),grant,request.redirectUri,request.challenge,request.resource,now+120000)
  ]);
  const callback=new URL(request.redirectUri);callback.searchParams.set('code',code);callback.searchParams.set('state',request.state);return callback.href;
@@ -77,14 +88,14 @@ export async function delegatedCredential(event:Pick<CtxEvent,'platform'|'reques
  const raw=event.request.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
  if(!raw)return null;
  const env=bindings(event.platform),now=nowMs();
- const token=await qOne<{grant_id:string;user_id:string;org_slug:string;client_id:string;scope:string;expires_at:number}>(env.DB,`SELECT g.id AS grant_id,g.user_id,o.slug AS org_slug,g.client_id,g.scope,t.expires_at FROM mcp_tokens t JOIN mcp_grants g ON g.id=t.grant_id JOIN organizations o ON o.id=g.org_id WHERE t.token_hash=?1 AND t.resource=?2 AND t.expires_at>?3 AND g.revoked_at IS NULL`,[hashToken(raw),event.url.origin+'/mcp',now]);
+ const token=await qOne<{grant_id:string;user_id:string;org_slug:string;client_id:string;scope:string;expires_at:number;all_orgs:number}>(env.DB,`SELECT g.id AS grant_id,g.user_id,o.slug AS org_slug,g.client_id,g.scope,g.all_orgs,t.expires_at FROM mcp_tokens t JOIN mcp_grants g ON g.id=t.grant_id JOIN organizations o ON o.id=g.org_id WHERE t.token_hash=?1 AND t.resource=?2 AND t.expires_at>?3 AND g.revoked_at IS NULL`,[hashToken(raw),event.url.origin+'/mcp',now]);
  if(!token)return null;
  const client=await resolveOAuthClient(token.client_id,env.MCP_OAUTH_CLIENTS);
  if(!client || token.scope.split(' ').some(s=>!client.scopes.includes(s)))return null;
-  const {permissionsFor}=await import('./permissions');
-  const rows=await qOne<{role_id:number;permissions:string}>(env.DB,`SELECT m.role_id,r.permissions FROM memberships m JOIN roles r ON r.id=m.role_id AND r.org_id=m.org_id JOIN organizations o ON o.id=m.org_id WHERE m.user_id=?1 AND o.slug=?2 AND m.removed_at IS NULL AND m.invited=0`,[token.user_id,token.org_slug]);
-  if(!rows)return null;
-  const permissions=permissionsFor([{userId:token.user_id,roleId:rows.role_id,active:true}],[{id:rows.role_id,permissions:rows.permissions}],token.user_id);
-  if(!permissions.has('ViewTransactions'))return null;
- return {tokenHash:hashToken(raw),orgSlug:token.org_slug,clientId:token.client_id,expiresAt:token.expires_at,audience:event.url.origin+'/mcp',userId:token.user_id,scopes:token.scope.split(' '),grantId:token.grant_id};
+ const {permissionsFor}=await import('./permissions');
+ // Live membership: legacy grants need the bound org; all-org grants need at least one usable org.
+ const rows=await qAll<{org_slug:string;role_id:number;permissions:string}>(env.DB,`SELECT o.slug AS org_slug,m.role_id,r.permissions FROM memberships m JOIN roles r ON r.id=m.role_id AND r.org_id=m.org_id JOIN organizations o ON o.id=m.org_id WHERE m.user_id=?1 AND m.removed_at IS NULL AND m.invited=0${token.all_orgs?'':' AND o.slug=?2'}`,token.all_orgs?[token.user_id]:[token.user_id,token.org_slug]);
+ const usable=rows.some(row=>{const permissions=permissionsFor([{userId:token.user_id,roleId:row.role_id,active:true}],[{id:row.role_id,permissions:row.permissions}],token.user_id);return permissions.has('ViewTransactions') && !permissions.has('ExplainOwnActions');});
+ if(!usable)return null;
+ return {tokenHash:hashToken(raw),orgSlug:token.org_slug,allOrgs:token.all_orgs===1,clientId:token.client_id,expiresAt:token.expires_at,audience:event.url.origin+'/mcp',userId:token.user_id,scopes:token.scope.split(' '),grantId:token.grant_id};
 }
