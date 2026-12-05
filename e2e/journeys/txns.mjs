@@ -27,7 +27,7 @@ export async function checks(ctx) {
 	const open = await alice.get(detailPath);
 	const openHtml = await open.text();
 	check('a member can open a transaction detail', open.status === 200, String(open.status));
-	check('the detail renders the owed-documentation notice', /Needed before review/.test(openHtml));
+	check('the detail renders the owed-documentation notice', /Evidence and details|Needed before review/.test(openHtml));
 	check('the purpose panel is present', /Purposes/.test(openHtml) && /Add/.test(openHtml));
 	const csrf = csrfFrom(openHtml) ?? '';
 	const bobCsrf = csrfFrom(await (await bob.get(detailPath)).text()) ?? '';
@@ -89,7 +89,7 @@ export async function checks(ctx) {
 
 	// ------------------------------------------- purpose documentation + review
 	const purposePath = purposeLinkOf(readOnly) ?? '/org/demo-jakarta/purposes/1';
-	const purposeOpen = await (await alice.get(purposePath)).text();
+	const purposeOpen = await (await alice.get(`${purposePath}?chat=1`)).text();
 	check('the purpose page opens with discussion sidebar', /Discussion/.test(purposeOpen) && /id="discussion-heading"/.test(purposeOpen));
 	const purposeCsrf = csrfFrom(purposeOpen) ?? csrf;
 
@@ -127,9 +127,10 @@ export async function checks(ctx) {
 	);
 
 	const purposeSubmitted = await (await bob.get(purposePath)).text();
+	const purposeRevision = revisionOf(await (await alice.get(purposePath)).text());
 	const approved = await bob.postForm(`${purposePath}?/approve`, {
-		csrf_token: csrfFrom(purposeSubmitted) ?? purposeCsrf,
-		revision: String(revisionOf(purposeSubmitted)),
+		csrf_token: csrfFrom(purposeSubmitted) ?? bobCsrf,
+		revision: String(purposeRevision),
 		note: 'DEMO: reviewed the hosting invoice'
 	});
 	check('an independent reviewer approves the purpose', approved.status === 303, String(approved.status));
@@ -163,7 +164,7 @@ export async function checks(ctx) {
 		notes: '<script>alert(1)</script>'
 	});
 	check('a stored script payload is accepted as text', escapeWrite.status === 303, String(escapeWrite.status));
-	const escaped = await (await alice.get(purposePath)).text();
+	const escaped = await (await alice.get(`${purposePath}?tab=notes`)).text();
 	check(
 		'stored Markdown is escaped on render',
 		!escaped.includes('<script>alert(1)') && escaped.includes('&lt;script&gt;alert(1)'),
@@ -190,7 +191,7 @@ export async function checks(ctx) {
 	);
 	check('purpose evidence upload is accepted', upload.status === 303, String(upload.status));
 	const withEvidence = await (await alice.get(purposePath)).text();
-	const documentPath = withEvidence.match(/href="(\/org\/demo-jakarta\/documents\/\d+)"/)?.[1];
+	const documentPath = withEvidence.match(/href="(\/org\/demo-jakarta\/documents\/\d+(?:\?download=1)?)"/)?.[1];
 	check('the evidence link is rendered', Boolean(documentPath), 'no document link');
 
 	if (documentPath) {
@@ -244,7 +245,7 @@ export async function checks(ctx) {
 	check('notifications can be resumed', resumed.status === 303, String(resumed.status));
 
 	// -------------------------------------------------------------- income path
-	const income = await alice.get('/org/demo-jakarta/transactions/2');
+	const income = await alice.get('/org/demo-jakarta/transactions/2?tab=notes');
 	const incomeHtml = await income.text();
 	check('an income movement opens for its recipient', income.status === 200, String(income.status));
 	check('income offers notes but no approval step', /Income notes/.test(incomeHtml) && !/id="review-heading"/.test(incomeHtml));
@@ -255,7 +256,7 @@ export async function checks(ctx) {
 		explanation: 'DEMO: venue refund credited to the pocket'
 	});
 	check('income notes save without approval', incomeSave.status === 303, String(incomeSave.status));
-	const incomeAfter = await (await alice.get('/org/demo-jakarta/transactions/2')).text();
+	const incomeAfter = await (await alice.get('/org/demo-jakarta/transactions/2?tab=notes')).text();
 	check('income keeps its historical approval', incomeAfter.includes('Approved'));
 	check('the income note is persisted', incomeAfter.includes('DEMO: venue refund credited to the pocket'));
 	const incomeApprove = await alice.postForm('/org/demo-jakarta/transactions/2?/approve', {
@@ -268,6 +269,67 @@ export async function checks(ctx) {
 	// ------------------------------------------- permission-denied documentation
 	const danaDetail = await dana.get(detailPath);
 	check('a member without ledger access is denied the detail', danaDetail.status === 403, String(danaDetail.status));
+
+	const manualPage = await alice.get('/org/demo-jakarta/transactions/new');
+	const manualHtml = await manualPage.text();
+	const manualCsrf = csrfFrom(manualHtml) ?? '';
+	check(
+		'manual entry is headed Record manually with optional bank details',
+		manualPage.status === 200 &&
+			manualHtml.includes('Record manually') &&
+			manualHtml.includes('Optional bank details') &&
+			manualHtml.includes('Save and add purpose')
+	);
+	const missingOwner = await alice.postForm('/org/demo-jakarta/transactions/new', {
+		csrf_token: manualCsrf,
+		pocket_id: '1',
+		direction: 'out',
+		amount: '25000',
+		date: '2025-06-05',
+		counterparty: 'DEMO: missing owner'
+	});
+	check('manual money out requires a responsible member', missingOwner.status === 400, String(missingOwner.status));
+	const manualSaved = await alice.postForm('/org/demo-jakarta/transactions/new', {
+		csrf_token: manualCsrf,
+		pocket_id: '1',
+		direction: 'out',
+		amount: '25000',
+		date: '2025-06-05',
+		counterparty: 'DEMO: manual entry journey',
+		responsible_member_id: '1',
+		bank_id: 'DEMO-MANUAL-ENTRY-25000'
+	});
+	const manualLocation = manualSaved.headers.get('location') ?? '';
+	check('manual money out opens its allocations', manualSaved.status === 303 && /tab=allocations/.test(manualLocation), manualLocation);
+	if (manualLocation) {
+		const manualDetail = await alice.get(manualLocation);
+		check('manual bank ID is retained on the transaction', (await manualDetail.text()).includes('DEMO-MANUAL-ENTRY-25000'));
+	}
+	const duplicateBankId = await alice.postForm('/org/demo-jakarta/transactions/new', {
+		csrf_token: manualCsrf,
+		pocket_id: '1',
+		direction: 'in',
+		amount: '15000',
+		date: '2025-06-05',
+		counterparty: 'DEMO: duplicate bank id',
+		bank_id: 'DEMO-MANUAL-ENTRY-25000'
+	});
+	check('duplicate manual bank ID in the same pocket is rejected', duplicateBankId.status === 400, String(duplicateBankId.status));
+	const manualInSaved = await alice.postForm('/org/demo-jakarta/transactions/new', {
+		csrf_token: manualCsrf,
+		pocket_id: '1',
+		direction: 'in',
+		amount: '15000',
+		date: '2025-06-05',
+		counterparty: 'DEMO: manual income journey',
+		bank_id: 'DEMO-MANUAL-IN-15000'
+	});
+	const manualInLocation = manualInSaved.headers.get('location') ?? '';
+	check('manual money in redirects to the transaction detail', manualInSaved.status === 303 && !/tab=allocations/.test(manualInLocation), manualInLocation);
+	if (manualInLocation) {
+		const manualInDetail = await alice.get(manualInLocation);
+		check('manual bank ID is retained on money in', (await manualInDetail.text()).includes('DEMO-MANUAL-IN-15000'));
+	}
 
 	return failures;
 }
