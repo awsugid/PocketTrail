@@ -1,17 +1,13 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
-import { ORIGIN, ROOT, withWorker } from './harness.mjs';
+import { ORIGIN, withWorker } from './harness.mjs';
 import { createSuite } from './report.mjs';
 
 const suite = createSuite('email-history');
 
 const screenshots = new URL('../.playwright-mcp/', import.meta.url);
 await suite.run(() => withWorker(async () => {
-	execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--command',
-		`INSERT INTO email_log (org_id,kind,to_membership_id,to_address,from_address,subject,text_body,html_body,status,created_at)
-		VALUES (1,'digest',1,'alice@example.test','sender@example.test','Synthetic digest','Documentation due','<h1>Documentation due</h1>','sent',${Date.now()})`], { cwd: ROOT });
 	mkdirSync(screenshots, { recursive: true });
 	const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 	try {
@@ -57,4 +53,4 @@ await suite.run(() => withWorker(async () => {
 	} finally {
 		await browser.close();
 	}
-}));
+}, { seeds: ['e2e/fixtures/email-history.sql'] }));
