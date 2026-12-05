@@ -22,6 +22,10 @@ await withWorker(async () => {
 		}
 		const admin = await signIn('Alice');
 		assert.equal((await admin.goto(url)).status(), 200);
+		// Toolbar must use custom FormSelect + DatePicker controls (no native select/date) once hydrated.
+		await admin.locator('button#email-kind').waitFor();
+		assert.equal(await admin.locator('form[aria-label="Filter email history"] select').count(), 0);
+		assert.equal(await admin.locator('form[aria-label="Filter email history"] input[type="date"]').count(), 0);
 		const message = admin.getByRole('link', { name: 'Synthetic digest' });
 		await message.waitFor();
 		await admin.screenshot({ path: new URL('v10-email-history-list.png', screenshots).pathname });
@@ -31,6 +35,9 @@ await withWorker(async () => {
 		await admin.screenshot({ path: new URL('v10-email-preview.png', screenshots).pathname });
 		await admin.getByRole('button', { name: 'Plain text' }).click();
 		assert.equal(await admin.locator('pre').textContent(), 'Documentation due');
+		// Empty state uses panel + Empty component when no rows match.
+		assert.equal((await admin.goto(`${url}?q=no-such-recipient-xyz`)).status(), 200);
+		await admin.locator('section.panel .empty').getByText('No matching email attempts').waitFor();
 		const member = await signIn('Bob');
 		assert.equal((await member.goto(url)).status(), 403);
 	} finally {

@@ -9,9 +9,11 @@ import { intField, settingsForm } from '#lib/server/settings_actions.ts';
 // Every action re-checks ManageMembers before reading the form.
 export const load: PageServerLoad = async (event) => {
 	const ctx = await requireMember(event, event.params.slug, 'ViewTransactions');
+	const currentMembershipId = ctx.memberRows.find((m) => m.user_id === ctx.user.id)?.id ?? null;
 	return {
 		shell: await shellContext(ctx),
 		invitationDeliveryEnabled: bindings(event.platform).EMAIL_DELIVERY_ENABLED === 'true',
+		currentMembershipId,
 		settings: await settingsPageData(ctx, event.url)
 	};
 };
