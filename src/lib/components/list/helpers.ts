@@ -27,3 +27,8 @@ export function ledgerDate(date: string): string {
 	const parsed = new Date(`${date}T00:00:00Z`);
 	return Number.isNaN(parsed.getTime()) ? date : new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(parsed);
 }
+
+/** Return up to two letter-aware initials, including names with parenthesized qualifiers. */
+export function initials(name: string): string {
+ return name.trim().split(/\s+/).map(part => part.match(/\p{L}/u)?.[0] ?? '').filter(Boolean).slice(0, 2).join('').toUpperCase() || '?';
+}

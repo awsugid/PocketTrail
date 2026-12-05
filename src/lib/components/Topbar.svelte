@@ -4,6 +4,8 @@
 	import { guard } from '#lib/forms.ts';
 	import { menu } from '#lib/menu.ts';
 	import Icon from './Icon.svelte';
+	import SearchIcon from '@lucide/svelte/icons/search';
+	import { initials } from './list/helpers';
 
 	interface Props {
 		user: { name: string; email?: string; picture?: string | null; isPlatformAdmin: boolean };
@@ -18,16 +20,6 @@
 
 	let { user, csrfToken, org, organizations = [], navOpen = $bindable(false), locked = false }: Props = $props();
 
-	// First letter of up to two words; "Alice (fixture)" must not become "A(".
-	const initials = $derived(
-		user.name
-			.split(/\s+/)
-			.map((word) => word.match(/\p{L}/u)?.[0] ?? '')
-			.filter(Boolean)
-			.slice(0, 2)
-			.join('')
-			.toUpperCase() || '?'
-	);
 
 	// The initials always render; the photo fades in only once it has loaded,
 	// so a blocked or expired picture never shows a broken-image icon.
@@ -43,6 +35,7 @@
 	{#if org}
 		<Button
 			id="menu-button"
+			variant="ghost"
 			class="menu-button"
 			type="button"
 			aria-expanded={navOpen}
@@ -83,6 +76,7 @@
 	{/if}
 
 	<span class="topbar__spacer"></span>
+	{#if org}<form inert={locked} class="topbar-search" action="/org/{org.slug}/transactions" role="search"><SearchIcon size={16} /><input name="q" aria-label="Search transactions" placeholder="Search transactions…" /></form>{/if}
 
 	{#if org?.synthetic}
 		<Tooltip.Provider><Tooltip.Root><Tooltip.Trigger>{#snippet child({ props })}<span {...props} class="badge badge--info topbar__chip" role="status"><Icon name="info" size={12} /><span>Synthetic data</span></span>{/snippet}</Tooltip.Trigger><Tooltip.Content>Synthetic demo data, not real records</Tooltip.Content></Tooltip.Root></Tooltip.Provider>
@@ -91,7 +85,7 @@
 	<details class="menu" use:menu inert={locked}>
 		<summary class="menu__trigger" aria-label="Account: {user.name}">
 			<span class="avatar" aria-hidden="true">
-				{initials}
+				{initials(user.name)}
 				{#if user.picture}
 					<img use:photo src={user.picture} alt="" referrerpolicy="no-referrer" />
 				{/if}

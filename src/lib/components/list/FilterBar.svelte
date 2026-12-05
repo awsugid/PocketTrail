@@ -12,6 +12,7 @@
  import Icon from '../Icon.svelte';
  import SearchIcon from '@lucide/svelte/icons/search';
  import FacetFilter from './FacetFilter.svelte';
+ import SegmentedFilter from './SegmentedFilter.svelte';
  import { fmtDate, fmtMoney, rupiahInput } from '#lib/fmt.ts';
  import { filterHref, statuses } from './helpers';
  interface Selection { q: string; status: string | null; from: string | null; to: string | null; min: number | null; max: number | null; dir: string | null; kind: string | null; tag: number[]; responsible: number[]; actor: number[]; purpose: number[]; }
@@ -51,7 +52,7 @@
   void navigate(`${page.url.pathname}${params.size ? `?${params}` : ''}`);
  }
  const tags = $derived([...options.tags].sort((a, b) => b.usageCount - a.usageCount || a.name.localeCompare(b.name)));
- const popupCount = $derived(Number(selection.min !== null || selection.max !== null) + selection.responsible.length + (purposes ? selection.tag.length : Number(!!selection.from || !!selection.to) + Number(!!selection.dir) + selection.actor.length + selection.purpose.length));
+ const popupCount = $derived(Number(selection.min !== null || selection.max !== null) + selection.responsible.length + (purposes ? selection.tag.length : Number(!!selection.from || !!selection.to) + Number(!!selection.dir) + selection.actor.length + selection.purpose.length + selection.tag.length));
  const chips = $derived.by(() => {
   const result: { label: string; keys: string[]; value?: string }[] = [];
   if (selection.q) result.push({ label: `Search: ${selection.q}`, keys: ['q'] });
@@ -72,17 +73,13 @@
 </script>
 
 <div class="mb-4" data-list-filters>
- <div class="flex items-center gap-2 overflow-x-auto pb-1" aria-label="List filters">
-  <form class="relative min-w-36 flex-1" role="search" aria-label={purposes ? 'Search purposes' : 'Search ledger'} onsubmit={(event) => { event.preventDefault(); change('q', query); }}>
+ <div class="list-filter-bar" aria-label="List filters">
+  <form class="list-filter-search relative" role="search" aria-label={purposes ? 'Search purposes' : 'Search ledger'} onsubmit={(event) => { event.preventDefault(); change('q', query); }}>
    <span class="pointer-events-none absolute left-2 top-2 text-muted-foreground"><SearchIcon size={16} /></span>
    <Input type="search" id="list-search" name="q" aria-label="Search" bind:value={query} maxlength={300} placeholder={purposes ? 'Search purposes…' : 'Search ledger…'} class="pl-8" />
   </form>
-  <Button variant="outline" aria-pressed={selection.status === 'needs_action'} class={selection.status === 'needs_action' ? 'bg-muted' : ''} onclick={() => change('status', selection.status === 'needs_action' ? '' : 'needs_action')}>Needs your action <Badge variant="secondary">{needsActionCount}</Badge></Button>
-  <nav aria-label="Status filter"><ToggleGroup.Root type="single" variant="outline" size="sm" value={selection.status === 'needs_action' ? '' : selection.status || 'all'} onValueChange={value => change('status', value === 'all' ? '' : value)}>
-   {#each statuses.filter(s => s.value !== 'needs_action') as option (option.value)}<ToggleGroup.Item value={option.value || 'all'}>{option.label}</ToggleGroup.Item>{/each}
-  </ToggleGroup.Root></nav>
+  <SegmentedFilter label="Status filter" selected={selection.status || ''} options={statuses.map(option => ({ value: option.value, label: option.value === 'needs_action' ? 'Needs my action' : option.value === 'pending_review' ? 'In review' : option.label, href: filterHref(new URL(page.url.href), 'status', option.value), count: option.value === 'needs_action' ? needsActionCount : undefined }))} />
   {#if purposes}<ToggleGroup.Root type="single" variant="outline" size="sm" aria-label="Purpose kind filter" value={selection.kind || 'all'} onValueChange={value => change('kind', value === 'all' ? '' : value)}>{#each ['All', 'Expense', 'Income'] as kind}<ToggleGroup.Item value={kind === 'All' ? 'all' : kind.toLowerCase()}>{kind}</ToggleGroup.Item>{/each}</ToggleGroup.Root>{/if}
-  <FacetFilter label="Tags" items={tags} selected={selection.tag} onchange={id => change('tag', String(id), true)} />
   <Popover.Root bind:open onOpenChange={value => { if (value) begin(); }}>
    <Popover.Trigger>{#snippet child({ props })}<Button {...props} variant="outline" aria-label={`Filters${popupCount ? `, ${popupCount} active` : ''}`}><Icon name="filter" size={16} />Filters{#if popupCount}<Badge variant="secondary">{popupCount}</Badge>{/if}</Button>{/snippet}</Popover.Trigger>
    <Popover.Content align="end" class="w-[min(420px,calc(100vw-24px))] max-h-[80vh] overflow-y-auto">
@@ -91,6 +88,7 @@
      {#if !purposes}<div class="flex flex-col gap-2"><Label>Date range</Label><Popover.Root><Popover.Trigger>{#snippet child({ props })}<Button {...props} variant="outline" class="justify-start" aria-label="Date range">{range.start ? fmtDate(range.start.toString()) : 'Start date'} – {range.end ? fmtDate(range.end.toString()) : 'End date'}</Button>{/snippet}</Popover.Trigger><Popover.Content class="w-auto p-0"><RangeCalendar bind:value={range} locale="en-GB" /></Popover.Content></Popover.Root></div>{/if}
      <div class="grid grid-cols-2 gap-3">{#each ['min', 'max'] as bound}<div class="flex flex-col gap-2"><Label for={`filter-${bound}`}>{purposes ? 'Total' : 'Amount'} {bound} (IDR)</Label><div class="relative"><span class="absolute left-2 top-1 text-muted-foreground">Rp</span><Input id={`filter-${bound}`} name={bound} type="number" inputmode="decimal" min="0" step="0.01" class="pl-8" value={draft[bound as 'min' | 'max'] === null ? '' : rupiahInput(draft[bound as 'min' | 'max']!)} /></div></div>{/each}</div>
      {#if !purposes}<div class="flex flex-col gap-2"><Label>Direction</Label><ToggleGroup.Root type="single" variant="outline" value={draft.dir || 'all'} onValueChange={value => draft.dir = value === 'all' ? null : value}><ToggleGroup.Item value="all">All</ToggleGroup.Item><ToggleGroup.Item value="in">In</ToggleGroup.Item><ToggleGroup.Item value="out">Out</ToggleGroup.Item></ToggleGroup.Root></div>{/if}
+     {#if !purposes}<FacetFilter label="Tag" items={tags} selected={draft.tag} onchange={id => toggleDraft('tag', id)} />{/if}
      <FacetFilter label="Responsible member" items={options.members} selected={draft.responsible} onchange={id => toggleDraft('responsible', id)} members />
      {#if !purposes}<FacetFilter label="Actor" items={options.actors.map(actor => ({ ...actor, name: `${actor.name} · ${actor.pattern} · Pocket ${actor.pocketId}` }))} selected={draft.actor} onchange={id => toggleDraft('actor', id)} /><FacetFilter label="Purpose" items={options.purposes} selected={draft.purpose} onchange={id => toggleDraft('purpose', id)} />{:else}<FacetFilter label="Tag" items={tags} selected={draft.tag} onchange={id => toggleDraft('tag', id)} />{/if}
      <div class="flex gap-2"><Button type="submit">Apply</Button><Button variant="outline" onclick={() => { open = false; void navigate(page.url.pathname); }}>Reset</Button><Button variant="ghost" onclick={() => open = false}>Cancel</Button></div>

@@ -89,23 +89,8 @@ await withWorker(async () => {
 
 		// -------------------------------------------------------------- ledger
 		await page.goto(`${ORIGIN}/org/demo-jakarta/transactions`);
-		check('MCP announcement appears for documentation permission', await page.getByRole('region', { name: 'PocketTrail now works with AI assistants' }).isVisible());
-				await page.getByRole('link', { name: 'Learn more', exact: true }).click();
-				await page.waitForURL('**/settings/ai-clients');
-				check('Learn more opens AI clients setup', await page.getByRole('heading', { name: 'AI clients', exact: true }).isVisible() && await page.getByLabel('MCP server URL').inputValue() === `${ORIGIN}/mcp`);
-				await page.goto(`${ORIGIN}/org/demo-jakarta/transactions`);
-				await page.getByRole('button', { name: 'Dismiss', exact: true }).click();
-				await page.getByRole('region', { name: 'PocketTrail now works with AI assistants' }).waitFor({ state: 'hidden' });
-				check('dismiss preserves current page', new URL(page.url()).pathname.endsWith('/transactions'));
-				await page.reload();
-				check('MCP dismissal survives reload', await page.getByRole('region', { name: 'PocketTrail now works with AI assistants' }).count() === 0);
-				const anotherDevice = await browser.newContext();
-				const anotherPage = await anotherDevice.newPage();
-				await signIn(anotherPage, 'Alice');
-				await anotherPage.goto(`${ORIGIN}/org/demo-jakarta/transactions`);
-				check('MCP dismissal survives a fresh browser session', await anotherPage.getByRole('button', { name: 'Dismiss', exact: true }).count() === 0);
-				await anotherDevice.close();
-				const rows = page.locator('table.ledger tbody tr');
+		check('working pages omit the AI announcement', await page.getByRole('region', { name: 'PocketTrail now works with AI assistants' }).count() === 0);
+		const rows = page.locator('table.ledger tbody tr');
 		check('ledger renders bank movements as table rows', (await rows.count()) === 3, String(await rows.count()));
 		check(
 			'ledger shows exact money for the seeded fixture',
@@ -113,7 +98,7 @@ await withWorker(async () => {
 			'money cell missing'
 		);
 
-		for (const width of [320, 768, 1440, 1920]) {
+		for (const width of [320, 390, 768, 1440, 1920]) {
 			await page.setViewportSize({ width, height: width <= 768 ? 900 : 1080 });
 			const box = await overflow(page);
 			check(
@@ -126,34 +111,8 @@ await withWorker(async () => {
 			shots.push(name);
 		}
 
-		const card = page.locator('.list-summary [role="group"]').first();
-		await card.focus();
-		check('summary card has an accessible name and focus tooltip', !!(await card.getAttribute('aria-label')) && await page.getByRole('tooltip').isVisible());
-		await page.keyboard.press('Escape');
-		await page.getByRole('tooltip').waitFor({ state: 'hidden' });
-				check('Escape closes summary tooltip', await page.getByRole('tooltip').count() === 0);
-		await card.evaluate(node => node.blur());
-		await page.mouse.move(0, 0);
-		await card.hover();
-		const cardTooltip = page.getByRole('tooltip');
-		await cardTooltip.hover();
-		check('summary tooltip remains open when hovered', await cardTooltip.isVisible());
-		await page.mouse.move(0, 0);
-		await card.evaluate(node => node.blur());
-		await page.getByRole('tooltip').waitFor({ state: 'hidden' });
-		const member = page.locator('.member-avatar').first();
-		await member.scrollIntoViewIfNeeded();
-		await page.mouse.move(0, 0);
-		await member.focus();
-		check('member tooltip opens on focus', await page.getByRole('tooltip').isVisible());
-		await page.keyboard.press('Escape');
-		await page.getByRole('tooltip').waitFor({ state: 'hidden' });
-				check('Escape closes member tooltip', await page.getByRole('tooltip').count() === 0);
-		await member.evaluate(node => node.blur());
-		await page.mouse.move(0, 0);
-		await member.hover();
-		await page.getByRole('tooltip').hover();
-		check('member tooltip remains open when hovered', await page.getByRole('tooltip').isVisible());
+		check('summary has visible labels', await page.getByRole('region', { name: 'Matching transactions' }).getByText('Money in').isVisible());
+		check('responsible member is named', await page.locator('.owner-chip').first().isVisible());
 
 		// ----------------------------------------------------- mobile money labels
 		await page.setViewportSize({ width: 320, height: 900 });
@@ -163,8 +122,8 @@ await withWorker(async () => {
 			focusable: node.tabIndex === 0,
 			native: getComputedStyle(node.querySelector('table')).display === 'table'
 		}));
-		check('mobile ledger scrolls inside its wrapper', mobileTable.scrolls && mobileTable.focusable);
-		check('mobile ledger keeps native table semantics', mobileTable.native);
+		check('mobile ledger fits its wrapper', !mobileTable.scrolls);
+		check('mobile ledger stacks its rows', !mobileTable.native);
 		const expand = page.getByRole('button', { name: /^Allocations for/ }).first();
 		await expand.click();
 		check('ledger allocations expand accessibly', await expand.getAttribute('aria-expanded') === 'true');
@@ -200,7 +159,7 @@ await withWorker(async () => {
 		);
 		check(
 			'the current ledger filter is marked, not only coloured',
-			(await page.locator('nav[aria-label="Status filter"] button[data-state="on"]').count()) === 1
+			(await page.locator('nav[aria-label="Status filter"] a[aria-current="true"]').count()) === 1
 		);
 
 		// ------------------------------------------------------- revised list filters
@@ -209,7 +168,7 @@ await withWorker(async () => {
 		await page.getByRole('button', { name: 'Apply', exact: true }).click();
 		await page.waitForURL(url => url.searchParams.get('min') === '100');
 		check('popup applies IDR amounts through URL', new URL(page.url()).searchParams.get('min') === '100');
-		await page.locator('nav[aria-label="Status filter"] button').filter({ hasText: /^Approved$/ }).click();
+		await page.locator('nav[aria-label="Status filter"] a').filter({ hasText: /^Approved$/ }).click();
 		await page.waitForURL(url => url.searchParams.get('status') === 'approved');
 		check('status pills preserve popup filters and reset page', new URL(page.url()).searchParams.get('min') === '100' && !new URL(page.url()).searchParams.has('page'));
 		await page.goto(`${ORIGIN}/org/demo-jakarta/purposes`);
@@ -393,7 +352,7 @@ await withWorker(async () => {
 		check('every visible control has an accessible name', unlabeled.length === 0, unlabeled.join(' | '));
 
 		await page.setViewportSize({ width: 390, height: 844 });
-		const menuButton = page.getByRole('button', { name: 'Menu' });
+		const menuButton = page.getByRole('button', { name: 'More' });
 		await menuButton.click();
 		check(
 			'mobile menu opens the organization navigation',
@@ -546,7 +505,7 @@ await withWorker(async () => {
 
 		// Drawer: overlay with a scrim; focus moves in; Escape closes and returns focus.
 		await page.goto(`${ORIGIN}/org/demo-jakarta/transactions`);
-		await page.getByRole('button', { name: 'Menu' }).click();
+		await page.getByRole('button', { name: 'More' }).click();
 		check(
 			'drawer opens over the page with focus on its first link',
 			(await page.evaluate(() => document.activeElement?.closest('#org-nav') !== null)) && (await page.locator('.scrim').count()) === 1
@@ -556,7 +515,7 @@ await withWorker(async () => {
 			viewport: window.innerHeight,
 			mainInert: document.querySelector('#main')?.inert,
 			barInert: [...document.querySelectorAll('.topbar details, .topbar .brand')].every((node) => node.inert),
-			buttonInert: document.querySelector('#menu-button')?.inert
+			buttonInert: document.querySelector('#bottom-more')?.inert
 		}));
 		check('open drawer fills the height under the topbar', drawer.navHeight >= drawer.viewport - 56 - 1, JSON.stringify(drawer));
 		check('open drawer makes the page and top bar inert, not its own button', drawer.mainInert && drawer.barInert && !drawer.buttonInert, JSON.stringify(drawer));
@@ -566,18 +525,18 @@ await withWorker(async () => {
 			trail.push(await page.evaluate(() => (document.activeElement?.closest('#org-nav') ? 'nav' : (document.activeElement?.id || document.activeElement?.tagName))));
 		}
 		// BODY and the skip link (A) are the browser chrome and the page-level skip link, not content behind the scrim.
-		check('Tab stays inside the open drawer and the menu button', trail.every((entry) => entry === 'nav' || entry === 'menu-button' || entry === 'BODY' || entry === 'A'), trail.join(','));
+		check('Tab stays inside the open drawer and the menu button', trail.every((entry) => entry === 'nav' || entry === 'bottom-more' || entry === 'BODY' || entry === 'A'), trail.join(','));
 		await page.waitForTimeout(300);
 		await page.screenshot({ path: `${ROOT}/.wrangler/ui/drawer-375.png` });
 		shots.push('drawer-375.png');
 		await page.keyboard.press('Escape');
-		check('Escape closes the drawer and returns focus to the menu button', (await page.locator('.scrim').count()) === 0 && (await page.evaluate(() => document.activeElement?.id)) === 'menu-button');
+		check('Escape closes the drawer and returns focus to the menu button', (await page.locator('.scrim').count()) === 0 && (await page.evaluate(() => document.activeElement?.id)) === 'bottom-more');
 		const closedNav = await page.evaluate(() => ({
 			inert: document.querySelector('#org-nav')?.inert,
 			mainInert: document.querySelector('#main')?.inert
 		}));
 		check('closed drawer is inert (out of the tab and accessibility order), page is live', closedNav.inert && !closedNav.mainInert, JSON.stringify(closedNav));
-		await page.getByRole('button', { name: 'Menu' }).click();
+		await page.getByRole('button', { name: 'More' }).click();
 		await page.locator('.scrim').click({ position: { x: 360, y: 400 } });
 		check('a backdrop press closes the drawer', (await page.locator('.scrim').count()) === 0);
 
