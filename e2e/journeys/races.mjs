@@ -5,7 +5,7 @@ import { Client } from '../harness.mjs';
 import { csrfFrom, postMultipart, signIn, statement, syntheticPdf } from './_util.mjs';
 
 function ledgerRows(html) {
-	const body = html.match(/<tbody>[\s\S]*?<\/tbody>/)?.[0] ?? '';
+	const body = html.match(/<tbody[^>]*>[\s\S]*?<\/tbody>/)?.[0] ?? '';
 	return body.split('<tr').length - 1;
 }
 
@@ -59,7 +59,7 @@ export async function checks(ctx) {
 	check('the surviving write is one whole version', winnerA !== winnerB, `A=${winnerA} B=${winnerB}`);
 	check(
 		'the losing write left no duplicate child rows',
-		/Fully allocated/.test(settled.replace(/\s+/g, ' ')),
+		/Allocated Rp 120\.000 \/ Rp 120\.000/.test(settled.replace(/\s+/g, ' ')),
 		'allocation total does not reconcile'
 	);
 

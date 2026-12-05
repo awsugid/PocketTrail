@@ -27,7 +27,7 @@ export async function checks(ctx) {
 	const open = await alice.get(detailPath);
 	const openHtml = await open.text();
 	check('a member can open a transaction detail', open.status === 200, String(open.status));
-	check('the detail renders the owed-documentation notice', /Needed before review/.test(openHtml));
+	check('the detail renders the review checklist and exact allocation blocker', /Ready for review/.test(openHtml) && /Allocate this expense to a purpose/.test(openHtml));
 	check('the purpose panel is present', /Purposes/.test(openHtml) && /Add/.test(openHtml));
 	const csrf = csrfFrom(openHtml) ?? '';
 	const bobCsrf = csrfFrom(await (await bob.get(detailPath)).text()) ?? '';
@@ -90,7 +90,7 @@ export async function checks(ctx) {
 	// ------------------------------------------- purpose documentation + review
 	const purposePath = purposeLinkOf(readOnly) ?? '/org/demo-jakarta/purposes/1';
 	const purposeOpen = await (await alice.get(purposePath)).text();
-	check('the purpose page opens with discussion sidebar', /Discussion/.test(purposeOpen) && /id="discussion-heading"/.test(purposeOpen));
+	check('the purpose opens with Documentation and a discussion header button', /Documentation/.test(purposeOpen) && /data-discussion-trigger/.test(purposeOpen));
 	const purposeCsrf = csrfFrom(purposeOpen) ?? csrf;
 
 	const notesSaved = await alice.postForm(`${purposePath}?/notes`, {
@@ -194,7 +194,7 @@ export async function checks(ctx) {
 	check('the evidence link is rendered', Boolean(documentPath), 'no document link');
 
 	if (documentPath) {
-		const downloaded = await alice.get(documentPath);
+		const downloaded = await alice.get(`${documentPath}?download=1`);
 		check('the uploading organization can download evidence', downloaded.status === 200, String(downloaded.status));
 		check(
 			'evidence downloads as an attachment',
@@ -244,7 +244,7 @@ export async function checks(ctx) {
 	check('notifications can be resumed', resumed.status === 303, String(resumed.status));
 
 	// -------------------------------------------------------------- income path
-	const income = await alice.get('/org/demo-jakarta/transactions/2');
+	const income = await alice.get('/org/demo-jakarta/transactions/2?tab=notes');
 	const incomeHtml = await income.text();
 	check('an income movement opens for its recipient', income.status === 200, String(income.status));
 	check('income offers notes but no approval step', /Income notes/.test(incomeHtml) && !/id="review-heading"/.test(incomeHtml));
@@ -256,7 +256,7 @@ export async function checks(ctx) {
 	});
 	check('income notes save without approval', incomeSave.status === 303, String(incomeSave.status));
 	const incomeAfter = await (await alice.get('/org/demo-jakarta/transactions/2')).text();
-	check('income keeps its historical approval', incomeAfter.includes('Approved'));
+	check('income notes complete without an approval status', incomeAfter.includes('Complete') && !incomeAfter.includes('Waiting for approval'));
 	check('the income note is persisted', incomeAfter.includes('DEMO: venue refund credited to the pocket'));
 	const incomeApprove = await alice.postForm('/org/demo-jakarta/transactions/2?/approve', {
 		csrf_token: incomeCsrf,

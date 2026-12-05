@@ -7,7 +7,7 @@ import { csrfFrom, postMultipart, signIn, statement, syntheticPdf } from './_uti
 
 /** Rows rendered in the ledger table's body. */
 function ledgerRows(html) {
-	const body = html.match(/<tbody>[\s\S]*?<\/tbody>/)?.[0] ?? '';
+	const body = html.match(/<tbody[^>]*>[\s\S]*?<\/tbody>/)?.[0] ?? '';
 	return body.split('<tr').length - 1;
 }
 

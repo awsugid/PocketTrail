@@ -117,7 +117,7 @@ export async function checks(ctx) {
 	const actionsHtml = await actions.text();
 	check('actions hub renders', actions.status === 200, String(actions.status));
 	check('actions list transaction 3 as owed by alice', actionsHtml.includes('Demo Cloud Provider'), 'missing owed task');
-	check('actions empty-state never implies empty ledger', actionsHtml.includes('browse all transactions') || actionsHtml.includes('Actions'), 'missing reassurance');
+	check('actions empty-state never implies empty ledger', actionsHtml.includes('My work') && actionsHtml.includes('Add details'), 'missing reassurance');
 
 	// bob holds a split of txn 1 (whose documentation is incomplete), so his
 	// action list correctly offers it as HIS explanation task; it must not

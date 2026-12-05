@@ -168,13 +168,13 @@ await withWorker(async () => {
 		await page.getByRole('button', { name: 'Apply', exact: true }).click();
 		await page.waitForURL(url => url.searchParams.get('min') === '100');
 		check('popup applies IDR amounts through URL', new URL(page.url()).searchParams.get('min') === '100');
-		await page.locator('nav[aria-label="Status filter"] a').filter({ hasText: /^Approved$/ }).click();
+		await page.locator('nav[aria-label="Status filter"] a').filter({ hasText: /^Approved\s*\d*$/ }).click();
 		await page.waitForURL(url => url.searchParams.get('status') === 'approved');
 		check('status pills preserve popup filters and reset page', new URL(page.url()).searchParams.get('min') === '100' && !new URL(page.url()).searchParams.has('page'));
 		await page.goto(`${ORIGIN}/org/demo-jakarta/purposes`);
-		check('purposes summary and creation form remain available', await page.getByRole('definition').count() === 6 && await page.getByRole('button', { name: 'Add purpose', exact: true }).isVisible());
+		check('purposes summary and creation form remain available', await page.getByRole('definition').count() === 3 && await page.getByRole('button', { name: 'Add purpose', exact: true }).isVisible());
 		await page.getByRole('button', { name: /^Filters/ }).click();
-		check('purpose popup has kind and total filters', await page.getByLabel('Purpose kind filter', { exact: true }).isVisible() && await page.getByLabel('Total min (IDR)').isVisible());
+		check('purpose popup has kind and total filters', await page.getByLabel('Type', { exact: true }).isVisible() && await page.getByLabel('Total min (IDR)').isVisible());
 		await page.keyboard.press('Escape');
 		await page.screenshot({ path: `${ROOT}/.wrangler/ui/purposes-1440.png`, fullPage: true });
 		shots.push('purposes-1440.png');
@@ -183,7 +183,7 @@ await withWorker(async () => {
 		// Purpose responsibility bindings must hydrate even for unassigned members.
  await page.goto(`${ORIGIN}/org/demo-jakarta/purposes/1`);
  await page.getByRole('heading', { name: 'DEMO: workshop supplies', exact: true }).waitFor();
- await page.getByRole('button', { name: 'Change responsible members', exact: true }).click();
+ await page.getByRole('link', { name: 'Change responsible members', exact: true }).click();
  await page.locator('#purpose-responsibles').click();
  const responsibleChoice = page.locator('[data-slot=command-item][data-checked]').first();
  const beforeResponsible = await responsibleChoice.getAttribute('data-checked');
@@ -234,7 +234,7 @@ await withWorker(async () => {
 				(await page.getByText(/Needs details/).count()) >= 1,
 			'detail content missing'
 		);
-		await page.getByRole('button', { name: 'Edit allocations', exact: true }).click();
+		await page.locator('summary').filter({ hasText: /^Edit allocations$/ }).click();
 		const labelAudit = await page.evaluate(() =>
 			[...document.querySelectorAll('label')].map((label) => `${label.getAttribute('for') ?? '?'}=${(label.textContent ?? '').trim()}`)
 		);
