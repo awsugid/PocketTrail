@@ -174,12 +174,13 @@ export async function myWork(ctx: TenantContext) {
 		}
 	}
 	const readyIds = new Set(ready.map(t => t.id));
+	const amountById = new Map(rows.map(row => [row.id, row.amount_minor]));
 	// Whole-expense review queue: same eligibility projection, no second query.
 	const review = myMembership && ctx.can('ApproveTransactions')
 		? rows.filter(t => t.amount_minor < 0 && reviews.get(t.id)?.viewerCanDecide).map(t => ({ txnId: t.id, txnDate: t.txn_date, counterparty: t.counterparty, pocketName: t.pocket_name, amountMinor: t.amount_minor, purposeId: undefined as number | undefined, purposeName: undefined as string | undefined, review: reviews.get(t.id)! }))
 		: [];
 	return {
-		explain: explain.filter(t => !readyIds.has(t.id)).map(t => ({ ...t, amountMinor: rows.find(row => row.id === t.id)?.amount_minor ?? null })),
+		explain: explain.filter(t => !readyIds.has(t.id)).map(t => ({ ...t, amountMinor: amountById.get(t.id) ?? null })),
 		ready, waiting, review,
 		imports: imports.map((batch) => ({ id: batch.id, filename: batch.filename, status: batch.status })),
 		restricted: false,

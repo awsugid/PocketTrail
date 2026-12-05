@@ -50,5 +50,7 @@ export async function mcpWrite(event:RequestEvent,c:Credential,name:string,args:
  } catch(cause) { if(isHttpError(cause)) throw cause; throw error(409,'Delegation changed or write failed; reload authorization and review before retrying.'); }
  }
  try{if(reviewing)await (await import('./purposes')).reviewPurpose(ctx,Number(args.id),form,name==='request_purpose_changes');else if(name==='set_income_notes')await saveDetails(ctx,Number(args.id),form);else if(name==='allocate_transaction')await saveAllocations(ctx,Number(args.id),form);else await saveTag(ctx,Number(args.id),form);}catch(cause){if(!isRedirect(cause)){if(isHttpError(cause))throw cause;throw error(409,'Delegation changed or write failed; reload authorization and transaction before retrying.');}}
- return {actorType:'AI',onBehalfOf:ctx.user.name,...(reviewing?{purposeId:args.id}:{transactionId:args.id}),revision:Number(args.revision)+1};
+ // Triggers may bump the revision again (review invalidation), so report the stored value.
+ const fresh=await ctx.db.prepare(reviewing?'SELECT revision FROM purposes WHERE id=?1 AND org_id=?2':'SELECT revision FROM transactions WHERE id=?1 AND org_id=?2').bind(Number(args.id),ctx.org.id).first<{revision:number}>();
+ return {actorType:'AI',onBehalfOf:ctx.user.name,...(reviewing?{purposeId:args.id}:{transactionId:args.id}),revision:fresh?.revision ?? Number(args.revision)+1};
 }

@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import type { D1Database, D1PreparedStatement } from '#lib/d1.ts';
-import { nowMs, qAll } from './db';
+import { nowMs, qAll, qOne } from './db';
 import { randomHex } from './tokens';
 import type { TxnCtx } from './txns';
 
@@ -31,12 +31,15 @@ interface CandidateRow { membership_id: number; display_name: string; role_name:
 interface ConflictRow { transaction_id: number; membership_id: number; reason: ReviewExclusionReason; purpose_id: number | null }
 
 /** One authoritative eligibility projection. No submitter exclusion or reviewer assignment. */
-export async function expenseReviews(db: D1Database, orgId: number, viewerMembershipIds: readonly number[] = []): Promise<Map<number, ExpenseReview>> {
+export async function expenseReviews(db: D1Database, orgId: number, viewerMembershipIds: readonly number[] = [], onlyTransactionId: number | null = null): Promise<Map<number, ExpenseReview>> {
+ // A single-expense read (detail page, decision, submission) never loads the whole org.
+ const only = onlyTransactionId === null ? ['',[orgId]] as const : [' AND t.id=?2',[orgId,onlyTransactionId]] as const;
+ const onlyRequest = onlyTransactionId === null ? '' : ' AND transaction_id=?2';
  const [txns, requests, candidates, conflicts, identities] = await Promise.all([
-  qAll<{id:number;amount_minor:number;legacy_submitted:number}>(db,`SELECT t.id,t.amount_minor,EXISTS(SELECT 1 FROM allocations a JOIN purposes p ON p.id=a.purpose_id WHERE a.transaction_id=t.id AND p.status='submitted') AS legacy_submitted FROM transactions t WHERE t.org_id=?1`,[orgId]),
-  qAll<RequestRow>(db,'SELECT * FROM expense_review_requests WHERE org_id=?1 AND invalidated_at IS NULL',[orgId]),
+  qAll<{id:number;amount_minor:number;legacy_submitted:number}>(db,`SELECT t.id,t.amount_minor,EXISTS(SELECT 1 FROM allocations a JOIN purposes p ON p.id=a.purpose_id WHERE a.transaction_id=t.id AND p.status='submitted') AS legacy_submitted FROM transactions t WHERE t.org_id=?1${only[0]}`,[...only[1]]),
+  qAll<RequestRow>(db,`SELECT * FROM expense_review_requests WHERE org_id=?1 AND invalidated_at IS NULL${onlyRequest}`,[...only[1]]),
   qAll<CandidateRow>(db,'SELECT * FROM expense_review_candidates WHERE org_id=?1 ORDER BY display_name COLLATE NOCASE,membership_id',[orgId]),
-  qAll<ConflictRow>(db,'SELECT * FROM expense_review_conflicts WHERE org_id=?1',[orgId]),
+  qAll<ConflictRow>(db,`SELECT * FROM expense_review_conflicts WHERE org_id=?1${onlyRequest}`,[...only[1]]),
   qAll<{membership_id:number;display_name:string}>(db,'SELECT m.id AS membership_id,u.name AS display_name FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.org_id=?1',[orgId])
  ]);
  const names = new Map(identities.map(m=>[m.membership_id,m.display_name]));
@@ -69,7 +72,7 @@ export async function expenseReviews(db: D1Database, orgId: number, viewerMember
 }
 
 export async function expenseReview(db:D1Database,orgId:number,transactionId:number,viewerMembershipIds:readonly number[]=[]):Promise<ExpenseReview> {
- const review=(await expenseReviews(db,orgId,viewerMembershipIds)).get(transactionId);
+ const review=(await expenseReviews(db,orgId,viewerMembershipIds,transactionId)).get(transactionId);
  if(!review) throw error(404,'Transaction not found.');
  return review;
 }
@@ -98,6 +101,9 @@ export async function decideExpense(ctx:TxnCtx,transactionId:number,revision:num
  if(review.state==='not_required') throw error(400,'Income notes require no approval or change request.');
  if(review.revision!==revision || !review.requestId || review.decision) throw error(409,'The review changed. Reload before deciding.');
  if(!review.viewerCanDecide) throw error(403,'A member responsible for this expense, now or before, cannot approve it.');
+ const live=await qOne<{suppressed:number;gap:number}>(ctx.db,'SELECT t.suppressed,EXISTS(SELECT 1 FROM expense_responsibility_gaps g WHERE g.org_id=t.org_id AND g.transaction_id=t.id) AS gap FROM transactions t WHERE t.id=?1 AND t.org_id=?2',[transactionId,ctx.org.id]);
+ if(!live || live.suppressed) throw error(409,'This transaction is suppressed. Unsuppress it before deciding.');
+ if(!changes && live.gap) throw error(400,'A responsible member for this expense is no longer active. Reassign responsibility before approving.');
  const token=randomHex(24), now=nowMs(), outcome=changes?'changes_requested':'approved';
  const statements:D1PreparedStatement[]=[];
  if(ctx.delegation) statements.push(ctx.db.prepare(`INSERT INTO mcp_write_guard(valid) SELECT CASE WHEN EXISTS(
@@ -110,8 +116,10 @@ export async function decideExpense(ctx:TxnCtx,transactionId:number,revision:num
   ctx.db.prepare(`UPDATE expense_review_requests SET outcome=?1,decided_at=?2,decided_by_membership_id=?3,note=?4,mutation_token=?5
    WHERE id=?6 AND transaction_id=?7 AND org_id=?8 AND revision=?9 AND invalidated_at IS NULL AND outcome IS NULL
    AND EXISTS(SELECT 1 FROM expense_review_candidates WHERE org_id=?8 AND membership_id=?3)
-   AND NOT EXISTS(SELECT 1 FROM expense_review_conflicts WHERE org_id=?8 AND transaction_id=?7 AND membership_id=?3)`)
-   .bind(outcome,now,mine.id,note,token,review.requestId,transactionId,ctx.org.id,revision),
+   AND NOT EXISTS(SELECT 1 FROM expense_review_conflicts WHERE org_id=?8 AND transaction_id=?7 AND membership_id=?3)
+   AND EXISTS(SELECT 1 FROM transactions WHERE id=?7 AND org_id=?8 AND suppressed=0)
+   AND (?10=1 OR NOT EXISTS(SELECT 1 FROM expense_responsibility_gaps WHERE org_id=?8 AND transaction_id=?7))`)
+   .bind(outcome,now,mine.id,note,token,review.requestId,transactionId,ctx.org.id,revision,changes?1:0),
   ctx.db.prepare(`UPDATE transactions SET status=?1,approved_by_membership_id=?2,approved_at=CASE WHEN ?1='approved' THEN ?3 ELSE NULL END,approval_note=?4,updated_at=?3,revision=revision+1,mutation_token=?5
    WHERE id=?6 AND org_id=?7 AND EXISTS(SELECT 1 FROM expense_review_requests WHERE id=?8 AND mutation_token=?5)`)
    .bind(outcome,changes?null:mine.id,now,note,token,transactionId,ctx.org.id,review.requestId),

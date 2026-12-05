@@ -83,12 +83,18 @@ it('Google-backed session consents; PKCE exchange, scoped writes and trusted ato
    expect((await call('request_expense_changes',{id:4,revision:0,note:'Need documentation'})).isError).toBe(false);
    expect(await db.prepare("SELECT actor_type,client_id FROM transaction_audit WHERE transaction_id=3").first()).toEqual({actor_type:'AI',client_id:'test'});
    await db.prepare("INSERT INTO purposes(id,org_id,name,kind,status,created_by_membership_id,created_at,updated_at) VALUES(2,1,'Review','expense','submitted',1,0,0)").run();
+   // A purpose with no expense awaiting whole-expense review can no longer be decided on its own.
+   expect(await call('approve_purpose',{id:2,revision:1,note:'Verified'})).toMatchObject({isError:true,content:[{text:expect.stringContaining('no expense awaiting review')}]});
+   expect(await db.prepare("SELECT COUNT(*) AS n FROM purpose_audit WHERE purpose_id=2 AND action='approved'").first()).toEqual({n:0});
+   await db.prepare("INSERT INTO transactions(id,org_id,pocket_id,txn_date,amount_minor,created_at,updated_at) VALUES(5,1,1,'2026-01-05',-100,0,0)").run();
+   await db.prepare('INSERT INTO allocations(org_id,transaction_id,purpose_id,amount_minor,created_at) VALUES(1,5,2,100,0)').run();
+   await db.prepare("INSERT INTO expense_review_requests(id,org_id,transaction_id,revision,requested_at,requested_by_membership_id) VALUES('round5',1,5,0,1000,1)").run();
    const approved=await call('approve_purpose',{id:2,revision:1,note:'Verified'});expect(approved,JSON.stringify(approved)).toMatchObject({isError:false});
-   expect(await db.prepare('SELECT details FROM purpose_audit WHERE purpose_id=2').first()).toEqual({details:expect.stringContaining('via AI client on behalf of User')});
+   expect(await db.prepare("SELECT actor_type,client_id FROM transaction_audit WHERE transaction_id=5 AND action='approved'").first()).toEqual({actor_type:'AI',client_id:'test'});
    await db.prepare("INSERT INTO purposes(id,org_id,name,kind,status,created_by_membership_id,created_at,updated_at) VALUES(3,1,'Changes','expense','submitted',1,0,0)").run();
    expect(await call('request_purpose_changes',{id:3,revision:1,note:'  '})).toMatchObject({isError:true,content:[{text:'A review note is required (max 8,000 characters).'}]});
    expect(await call('request_purpose_changes',{id:3,revision:1,note:'x'.repeat(8001)})).toMatchObject({isError:true,content:[{text:'Review note must be at most 8,000 characters.'}]});
-   expect((await call('request_purpose_changes',{id:3,revision:1,note:'Need receipt'})).isError).toBe(false);
+   expect(await call('request_purpose_changes',{id:3,revision:1,note:'Need receipt'})).toMatchObject({isError:true,content:[{text:expect.stringContaining('no expense awaiting review')}]});
   expect((await call('set_income_notes',{id:1,revision:0,notes:'Sponsor support',actor:'human'})).isError).toBe(true);
  expect((await call('set_income_notes',{id:1,revision:0,notes:'Sponsor support'})).isError).toBe(false);
  expect(await db.prepare("SELECT actor_id,actor_type,delegated_user_id,client_id FROM audit_events WHERE action='transaction.income_notes_updated'").first()).toEqual({actor_id:null,actor_type:'AI',delegated_user_id:'u',client_id:'test'});

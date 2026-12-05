@@ -7,7 +7,7 @@ import { isHttpError, isRedirect } from '@sveltejs/kit';
 import { testDatabase } from './helpers/sqlite';
 import { expenseReview, expenseReviewQueue, decideExpense, compactReview } from '../src/lib/server/expense_reviews';
 import { reviewPurpose } from '../src/lib/server/purposes';
-import { submitDocumentation, createTransaction, DuplicateBankIdError, type TxnCtx } from '../src/lib/server/txns';
+import { submitDocumentation, saveAllocations, createTransaction, DuplicateBankIdError, type TxnCtx } from '../src/lib/server/txns';
 import { filteredLedgerPage } from '../src/lib/server/ledger';
 import { parseListFilters } from '../src/lib/server/list_filters';
 import { myWork, myWorkCount } from '../src/lib/server/my_work';
@@ -211,6 +211,135 @@ describe('whole expense reviews',()=>{
   const row=(await readListData(db,1,{membershipIds:[3],reviewer:true})).entries.find(t=>t.id===1)!;
   expect(Object.keys(row.review).sort()).toEqual(['state','requestedAt','firstReviewerName','eligibleReviewerCount','viewerCanDecide'].sort());
   expect(row.tone).toBe('review');
+ });
+});
+
+describe('backend review fixes',()=>{
+ /** Alice is responsible only through purpose P1; the expense has no transaction-level responsible. */
+ function purposeOnlyWorld() {
+  const w=world();
+  w.sqlite.exec(`UPDATE transactions SET responsible_membership_id=NULL WHERE id=1;
+   DELETE FROM allocations WHERE transaction_id=1;
+   UPDATE purpose_responsibles SET membership_id=1 WHERE purpose_id=1;
+   UPDATE purpose_responsibles SET membership_id=2 WHERE purpose_id=2;
+   INSERT INTO allocations(org_id,transaction_id,purpose_id,amount_minor,created_at) VALUES(1,1,1,100,0);
+   DELETE FROM expense_purpose_responsible_history`); // drop the fixture's own setup edits
+  return w;
+ }
+ const saveForm=(revision:number,rows:[number,number][])=>{const f=new FormData();f.set('revision',String(revision));f.set('responsible_member_id','');f.set('justification','Reassigned');for(const [purpose,minor] of rows){f.append('alloc_purpose[]',String(purpose));f.append('alloc_amount[]',String(minor/100));f.append('alloc_member[]','');}return f;};
+ async function approvedWorld() {
+  const w=world();const r=await w.submit();await decideExpense(w.ctx(3),1,r.revision!,'OK',false);
+  expect((await expenseReview(w.db,1,1,[3])).state).toBe('approved');
+  return w;
+ }
+
+ it('H1: a member responsible only via a purpose the expense left stays excluded after reallocation',async()=>{
+  const {db,sqlite,ctx,submit}=purposeOnlyWorld();
+  sqlite.exec('DELETE FROM allocations WHERE transaction_id=1; INSERT INTO allocations(org_id,transaction_id,purpose_id,amount_minor,created_at) VALUES(1,1,2,100,0)');
+  const review=await submit(3);
+  expect(review.eligibleReviewers.map(r=>r.membershipId)).toEqual([3,4]);
+  expect(review.excludedReviewers).toEqual(expect.arrayContaining([{membershipId:1,displayName:'Alice',excludedReason:'formerly_responsible_for_purpose',purposeIds:[1]},{membershipId:2,displayName:'Budi',excludedReason:'responsible_for_purpose',purposeIds:[2]}]));
+  await expect(decideExpense(ctx(1),1,review.revision!,'Mine',false)).rejects.toMatchObject({status:403});
+ });
+ it('H1: reallocation through saveAllocations records the removed purposes’ responsibles, including history and overrides',async()=>{
+  const {db,sqlite,ctx}=purposeOnlyWorld();
+  sqlite.exec('INSERT INTO purpose_responsible_history(purpose_id,membership_id,since) VALUES(1,3,0)');
+  const t=await db.prepare('SELECT revision FROM transactions WHERE id=1').first<{revision:number}>();
+  const res=await saveAllocations(ctx(3),1,saveForm(t!.revision,[[2,100]])).catch(e=>e);expect(isRedirect(res),JSON.stringify(res?.body??res)).toBe(true);
+  const review=await expenseReview(db,1,1,[4]);
+  expect(review.excludedReviewers.map(r=>[r.membershipId,r.excludedReason])).toEqual(expect.arrayContaining([[1,'formerly_responsible_for_purpose'],[3,'formerly_responsible_for_purpose'],[2,'responsible_for_purpose']]));
+  expect(review.eligibleReviewers.map(r=>r.membershipId)).toEqual([4]);
+ });
+
+ /** Pre-0023 world with decisions recorded on the bank transaction or on every purpose. */
+ function legacyDecisions() {
+  const sqlite=new DatabaseSync(':memory:');
+  const directory=new URL('../migrations/',import.meta.url);
+  for(const file of readdirSync(directory).filter(f=>f.endsWith('.sql') && f<'0023').sort()) sqlite.exec(readFileSync(new URL(file,directory),'utf8'));
+  sqlite.exec(`INSERT INTO users(id,email,name,created_at) VALUES('u','u@test','User',0),('v','v@test','Vera',0);
+   INSERT INTO organizations(id,slug,name,created_at) VALUES(1,'one','One',0);
+   INSERT INTO roles(id,org_id,name,permissions) VALUES(1,1,'Reviewer','["ApproveTransactions"]');
+   INSERT INTO memberships(id,org_id,user_id,role_id,handle,created_at) VALUES(1,1,'u',1,'u',0),(2,1,'v',1,'v',0);
+   INSERT INTO pockets(id,org_id,name,owner_membership_id) VALUES(1,1,'Main',1);
+   INSERT INTO transactions(id,org_id,pocket_id,txn_date,amount_minor,status,approved_by_membership_id,approved_at,approval_note,created_at,updated_at) VALUES
+    (1,1,1,'2026-01-01',-100,'approved',2,5000,'Fine',0,0),
+    (2,1,1,'2026-01-02',-100,'changes_requested',NULL,NULL,'Need receipt',0,0),
+    (3,1,1,'2026-01-03',-100,'pending',NULL,NULL,'',0,0),
+    (4,1,1,'2026-01-04',-100,'pending',NULL,NULL,'',0,0);
+   INSERT INTO purposes(id,org_id,name,kind,notes,status,approved_by_membership_id,approved_at,created_by_membership_id,created_at,updated_at) VALUES
+    (1,1,'Done','expense','Ready','approved',2,7000,1,0,0),(2,1,'Half','expense','Ready','approved',2,7000,1,0,0),(3,1,'Open','expense','Ready','pending',NULL,NULL,1,0,0);
+   INSERT INTO allocations(org_id,transaction_id,purpose_id,amount_minor,created_at) VALUES(1,3,1,100,0),(1,4,2,50,0),(1,4,3,50,0);`);
+  sqlite.exec(readFileSync(new URL('0023_expense_reviews.sql',directory),'utf8'));
+  return sqlite;
+ }
+ it('H2: legacy approved and changes_requested transactions keep their decision; fully approved allocated expenses derive approved',async()=>{
+  const sqlite=legacyDecisions();const db=wrapSqlite(sqlite);
+  expect(await expenseReview(db,1,1,[1])).toMatchObject({state:'approved',decision:{outcome:'approved',decidedAt:5000,decidedBy:{membershipId:2},note:'Fine'},viewerCanDecide:false});
+  expect(await expenseReview(db,1,2,[1])).toMatchObject({state:'changes_requested',decision:{outcome:'changes_requested',note:'Need receipt'}});
+  expect(await expenseReview(db,1,3,[1])).toMatchObject({state:'approved',decision:{outcome:'approved',decidedBy:{membershipId:2}}});
+  // One purpose still pending: nothing to carry forward.
+  expect(await expenseReview(db,1,4,[1])).toMatchObject({state:'needs_details',decision:null});
+  const rows=await readListData(db,1,{membershipIds:[1],reviewer:true});
+  expect(rows.entries.filter(e=>[1,2,3,4].includes(e.id)).sort((a,b)=>a.id-b.id).map(e=>e.status)).toEqual(['approved','changes_requested','approved','needs_details']);
+  sqlite.close();
+ });
+
+ it('M2: a purpose decision outside an active whole-expense request is rejected',async()=>{
+  const {db,sqlite,ctx}=world();
+  sqlite.exec("UPDATE purposes SET status='submitted'");
+  const p=await db.prepare('SELECT revision FROM purposes WHERE id=1').first<{revision:number}>();
+  for(const changes of [false,true]) {
+   const form=new FormData();form.set('revision',String(p!.revision));form.set('note','Checked');
+   await expect(reviewPurpose(ctx(3),1,form,changes)).rejects.toMatchObject({status:409});
+  }
+  expect(await db.prepare("SELECT status FROM purposes WHERE id=1").first()).toEqual({status:'submitted'});
+  expect(await db.prepare("SELECT COUNT(*) AS n FROM purpose_audit WHERE action IN ('approved','changes_requested')").first()).toEqual({n:0});
+ });
+
+ it('M3: re-saving identical allocations does not un-approve the expense',async()=>{
+  const {db,ctx}=await approvedWorld();
+  const t=await db.prepare('SELECT revision FROM transactions WHERE id=1').first<{revision:number}>();
+  const form=new FormData();form.set('revision',String(t!.revision));form.set('responsible_member_id','1');
+  for(const [purpose,minor,member] of [[1,50,''],[2,50,'']] as const){form.append('alloc_purpose[]',String(purpose));form.append('alloc_amount[]',String(minor/100));form.append('alloc_member[]',member);}
+  expect(isRedirect(await saveAllocations(ctx(1),1,form).catch(e=>e))).toBe(true);
+  expect((await expenseReview(db,1,1,[3])).state).toBe('approved');
+  expect(await db.prepare("SELECT status FROM purposes WHERE id=1").first()).toEqual({status:'approved'});
+ });
+ it('M3: non-material allocation and evidence row updates keep the approval; material ones reopen it',async()=>{
+  for(const [edit,stays] of [
+   ['UPDATE allocations SET amount_minor=amount_minor,responsible_membership_id=responsible_membership_id',true],
+   ["UPDATE documents SET purpose_id=1,transaction_id=NULL WHERE kind='evidence'",true],
+   ["UPDATE documents SET superseded=1 WHERE kind='evidence'",false],
+   ['UPDATE allocations SET amount_minor=49 WHERE purpose_id=1',false]
+  ] as const) {
+   const w=world();
+   w.sqlite.exec("INSERT INTO documents(org_id,transaction_id,kind,r2_key,filename,size_bytes,uploaded_by_membership_id,created_at) VALUES(1,1,'evidence','proof','receipt.pdf',5,1,0)");
+   const r=await w.submit();await decideExpense(w.ctx(3),1,r.revision!,'OK',false);
+   w.sqlite.exec(edit);
+   expect((await expenseReview(w.db,1,1,[3])).state==='approved',edit).toBe(stays);
+  }
+ });
+
+ it('M4: approval rechecks that responsibles are still active; changes can still be requested',async()=>{
+  const {db,sqlite,ctx,submit}=world();const r=await submit();
+  sqlite.exec('UPDATE memberships SET removed_at=1 WHERE id=2');
+  await expect(decideExpense(ctx(3),1,r.revision!,'OK',false)).rejects.toMatchObject({status:400});
+  expect(await db.prepare("SELECT COUNT(*) AS n FROM transaction_audit WHERE action='approved'").first()).toEqual({n:0});
+  expect((await decideExpense(ctx(3),1,r.revision!,'Reassign first',true)).decision?.outcome).toBe('changes_requested');
+ });
+ it('M4: the atomic guard rejects approval when a responsible is removed or the transaction suppressed mid-flight',async()=>{
+  for(const change of ['UPDATE memberships SET removed_at=1 WHERE id=2','UPDATE transactions SET suppressed=1 WHERE id=1']) {
+   const {db,sqlite,ctx,submit}=world();const r=await submit();const batch=db.batch.bind(db);
+   db.batch=statements=>{sqlite.exec(change);return batch(statements);};
+   await expect(decideExpense(ctx(3),1,r.revision!,'OK',false)).rejects.toMatchObject({status:409});
+   expect(await db.prepare("SELECT COUNT(*) AS n FROM transaction_audit WHERE action='approved'").first()).toEqual({n:0});
+  }
+ });
+ it('M4: a suppressed transaction cannot be decided even when its request is still open',async()=>{
+  const {db,sqlite,ctx,submit}=world();const r=await submit();
+  sqlite.exec('UPDATE transactions SET suppressed=1 WHERE id=1');
+  for(const changes of [false,true]) await expect(decideExpense(ctx(3),1,r.revision!,'Note',changes)).rejects.toMatchObject({status:409});
+  expect((await expenseReview(db,1,1,[3])).decision).toBeNull();
  });
 });
 

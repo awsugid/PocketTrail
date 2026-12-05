@@ -979,8 +979,9 @@ export async function setPurposeResponsibles(ctx: TxnCtx, purposeId: number, for
 	return destination(ctx, purposeId, reopen ? 'Responsibility updated; the purpose requires review again' : 'Responsibility updated');
 }
 
-/** Legacy purpose actions delegate a single active expense review. Older
- * purpose-only decisions remain readable and use their original rules. */
+/** Purpose actions only delegate to the single active whole-expense review of
+ * the purpose's expense. Older purpose-only decisions stay readable history and
+ * can no longer be recorded. */
 export async function reviewPurpose(ctx: TxnCtx, purposeId: number, form: FormData, changes: boolean): Promise<never> {
 	requirePermission(ctx, 'ApproveTransactions');
 	const p = await purposeById(ctx.db, ctx.org.id, purposeId);
@@ -1000,55 +1001,7 @@ export async function reviewPurpose(ctx: TxnCtx, purposeId: number, form: FormDa
 		await decideExpense(ctx,linked[0]!.transaction_id,review.revision!,note,changes);
 		return destination(ctx,purposeId,changes?'Changes requested':'Expense approved');
 	}
-	const responsibleIds = await purposeResponsibles(ctx.db, p.id);
-	const historyIds = await purposeResponsibleHistory(ctx.db, p.id);
-	const mine = me(ctx);
-	// Effective responsibility decides: an allocation override, else these
-	// purpose members, else the allocating transaction's member (current or
-	// historical, so a reassignment cannot launder self-approval).
-	const allocRows = await allocationsOfPurpose(ctx.db, p.id);
-	const excluded = new Set<number>([...responsibleIds, ...historyIds]);
-	for (const allocation of allocRows) {
-		if (allocation.responsible_membership_id !== null) excluded.add(allocation.responsible_membership_id);
-		const txn = await qOne<{ responsible_membership_id: number | null }>(
-			ctx.db,
-			'SELECT responsible_membership_id FROM transactions WHERE id = ?1 AND org_id = ?2',
-			[allocation.transaction_id, ctx.org.id]
-		);
-		if (txn?.responsible_membership_id !== null && txn?.responsible_membership_id !== undefined) {
-			excluded.add(txn.responsible_membership_id);
-		}
-		const txnHistory = await qAll<{ membership_id: number }>(
-			ctx.db,
-			'SELECT membership_id FROM responsible_history WHERE transaction_id = ?1',
-			[allocation.transaction_id]
-		);
-		for (const row of txnHistory) excluded.add(row.membership_id);
-	}
-	if (!mayApprovePurpose([...excluded], [], mine.id)) {
-		throw error(403, 'A member responsible for this purpose, now or before, cannot approve it.');
-	}
-	if (p.status !== 'submitted') {
-		throw error(400, 'Only a purpose awaiting review can receive a decision.');
-	}
-	const token = randomHex(24);
-	const status = changes ? 'changes_requested' : 'approved';
-	const statements: D1PreparedStatement[] = [
-		changes
-			? ctx.db
-					.prepare(
-							"UPDATE purposes SET status='changes_requested',approval_note=?1,updated_at=?2,revision=revision+1,mutation_token=?3 WHERE id=?4 AND org_id=?5 AND revision=?6"
-					)
-					.bind(note, nowMs(), token, p.id, ctx.org.id, p.revision)
-			: ctx.db
-					.prepare(
-							"UPDATE purposes SET status='approved',approved_by_membership_id=?1,approved_at=?2,approval_note=?3,updated_at=?4,revision=revision+1,mutation_token=?5 WHERE id=?6 AND org_id=?7 AND revision=?8"
-					)
-					.bind(mine.id, nowMs(), note, nowMs(), token, p.id, ctx.org.id, p.revision),
-		purposeAuditStatement(ctx, p, mine.id, changes ? 'changes_requested' : 'approved', status, { note }, token)
-	];
-	const won = await commitPurposeMutation(ctx, purposeId, token, statements);
-	if (!won) throw error(409, 'The purpose changed during review. Reload and try again.');
-	return destination(ctx, purposeId, changes ? 'Changes requested' : 'Purpose approved');
+	// No active whole-expense request: a purpose-only decision would bypass the
+	// expense's eligibility rules and be overwritten by the next recompute.
+	throw error(409, 'This purpose has no expense awaiting review. Submit the expense for review from its transaction first.');
 }
-
