@@ -1,7 +1,8 @@
 import type { D1Database } from '#lib/d1.ts';
 import { effectiveResponsibles, type PurposeKind } from '#lib/purposes.ts';
 import { qAll } from './db';
-import { needsDetails } from './ledger';
+import { incomeComplete } from '#lib/domain.ts';
+import { expenseReviews, compactReview, type ExpenseReviewSummary } from './expense_reviews';
 import { labelMatches } from './rows';
 import { viewerTone, type ListStatus } from './list_filters';
 
@@ -21,6 +22,8 @@ export interface TransactionListEntry {
  amountMinor: number; balanceMinor: number | null; status: ListStatus; tone: ReturnType<typeof viewerTone>;
  responsibles: ListMember[]; allocations: ListAllocation[]; unallocatedMinor: number;
  suppressed: boolean;
+ pocketId: number;
+ review: ExpenseReviewSummary;
 }
 export interface PurposeListEntry {
  id: number; name: string; kind: PurposeKind; totalAllocatedMinor: number; status: ListStatus;
@@ -39,6 +42,7 @@ export async function readListData(db: D1Database, orgId: number, viewer: ListVi
  qAll<{transaction_id: number; tag_id: number}>(db, `SELECT tt.transaction_id,tt.tag_id FROM transaction_tags tt JOIN transactions t ON t.id=tt.transaction_id AND t.org_id=tt.org_id WHERE tt.org_id=?1`, [orgId]),
  qAll<{id: number; pattern: string; pocket_id: number; membership_id: number; name: string}>(db, `SELECT a.id,a.pattern,a.pocket_id,a.membership_id,u.name FROM actor_mappings a JOIN memberships m ON m.id=a.membership_id AND m.org_id=a.org_id JOIN users u ON u.id=m.user_id WHERE a.org_id=?1 ORDER BY a.id`, [orgId])
  ]);
+ const reviews = await expenseReviews(db,orgId,viewer.membershipIds);
  const memberMap = new Map(members.map(m => [m.id,m]));
  const people = (ids: number[]) => [...new Set(ids)].flatMap(id => { const m = memberMap.get(id); return m ? [m] : []; });
  const purposeMap = new Map(purposes.map(p => [p.id,p]));
@@ -49,25 +53,23 @@ export async function readListData(db: D1Database, orgId: number, viewer: ListVi
  for (const t of transactionTags) tagIds.set(t.transaction_id,[...(tagIds.get(t.transaction_id) ?? []),t.tag_id]);
  const txnMap = new Map(transactions.map(t => [t.id,t]));
  const responsibleFor = (a: AllocationRow) => effectiveResponsibles(a.responsible_membership_id,purposeMembers.get(a.purpose_id) ?? [],txnMap.get(a.transaction_id)?.responsible_membership_id ?? null);
- const purposeStatus = (p: PurposeRow): ListStatus => p.status === 'approved' || p.status === 'changes_requested' ? p.status : p.status === 'submitted' ? 'pending_review' : 'needs_details';
+ const purposeStatus = (p: PurposeRow): ListStatus => p.kind==='income' ? (incomeComplete(p.notes)?'complete':'needs_details') : p.status === 'approved' || p.status === 'changes_requested' ? p.status : p.status === 'submitted' ? 'pending_review' : 'needs_details';
  const tone = (status: ListStatus, responsibles: ListMember[]) => viewerTone(status,responsibles.some(m => viewer.membershipIds.includes(m.id)),viewer.reviewer);
  const entries: TransactionListEntry[] = transactions.map(t => {
  const assigned = (byTxn.get(t.id) ?? []).map(a => { const p = purposeMap.get(a.purpose_id)!; return { purposeId: p.id,purposeName:p.name,amountMinor:a.amount_minor,status:purposeStatus(p),responsibles:people(responsibleFor(a)) }; });
  const unallocatedMinor = Math.abs(t.amount_minor)-assigned.reduce((s,a) => s+a.amountMinor,0);
- let status: ListStatus;
- if (t.amount_minor < 0) {
- status = unallocatedMinor === 0 && assigned.every(a => a.status === 'approved') ? 'approved' : assigned.some(a => a.status === 'changes_requested') ? 'changes_requested'
- : unallocatedMinor !== 0 || assigned.some(a => a.status === 'needs_details') ? 'needs_details' : 'pending_review';
- } else status = t.status === 'approved' || t.status === 'changes_requested' ? t.status : needsDetails(t.amount_minor,t.explanation,t.evidence_count,t.evidence_unavailable_reason,t.status) ? 'needs_details' : 'pending_review';
+ const review=reviews.get(t.id)!;
+ const status:ListStatus=t.amount_minor>=0 ? (incomeComplete(t.explanation)?'complete':'needs_details')
+ : review.state==='approved'?'approved':review.state==='changes_requested'?'changes_requested':review.state==='pending_review'||review.state==='no_eligible_reviewer'?'pending_review':'needs_details';
  const transactionResponsibles = people(t.responsible_membership_id === null ? [] : [t.responsible_membership_id]);
  const units = t.amount_minor < 0 ? [...assigned,...(unallocatedMinor !== 0 || !assigned.length ? [{status:'needs_details' as const,responsibles:transactionResponsibles}] : [])] : [{status,responsibles:transactionResponsibles}];
  const responsibles = people(units.flatMap(a => a.responsibles.map(m => m.id)));
- const tones = units.map(a => tone(a.status,a.responsibles));
- const rowTone = (['action','review','waiting','none'] as const).find(value => tones.includes(value)) ?? 'none';
+ const tones = units.map(a => viewerTone(a.status,a.responsibles.some(m=>viewer.membershipIds.includes(m.id)),review.viewerCanDecide));
+ const rowTone = status==='pending_review' ? viewerTone(status,false,review.viewerCanDecide) : (['action','review','waiting','none'] as const).find(value=>tones.includes(value)) ?? 'none';
  const matches = actors.filter(a => a.pocket_id === t.pocket_id && labelMatches(a.pattern,t.counterparty));
  const exact = matches.find(a => a.pattern.trim().toLowerCase() === t.counterparty.trim().toLowerCase());
  actorIds.set(t.id,(exact ? [exact] : matches.slice(0,1)).map(a => a.id));
- return {suppressed:!!t.suppressed,id:t.id,date:t.txn_date,time:t.txn_time,counterparty:t.counterparty,bankId:t.bank_id,amountMinor:t.amount_minor,balanceMinor:t.balance_minor,status,tone:rowTone,responsibles,allocations:assigned,unallocatedMinor};
+ return {pocketId:t.pocket_id,review:compactReview(review),suppressed:!!t.suppressed,id:t.id,date:t.txn_date,time:t.txn_time,counterparty:t.counterparty,bankId:t.bank_id,amountMinor:t.amount_minor,balanceMinor:t.balance_minor,status,tone:rowTone,responsibles,allocations:assigned,unallocatedMinor};
  });
  const entryMap = new Map(entries.map(t => [t.id,t]));
  const purposeEntries: PurposeListEntry[] = purposes.map(p => {
