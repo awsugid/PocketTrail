@@ -177,7 +177,7 @@ describe('whole expense reviews',()=>{
   sqlite.exec("UPDATE transactions SET explanation='Sponsor donation' WHERE id=2");
   const tenant=(id=1)=>({...ctx(id),permissions:new Set<Permission>(),can:(p:Permission)=>['ViewTransactions','DocumentTransactions','ApproveTransactions'].includes(p)});
   const before=await myWork(tenant());
-  expect(await myWorkCount(tenant())).toBe(before.explain.length+before.review.length+before.imports.length);
+  expect(await myWorkCount(tenant())).toBe(before.explain.length+before.ready.length+before.review.length+before.imports.length);
   await submit();
   expect(await myWorkCount(tenant(3))).toBe(1);
   expect(await myWorkCount(tenant())).toBe(0);

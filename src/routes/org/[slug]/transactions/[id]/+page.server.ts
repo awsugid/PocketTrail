@@ -13,6 +13,7 @@ export const load: PageServerLoad = async (event) => {
 		shell: await txnShell(ctx),
 		txn,
 		review: txn.review,
+		canManageReviewers: ctx.can('ManageMembers') || ctx.can('ManageRoles'),
 		tags: await qAll<{ id: number; name: string; assigned: number }>(ctx.db, 'SELECT g.id, g.name, EXISTS(SELECT 1 FROM transaction_tags tt WHERE tt.org_id=g.org_id AND tt.tag_id=g.id AND tt.transaction_id=?2) AS assigned FROM tags g WHERE g.org_id=?1 AND (?3=1 OR EXISTS(SELECT 1 FROM transaction_tags tt WHERE tt.org_id=g.org_id AND tt.tag_id=g.id AND tt.transaction_id=?2)) ORDER BY g.name COLLATE NOCASE', [ctx.org.id, txn.id, ctx.can('ViewTransactions') ? 1 : 0]),
 		canTag: ctx.can('DocumentTransactions'),
 		msg: event.url.searchParams.get('msg')

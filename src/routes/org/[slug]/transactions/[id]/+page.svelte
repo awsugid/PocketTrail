@@ -3,7 +3,8 @@
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { fmtDateTime, parseRupiah, fmtMoney, rupiahInput } from '#lib/fmt.ts';
+	import { fmtMoment, fmtDate, fmtDateTime, parseRupiah, fmtMoney, rupiahInput } from '#lib/fmt.ts';
+	import { initials } from '#lib/components/list/helpers.ts';
 	import Combobox from '#lib/components/ui/LabelCombobox.svelte';
 	import MoneyInput from '#lib/components/ui/MoneyInput.svelte';
 	import MemberPicker from '#lib/components/MemberPicker.svelte';
@@ -24,6 +25,12 @@
 	const statusIcons: Record<string, IconName> = { needs: 'alert', review: 'history', approved: 'check', changes: 'close' };
 
 	const txn = $derived(data.txn);
+ const review = $derived(data.review);
+ const reviewPending = $derived(review.state === 'pending_review' || review.state === 'no_eligible_reviewer');
+ const waitingDays = $derived(Math.max(0, Math.floor((Date.now() - (review.requestedAt ?? Date.now())) / 86400000)));
+ const blocker = $derived(!txn.allocations.length ? 'Allocate this expense to a purpose.' : !txn.allocationTotals?.exact ? `Allocate the remaining ${txn.allocationTotals?.remainder ?? txn.amount}.` : txn.allocations.some(a => a.effectiveInactive) ? `Choose an active owner for ${txn.allocations.find(a => a.effectiveInactive)?.purposeName}.` : txn.allocations.some(a => !a.ready) ? `Add evidence or notes to ${txn.allocations.find(a => !a.ready)?.purposeName}.` : txn.missing.join(' '));
+ const exclusions = { responsible_for_purpose: 'Responsible for a purpose', formerly_responsible_for_purpose: 'Previously responsible for a purpose', responsible_for_transaction: 'Responsible for this expense', formerly_responsible_for_transaction: 'Previously responsible for this expense' };
+ let requestingChanges = $state(false);
 	const tone = $derived(txn.purposeReview ? txn.purposeReview.tone : txn.status === 'approved'
 		? 'approved'
 		: txn.status === 'changes_requested'
@@ -93,7 +100,7 @@
 	const statusLabel = $derived(
 		txn.isIncome
 			? txn.incomeComplete
-				? 'Income noted'
+				? 'Complete'
 				: 'Income notes needed'
 			: txn.purposeReview
 				? txn.purposeReview.label
@@ -108,9 +115,7 @@
 
 	const inheritedName = $derived(txn.members.find((member) => String(member.id) === responsible)?.name);
 	const inheritLabel = $derived(txn.isIncome ? 'Not overridden' : inheritedName ? `Inherit (${inheritedName})` : 'Inherit');
-	let editingAllocations = $state(false);
-	let editingNotes = $state(false);
-	const tabs = ['allocations', 'notes', 'history'] as const;
+		const tabs = ['allocations', 'notes', 'history'] as const;
 	const tab = $derived(tabs.find(item => item === page.url.searchParams.get('tab')) ?? 'allocations');
 	const purposeOptions = $derived(txn.purposes.map((purpose) => purpose.name));
 	const chatOpen = $derived(page.url.searchParams.get('chat') === '1' || page.url.searchParams.get('tab') === 'discussion');
@@ -134,7 +139,7 @@
 		<div class="detail-main">
 	<div class="detail-header"><PageHead title={txn.counterpartyDisplay.name} back={{ href: `/org/${data.shell.org.slug}/transactions`, label: 'Ledger' }}>
 		{#snippet actions()}
-			<p class="amount-total" class:amount--in={txn.amountMinor > 0}>{txn.amount}</p>
+			<p class="amount-total" class:amount--in={txn.amountMinor > 0}>{txn.amount}</p><a class="btn" href={sectionHref(null, true)} data-discussion-trigger aria-label="Open discussion, {txn.comments.length} messages"><Icon name="comment" size={16} />Discussion ({txn.comments.length})</a>
 		{/snippet}
 		{#snippet meta()}
 			<span class="badge badge--{tone}"><Icon name={statusIcons[tone] ?? 'info'} size={12} />{statusLabel}</span>
@@ -148,14 +153,29 @@
 
 	{#if data.msg}<Notice tone="success">{data.msg}</Notice>{/if}
 
-	{#if txn.missing.length > 0 && !txn.isIncome}
-		<Notice tone="warning">
-			<strong>Evidence and details</strong>
-			<ul>
-				{#each txn.missing as item (item)}<li>{item}</li>{/each}
-			</ul>
-		</Notice>
-	{/if}
+	{#if !txn.isIncome}
+ <section class="panel review-panel" aria-labelledby="expense-review-heading">
+  <div class="panel__head"><Icon name={reviewPending ? 'history' : 'check'} size={16} /><h2 id="expense-review-heading">{reviewPending ? `Waiting for approval · ${waitingDays} day${waitingDays === 1 ? '' : 's'}` : review.state === 'approved' ? 'Expense approved' : review.state === 'changes_requested' ? 'Changes requested' : review.state === 'unknown' ? 'Review status unknown' : 'Ready for review'}</h2></div>
+  <div class="panel__body stack">
+   {#if review.requestedBy && review.requestedAt}<p class="muted">Submitted by {review.requestedBy.displayName} · {fmtMoment(review.requestedAt)}</p>{/if}
+   {#if reviewPending}
+    <h3>Who can approve</h3>
+    <ul class="rows">{#each review.eligibleReviewers as person}<li><span class="review-avatar">{#if person.avatarUrl}<img src={person.avatarUrl} alt="" referrerpolicy="no-referrer" />{:else}{initials(person.displayName)}{/if}</span><span><strong>{person.displayName}</strong><span class="rows__sub">{person.roleName}</span></span></li>{/each}</ul>
+    {#if review.state === 'no_eligible_reviewer'}<Notice tone="warning"><strong>No eligible reviewer</strong><p>A member with approval permission who has never been responsible for this expense is needed.</p>{#if data.canManageReviewers}<a href="/org/{data.shell.org.slug}/settings/people">People</a> · <a href="/org/{data.shell.org.slug}/settings/roles">Roles</a>{/if}</Notice>{:else}<p class="muted">One approval is needed.</p>{/if}
+    {#if review.excludedReviewers.length}<details><summary>Excluded from review ({review.excludedReviewers.length})</summary><ul class="rows">{#each review.excludedReviewers as person}<li><span><strong>{person.displayName}</strong><span class="rows__sub">{exclusions[person.excludedReason]}</span></span></li>{/each}</ul></details>{/if}
+    <ol class="review-timeline" aria-label="Review progress"><li>Submitted</li><li aria-current="step">Awaiting review</li><li class="muted">Decision</li></ol>
+    <a href={sectionHref(null, true)}>Open discussion</a>
+   {:else if review.decision}
+    <p>{review.decision.outcome === 'approved' ? 'Approved' : 'Changes requested'} by <strong>{review.decision.decidedBy.displayName}</strong> · {fmtMoment(review.decision.decidedAt)}</p>{#if review.decision.note}<p class="prose-block">{review.decision.note}</p>{/if}
+   {/if}
+   {#if !reviewPending && review.state !== 'approved'}
+    <p><Icon name={txn.allocationTotals?.exact ? 'check' : 'alert'} size={16} /> Allocated {fmtMoney(txn.allocationTotals?.allocatedMinor ?? 0)} / {fmtMoney(bankAbs)}</p>
+    <ul class="rows">{#each txn.allocations as allocation}<li><span class="rows__main"><strong>{allocation.purposeName}</strong><span class="rows__sub">{allocation.effectiveNames.join(', ') || 'No owner'} · {allocation.amount}</span></span><a href={allocation.url}>{allocation.effectiveInactive ? 'Choose owner' : allocation.ready ? 'View documentation' : 'Add evidence or notes'}</a></li>{/each}</ul>
+    {#if txn.can.allocate}<form method="POST" action="?/submit" use:submit><input type="hidden" name="csrf_token" value={data.shell.csrfToken} /><input type="hidden" name="revision" value={txn.revision} /><button class="btn btn--primary" disabled={!txn.can.submit}>Submit for review</button>{#if !txn.can.submit}<p class="hint">{blocker || 'You cannot submit this expense.'}</p>{/if}</form>{/if}
+   {/if}
+  </div>
+ </section>
+ {/if}
 
 	<div class="stack detail-content">
 <nav class="detail-tabs" aria-label="Ledger sections">{#each tabs as item}<a href={sectionHref(item)} aria-current={tab === item ? 'page' : undefined} data-sveltekit-noscroll data-sveltekit-replacestate>{item}</a>{/each}</nav>
@@ -169,8 +189,7 @@
 					<div class="panel__body">
 						{#if txn.explanation.trim()}<p class="prose-block">{txn.explanation}</p>{/if}
 						{#if txn.evidenceUnavailableReason.trim()}<p class="muted">No supporting document: {txn.evidenceUnavailableReason}</p>{/if}
-						<button class="btn" type="button" onclick={() => editingNotes = !editingNotes}>{editingNotes ? 'Cancel' : 'Edit'}</button>
-						{#if editingNotes}
+						<details><summary class="btn">Edit income notes</summary>
 						<form method="POST" action="?/details" class="form" use:submit use:unsavedGuard>
 							<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 							<input type="hidden" name="revision" value={txn.revision} />
@@ -182,7 +201,7 @@
 								<Button class="" type="submit" variant="default"><Icon name="check" size={16} />Save notes</Button>
 							</div>
 						</form>
-						{/if}
+						</details>
 					</div>
 				</section>
 			{:else if txn.explanation.trim() !== ''}
@@ -211,8 +230,7 @@
 					{/if}
 				</div>
 				{#if txn.can.allocate}
-					<div class="panel__body"><button class="btn" type="button" onclick={() => editingAllocations = !editingAllocations}>{editingAllocations ? 'Cancel edit' : 'Edit allocations'}</button>
-					{#if editingAllocations}
+					<div class="panel__body"><details><summary class="btn">Edit allocations</summary>
 						<form method="POST" action="?/allocations" class="form" use:submit use:unsavedGuard>
 							<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 							<input type="hidden" name="revision" value={txn.revision} />
@@ -312,19 +330,9 @@
 								<Button class="" type="submit" variant="default"><Icon name="check" size={16} />Save allocations</Button>
 							</div>
 						</form>
-					{/if}
-					</div>
+					</details></div>
 				{/if}
-				{#if txn.can.submit && !txn.isIncome}
-					<div class="panel__body">						{#if txn.can.submit && !txn.isIncome}
-							<form method="POST" action="?/submit" class="gap-top" use:submit>
-								<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
-								<input type="hidden" name="revision" value={txn.revision} />
-								<Button class="" type="submit" variant="outline"><Icon name="next" size={16} />Submit for purpose review</Button>
-							</form>
-						{/if}
-					</div>
-				{/if}
+
 				{#if txn.allocations.length > 0}
 					<ul class="rows">
 						{#each txn.allocations as allocation (allocation.id)}
@@ -429,11 +437,11 @@
 				</section>
 			{/if}
 		<div class="detail-facts" aria-labelledby="facts-heading">
-			<section class="panel">
-				<div class="panel__head"><Icon name="info" size={16} /><h2 id="facts-heading">Details</h2></div>
+			<details class="panel" open={review.viewerCanDecide}>
+				<summary class="panel__head"><Icon name="info" size={16} /><h2 id="facts-heading">Bank details</h2></summary>
 				<dl class="panel__body facts"><dt>Bank account</dt><dd>{txn.counterpartyDisplay.bankAccount ?? '—'}</dd><dt>Jago ID</dt><dd class="mono">{txn.bankId || '—'}</dd><dt>Balance after</dt><dd>{txn.balance}</dd></dl>
 				{#if txn.bankNotes.trim()}<div class="panel__body panel__body--ruled"><h3>Bank notes</h3><p class="prose-block">{txn.bankNotes}</p></div>{/if}
-			</section>
+			</details>
 			<section class="panel" aria-labelledby="tags-heading">
 				<div class="panel__head"><Icon name="tag" size={16} /><h2 id="tags-heading">Tags</h2></div>
 				<div class="panel__body">
@@ -493,7 +501,8 @@
 			{/if}
 		</div></div>
 		</div>
-		<DiscussionPanel members={txn.members} open={chatOpen} openHref={sectionHref(null, true)} closeHref={sectionHref(null, false)} messages={txn.comments.map(m => ({ ...m, author: m.authorId, body: m.body }))}>
+		{#if review.viewerCanDecide}<footer class="review-decision panel"><p class="muted">Review the bank facts and every purpose’s evidence. One independent approval covers this whole expense.</p><div class="review-buttons"><a class="btn" href={sectionHref(null, false) + (sectionHref(null, false).includes('?') ? '&' : '?') + 'changes=1'} onclick={event => { event.preventDefault(); requestingChanges = !requestingChanges; }}>Request changes</a><form method="POST" action="?/approveExpense" use:submit><input type="hidden" name="csrf_token" value={data.shell.csrfToken} /><input type="hidden" name="request_revision" value={review.revision} /><input type="hidden" name="note" value="" /><button class="btn btn--primary">Approve {fmtMoney(bankAbs)}</button></form></div>{#if requestingChanges || page.url.searchParams.get('changes') === '1'}<form method="POST" action="?/requestExpenseChanges" class="form gap-top" use:submit><input type="hidden" name="csrf_token" value={data.shell.csrfToken} /><input type="hidden" name="request_revision" value={review.revision} /><label for="review-note">What needs to change?</label><textarea class="input" id="review-note" name="note" required maxlength={8000}></textarea><button class="btn" type="submit">Send change request</button></form>{/if}</footer>{/if}
+		<DiscussionPanel showTrigger={false} members={txn.members} open={chatOpen} openHref={sectionHref(null, true)} closeHref={sectionHref(null, false)} messages={txn.comments.map(m => ({ ...m, author: m.authorId, body: m.body }))}>
 			{#snippet composer()}
 				{#if txn.can.comment}
 					<form method="POST" action="?/comment" use:submit={{ reset: true }}>
@@ -507,6 +516,15 @@
 </OrgShell>
 
 <style>
+ .review-panel { margin-bottom:16px; }
+ .review-avatar { display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:var(--surface-2); }
+ .review-avatar img { width:32px; height:32px; border-radius:50%; }
+ .review-timeline, .review-buttons { display:flex; flex-wrap:wrap; gap:16px; align-items:center; }
+ .review-timeline { padding-left:20px; }
+ .review-decision { position:sticky; bottom:12px; z-index:4; padding:16px; margin-top:16px; }
+ .review-buttons { justify-content:flex-end; margin-top:10px; }
+ @media (max-width:767px) { .review-decision { bottom:72px; } }
+
 	.detail-header { position: sticky; top: var(--topbar-h); z-index: 3; background: var(--bg); }
 	.alloc-summary { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 16px; }
 	.detail-tabs { display: flex; gap: 16px; overflow-x: auto; margin: 0; border-bottom: 1px solid var(--border); }

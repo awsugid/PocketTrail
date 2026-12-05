@@ -145,6 +145,6 @@ export async function decideExpense(ctx:TxnCtx,transactionId:number,revision:num
 
 export async function expenseReviewQueue(db:D1Database,orgId:number,viewerMembershipIds:readonly number[]) {
  const reviews=await expenseReviews(db,orgId,viewerMembershipIds);
- const rows=await qAll<{txnId:number;txnDate:string;counterparty:string;pocketName:string}>(db,`SELECT t.id AS txnId,t.txn_date AS txnDate,t.counterparty,p.name AS pocketName FROM transactions t JOIN pockets p ON p.id=t.pocket_id WHERE t.org_id=?1 AND t.amount_minor<0 AND t.suppressed=0 ORDER BY t.txn_date,t.id`,[orgId]);
+ const rows=await qAll<{txnId:number;txnDate:string;counterparty:string;pocketName:string;amountMinor:number}>(db,`SELECT t.id AS txnId,t.txn_date AS txnDate,t.counterparty,p.name AS pocketName,t.amount_minor AS amountMinor FROM transactions t JOIN pockets p ON p.id=t.pocket_id WHERE t.org_id=?1 AND t.amount_minor<0 AND t.suppressed=0 ORDER BY t.txn_date,t.id`,[orgId]);
  return rows.filter(t=>reviews.get(t.txnId)?.viewerCanDecide).map(t=>({...t,purposeId:undefined as number|undefined,purposeName:undefined as string|undefined,review:reviews.get(t.txnId)!}));
 }

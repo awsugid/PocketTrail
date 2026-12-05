@@ -1,8 +1,9 @@
 import type { TenantContext } from './auth';
-import { expenseReviewQueue } from '#lib/server/expense_reviews.ts';
+import { expenseReviews, expenseReviewQueue } from '#lib/server/expense_reviews.ts';
 import { ownActions } from '#lib/server/own_actions.ts';
 import { qAll, qOne } from '#lib/server/db.ts';
 import { incomeRecipients } from '#lib/domain.ts';
+import { effectiveResponsibles, purposeReady } from '#lib/purposes.ts';
 import { owedPurposeState } from '#lib/server/purposes.ts';
 
 // The in-app action list: the member's own documentation tasks and in-flight imports. Expense work on
@@ -45,7 +46,7 @@ export async function myWork(ctx: TenantContext) {
 			return {
 				restricted: true,
 				explain: tasks.map((t) => ({ id: t.id, date: t.txn_date, counterparty: t.counterparty, pocketName: '', income: false, purposeId: undefined as number | undefined, purposeName: undefined as string | undefined, badge: 'Why did this expense happen?' })),
-				review: [], imports: [], canImport: false
+				review: [], ready: [], waiting: [], imports: [], canImport: false
 			};
 		}
 	const rows = await qAll<TaskRow & { has_evidence: number }>(ctx.db, OWED_SQL, [ctx.org.id]);
@@ -143,8 +144,26 @@ export async function myWork(ctx: TenantContext) {
 		);
 	}
 
+	const reviews = await expenseReviews(ctx.db, ctx.org.id, myMembership ? [myMembership.id] : []);
+	const ready: Array<{ id: number; counterparty: string; pocketName: string; date: string; amountMinor: number }> = [];
+	if (myMembership && ctx.can('DocumentTransactions')) {
+	 const allocations = await qAll<{ txnId: number; amount: number; notes: string; evidence: number; override: number | null; members: string | null }>(ctx.db, `SELECT a.transaction_id AS txnId,a.amount_minor AS amount,p.notes,a.responsible_membership_id AS override,
+	 (SELECT COUNT(*) FROM documents d WHERE d.purpose_id=p.id AND d.kind='evidence' AND d.superseded=0) AS evidence,
+	 (SELECT GROUP_CONCAT(pr.membership_id) FROM purpose_responsibles pr WHERE pr.purpose_id=p.id) AS members
+	 FROM allocations a JOIN purposes p ON p.id=a.purpose_id AND p.org_id=a.org_id WHERE a.org_id=?1`, [ctx.org.id]);
+	 for (const row of rows.filter(row => row.amount_minor < 0 && !['approved', 'pending_review', 'no_eligible_reviewer'].includes(reviews.get(row.id)?.state ?? ''))) {
+	  const parts = allocations.filter(a => a.txnId === row.id);
+	  const owners = parts.map(a => effectiveResponsibles(a.override, (a.members ?? '').split(',').filter(Boolean).map(Number), row.responsible_membership_id));
+	  const responsible = owners.some(ids => ids.includes(myMembership.id)) || row.responsible_membership_id === myMembership.id;
+	  const complete = parts.length > 0 && parts.reduce((sum,a) => sum+a.amount,0) === Math.abs(row.amount_minor) && parts.every(a => purposeReady('expense',a.notes,a.evidence)) && owners.every(ids => ids.some(id => ctx.memberRows.some(m => m.id === id && m.removed_at === null && !m.invited)));
+	  if (responsible && complete) ready.push({ id: row.id, counterparty: row.counterparty, pocketName: row.pocket_name, date: row.txn_date, amountMinor: row.amount_minor });
+	 }
+	}
+	const readyIds = new Set(ready.map(t => t.id));
+	const waiting = rows.filter(t => ['pending_review', 'no_eligible_reviewer'].includes(reviews.get(t.id)?.state ?? '') && !reviews.get(t.id)?.viewerCanDecide).map(t => ({ id: t.id, names: reviews.get(t.id)!.eligibleReviewers.map(m => m.displayName) }));
 	return {
-		explain,
+		explain: explain.filter(t => !readyIds.has(t.id)).map(t => ({ ...t, amountMinor: rows.find(row => row.id === t.id)?.amount_minor ?? null })),
+		ready, waiting,
 		review: myMembership && ctx.can('ApproveTransactions') ? await expenseReviewQueue(ctx.db,ctx.org.id,[myMembership.id]) : [],
 
 		imports: imports.map((batch) => ({ id: batch.id, filename: batch.filename, status: batch.status })),
@@ -166,5 +185,5 @@ async function pocketOwnerOf(db: Parameters<typeof qOne>[0], orgId: number, txnI
 export async function myWorkCount(ctx: TenantContext): Promise<number> {
  if (!ctx.can('ViewTransactions') && !ctx.can('ExplainOwnActions')) return 0;
  const tasks = await myWork(ctx);
- return tasks.explain.length + tasks.review.length + tasks.imports.length;
+ return tasks.explain.length + tasks.ready.length + tasks.review.length + tasks.imports.length;
 }
