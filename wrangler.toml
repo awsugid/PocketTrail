@@ -16,7 +16,11 @@ keep_vars = true
 [triggers]
 crons = ["0 1 * * *"]
 
-# Set APP_ORIGIN (public HTTP(S) origin, no trailing slash) in the dashboard.
+# Public origin (no trailing slash) used for links in scheduled digest emails.
+# Other plain-text vars (EMAIL_DELIVERY_ENABLED) stay dashboard-managed and are
+# preserved by keep_vars; only non-secret, environment-stable values go here.
+[vars]
+APP_ORIGIN = "https://pocket.awscommunity.id"
 
 [assets]
 directory = ".svelte-kit/cloudflare"

@@ -103,8 +103,9 @@ Only after the owning organization authorizes a specific deployment:
    gate. Each queued `notification_outbox` row records `sent_at`, `attempts`
    (at most 3) and `last_error`; unsent rows are retried on the organization's
    next delivery. With delivery disabled, rows stay queued and unsent. Rows
-   older than 7 days are never emailed. After applying `0022_email_log.sql`, set
-      `APP_ORIGIN` to the public origin (no trailing slash) before deploying. Cron
+   older than 7 days are never emailed. After applying `0022_email_log.sql`,
+      `APP_ORIGIN` (public origin, no trailing slash) must be set; production
+      sets it under `[vars]` in `wrangler.toml`. Cron
       runs daily at 08:00 Asia/Jakarta; weekly digest eligibility is unchanged.
 
 Rollback: redeploy the previous commit's build. D1 migrations are append-only
