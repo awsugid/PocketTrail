@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
-import { ORIGIN, ROOT, run, withWorker } from './harness.mjs';
+import { mkdirSync } from 'node:fs';
+import { ORIGIN, run, withWorker } from './harness.mjs';
+import { createSuite } from './report.mjs';
 
-// Exercise a legacy provider-backed handle without modifying persistent fixtures.
-appendFileSync(`${ROOT}/e2e/fixtures/extra.sql`, '\n' + readFileSync(`${ROOT}/e2e/fixtures/mentions.sql`, 'utf8'));
+const suite = createSuite('mentions');
 
-await withWorker(async () => {
+// Exercise a legacy provider-backed handle: this suite alone seeds the extra mention fixtures.
+await suite.run(() => withWorker(async () => {
 	const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 	try {
 		const page = await browser.newPage({ reducedMotion: 'reduce' });
@@ -65,7 +66,7 @@ await withWorker(async () => {
 			await message.locator('.mention').waitFor();
 			assert.equal(await message.locator('.mention').textContent(), '@Alice (fixture)');
 			if (width === 390) await drawer.screenshot({ path: '.playwright-mcp/v7-mention-posted.png' });
-			console.log(`${width}px: mention suggestions, bounds, keyboard and post passed`);
+			suite.check(`mention suggestions, bounds, keyboard and post at ${width}px`, true);
 		}
 		await page.goto(`${ORIGIN}/org/demo-jakarta/transactions/1?chat=1`);
 		const drawer = page.locator('dialog:modal');
@@ -101,7 +102,7 @@ await withWorker(async () => {
 		}
 		const [db] = JSON.parse(run('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--json', '--command', "SELECT to_membership_id FROM notification_outbox WHERE kind = 'mention' AND transaction_id = 1 AND to_membership_id IN (801, 802) ORDER BY to_membership_id"]));
 		assert.deepEqual(db.results.map(row => row.to_membership_id), [801, 802]);
-		console.log('Multiword, folded search, posted names and notification recipients passed');
+		suite.check('multiword and accent-folded search, posted names, notification recipients', true);
 		await page.goto(`${ORIGIN}/org/demo-jakarta/purposes/1?chat=1`);
 				const purposeDrawer = page.getByRole('dialog', { name: /Discussion/ });
 				const purposeEditor = purposeDrawer.getByRole('textbox', { name: 'Discussion message' });
@@ -112,7 +113,7 @@ await withWorker(async () => {
 				await purposeDrawer.locator('.bubble .mention').getByText('@Mochamad Suhri Ardiansyah').waitFor();
 				const [purposeDb] = JSON.parse(run('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--json', '--command', "SELECT to_membership_id FROM notification_outbox WHERE kind = 'mention' AND purpose_id = 1 AND to_membership_id = 802"]));
 				assert.deepEqual(purposeDb.results.map(row => row.to_membership_id), [802]);
-				console.log('Purpose discussion: posted name and notification recipient passed');
+				suite.check('purpose discussion: posted name and notification recipient', true);
 				await page.goto(`${ORIGIN}/org/demo-jakarta/purposes/1`);
 		await page.locator('summary', { hasText: 'Edit Notes' }).click();
 		const notes = page.getByRole('textbox', { name: 'Purpose Notes' });
@@ -122,8 +123,8 @@ await withWorker(async () => {
 		await page.getByRole('option', { name: /Alice/ }).waitFor();
 		await notes.press('Enter');
 		assert.equal(await notes.locator('.mention--chip').textContent(), '@Alice (fixture)');
-		console.log('Notes: mention suggestions and keyboard selection passed');
+		suite.check('notes: mention suggestions and keyboard selection', true);
 	} finally {
 		await browser.close();
 	}
-});
+}, { seeds: ['e2e/fixtures/mentions.sql'] }));

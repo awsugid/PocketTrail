@@ -4,7 +4,7 @@
 > against the previous Rust Worker. The commands and smoke scripts it cites
 > (`cargo test`, `scripts/*.py`, `scripts/*.cjs`) belonged to that implementation
 > and were removed with it. The equivalent behavior is now covered by
-> `npm run test:journeys` (settings/platform) and `npm run test:ui`; see
+> `npm run test:journeys` (settings/platform) and `npm run test:ui` (both part of `npm test`); see
 > [validation.md](validation.md). The production migration history it records
 > still applies — schema and `migrations/` did not change in the rewrite.
 

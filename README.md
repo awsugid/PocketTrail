@@ -109,21 +109,55 @@ integration gate, not something the local outbox proves.
 
 ## Checks
 
+One command runs everything, fastest suites first, and ends with a single
+summary (per suite: pass/fail, counts, duration; non-zero exit if anything failed):
+
 ```sh
-npm run check             # svelte-check: generated types + TypeScript
-npm run test:unit         # pure server rules, parser, money, permissions
-npm run test:extraction   # browser extraction helper (plain Node)
-npm run test:e2e          # builds the Worker, migrates + seeds local D1, HTTP checks
-npm run test:journeys     # inventory, transactions, imports, settings, races
-npm run test:ui           # rendered desktop/mobile/accessibility checks (Chrome)
-printf 'n\n' | CI=1 npx wrangler deploy --dry-run --outdir /tmp/pt-dry
+npm test                  # check → check:build (if present) → unit → extraction → every e2e suite
+npm run test:fast         # type check + unit tests only (seconds; no Worker, no browser)
+npm test -- ui mentions   # only the named suites (also: --skip ui, --bail, --verbose, --list)
 ```
 
-`test:e2e`, `test:journeys`, and `test:ui` are not mocks: they rebuild the local
-D1 database from `migrations/`, seed `tests/fixtures/seed.sql`, build the Worker
-with `@sveltejs/adapter-cloudflare`, run it under `wrangler dev` on loopback, and
-drive it over HTTP and a real browser. The UI check uses a system Chrome
+| Suite | What it covers |
+| --- | --- |
+| `check` | `svelte-kit sync` + `svelte-check` (generated types + TypeScript) |
+| `check:build` | Worker bundle check; runs only when the `check:build` npm script exists |
+| `unit` | vitest: pure server rules, parser, money, permissions, MCP |
+| `extraction` | browser statement-extraction helper (plain Node) |
+| `runtime` | HTTP security/authorization checks against the built Worker |
+| `journeys` | inventory, transactions, imports, settings, races, responsibility, invitations, action access, OAuth/MCP |
+| `ui` | rendered desktop/mobile/accessibility checks (Chrome) |
+| `redesign` | whole-expense review flow + responsive screenshots (Chrome) |
+| `mentions` | discussion @-mention picker and notifications (Chrome) |
+| `email-history` | email history list, preview and permissions (Chrome) |
+
+Full output of each suite is written to `test-results/logs/<suite>.log`, the
+summary to `test-results/summary.json`, and the UI screenshots to
+`test-results/screenshots/` (all git-ignored). Passing output is quiet; failing
+suites print their failing lines and the log path.
+
+The e2e suites are not mocks. `npm test` copies the repo and builds the Worker
+with `@sveltejs/adapter-cloudflare` **once**, then for each suite rebuilds the
+local D1 database from `migrations/` + `tests/fixtures/seed.sql`, runs the Worker
+under `wrangler dev` on loopback (port 5299, or `E2E_PORT`), and drives it over
+HTTP and a real browser. The browser suites use a system Chrome
 (`/usr/bin/google-chrome` by default, override with `CHROME_PATH`).
+
+Each e2e script also runs on its own and prints the same `SUMMARY <suite>: N
+passed, M failed` line (it then builds for itself, which is slower):
+`npm run test:e2e | test:journeys | test:ui | test:redesign | test:mentions |
+test:email-history`; `node e2e/journeys/runner.mjs oauth` runs a single journey.
+New e2e scripts should use `createSuite` from `e2e/report.mjs` and be added to
+`SUITES` in `scripts/test.mjs`.
+
+`npm run preview:approval` is not a test: it serves the Worker on synthetic data
+for 15 minutes so you can look at the approval screens.
+
+Before a deploy, also run the dry run:
+
+```sh
+printf 'n\n' | CI=1 npx wrangler deploy --dry-run --outdir /tmp/pt-dry
+```
 
 For local private statement samples, `scripts/validate-browser-extraction.cjs`
 drives the shipped browser extraction path against `Jago*.pdf` files and writes

@@ -9,6 +9,7 @@ import { createHmac } from 'node:crypto';
 import {
 	Client,
 	ORIGIN,
+	ROOT,
 	OTHER_SECRET,
 	SECRET,
 	extractCsrf,
@@ -16,6 +17,7 @@ import {
 	setCookies,
 	withWorker
 } from './harness.mjs';
+import { printSummary } from './report.mjs';
 
 const results = [];
 let failures = 0;
@@ -35,12 +37,8 @@ await withWorker(async () => {
 });
 
 process.stdout.write(`${results.join('\n')}\n`);
-if (failures > 0) {
-	process.stdout.write(`\n${failures} check(s) failed. Worker log: .wrangler/dev.log\n`);
-	process.exitCode = 1;
-} else {
-	process.stdout.write(`\nAll ${results.length} runtime checks passed.\n`);
-}
+if (failures > 0) process.stdout.write(`\nWorker log: ${ROOT}/.wrangler/dev.log\n`);
+printSummary('runtime', results.length - failures, failures);
 
 async function runChecks() {
 	// ---------------------------------------------------------------- bindings

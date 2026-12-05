@@ -10,14 +10,19 @@
 		"check:build": "node scripts/check-worker-build.mjs",
 		"preview": "npm run build && wrangler dev",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"test": "node scripts/test.mjs",
+		"test:fast": "node scripts/test.mjs --fast",
 		"test:unit": "vitest run",
+		"test:extraction": "node static/extraction.test.cjs",
 		"test:e2e": "node e2e/run.mjs",
+		"test:journeys": "node e2e/journeys/runner.mjs",
 		"test:ui": "node e2e/ui.mjs",
-		"test:journeys": "node e2e/journeys/runner.mjs inventory txns imports settings races responsibility invitations",
-		"test": "npm run test:unit && npm run test:e2e && npm run test:journeys",
+		"test:redesign": "node e2e/redesign.mjs",
+		"test:mentions": "node e2e/mentions.mjs",
+		"test:email-history": "node e2e/email-history.mjs",
+		"preview:approval": "node scripts/preview-approval.mjs",
 		"db:migrate:local": "wrangler d1 migrations apply DB --local",
-		"db:seed:local": "wrangler d1 execute DB --local --file tests/fixtures/seed.sql",
-		"test:extraction": "node static/extraction.test.cjs"
+		"db:seed:local": "wrangler d1 execute DB --local --file tests/fixtures/seed.sql"
 	},
 	"devDependencies": {
 		"@lucide/svelte": "^1.77.0",

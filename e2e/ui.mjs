@@ -9,6 +9,7 @@ import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 
 import { ORIGIN, ROOT, withWorker } from './harness.mjs';
+import { printSummary } from './report.mjs';
 
 const results = [];
 let failures = 0;
@@ -728,10 +729,5 @@ await withWorker(async () => {
 });
 
 process.stdout.write(`${results.join('\n')}\n`);
-process.stdout.write(`\nScreenshots in .wrangler/ui/:\n${shots.map((name) => `  ${name}`).join('\n')}\n`);
-if (failures > 0) {
-	process.stdout.write(`\n${failures} UI check(s) failed.\n`);
-	process.exitCode = 1;
-} else {
-	process.stdout.write(`\nAll ${results.length} UI checks passed.\n`);
-}
+process.stdout.write(`\nScreenshots in ${ROOT}/.wrangler/ui/:\n${shots.map((name) => `  ${name}`).join('\n')}\n`);
+printSummary('ui', results.length - failures, failures);

@@ -102,8 +102,7 @@ contacts a mail server.
 ## Read-only preflight — before asking to create or deploy
 
 1. Install Node.js 22+ and run `npm ci`.
-2. `npm run check`, `npm run test:unit`, `npm run test:e2e`,
-   `npm run test:journeys`, `npm run test:ui` locally.
+2. `npm test` locally (type check, unit, and every e2e suite; see the README).
 3. `npm run build` and the dry run above.
 4. Confirm `git status` is clean and no `Jago*.pdf`, `.dev.vars`, `.env`,
    `.wrangler/` state, or `local-data/` content is staged.
