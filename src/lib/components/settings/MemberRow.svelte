@@ -5,7 +5,7 @@
 	import Select from '#lib/components/ui/FormSelect.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import SettingsIcon from './SettingsIcon.svelte';
-	import { initials } from './initials.ts';
+	import { initials } from '#lib/components/list/helpers.ts';
 	import { enhanced } from '#lib/controls.svelte.ts';
 	import { submit } from '#lib/forms.ts';
 

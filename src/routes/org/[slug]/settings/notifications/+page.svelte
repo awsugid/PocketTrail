@@ -8,7 +8,7 @@
 	import OrgShell from '#lib/components/OrgShell.svelte';
 	import SettingsHeader from '#lib/components/settings/SettingsHeader.svelte';
 	import SettingsIcon from '#lib/components/settings/SettingsIcon.svelte';
-	import { initials } from '#lib/components/settings/initials.ts';
+	import { initials } from '#lib/components/list/helpers.ts';
 	import { enhanced } from '#lib/controls.svelte.ts';
 	import { fmtDate, validDate } from '#lib/fmt.ts';
 	import { guard, submit } from '#lib/forms.ts';

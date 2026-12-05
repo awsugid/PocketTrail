@@ -10,7 +10,7 @@
 	import Notice from '#lib/components/Notice.svelte';
 	import OrgShell from '#lib/components/OrgShell.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
-	import { onFormReset } from '#lib/controls.svelte.ts';
+	import { enhanced, onFormReset } from '#lib/controls.svelte.ts';
 	import { submit, unsavedGuard } from '#lib/forms.ts';
 	import type { PageData } from './$types';
 
@@ -70,7 +70,7 @@
 					{#if direction === 'out'}
 						<div class="field">
 							<Label for="new-responsible">Responsible member <span class="req" aria-hidden="true">*</span></Label>
-							<Select id="new-responsible" name="responsible_member_id" items={data.members.map((member) => ({ value: String(member.id), label: member.name }))} required />
+							<Select id="new-responsible" name="responsible_member_id" items={data.members.map((member) => ({ value: String(member.id), label: member.name }))} required={enhanced.on} />
 						</div>
 					{/if}
 					<details class="fold bank-details">

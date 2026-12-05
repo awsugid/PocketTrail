@@ -113,8 +113,8 @@ await withWorker(async () => {
 				const [purposeDb] = JSON.parse(run('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--json', '--command', "SELECT to_membership_id FROM notification_outbox WHERE kind = 'mention' AND purpose_id = 1 AND to_membership_id = 802"]));
 				assert.deepEqual(purposeDb.results.map(row => row.to_membership_id), [802]);
 				console.log('Purpose discussion: posted name and notification recipient passed');
-				await page.goto(`${ORIGIN}/org/demo-jakarta/purposes/1?tab=notes`);
-		await page.getByRole('button', { name: 'Edit', exact: true }).click();
+				await page.goto(`${ORIGIN}/org/demo-jakarta/purposes/1`);
+		await page.locator('summary', { hasText: 'Edit Notes' }).click();
 		const notes = page.getByRole('textbox', { name: 'Purpose Notes' });
 		await notes.click();
 		await notes.press('Control+End');
