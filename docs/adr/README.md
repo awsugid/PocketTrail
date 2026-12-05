@@ -1,0 +1,17 @@
+# Architecture Decision Records
+
+Short, durable records of product and technical decisions in PocketTrail. For the
+code-level map of expense review rules (TypeScript homes and SQL views/triggers),
+see [expense-review-rules.md](../expense-review-rules.md). For domain terms, see
+[CONTEXT.md](../../CONTEXT.md).
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](0001-whole-expense-approval.md) | Approval is per whole expense, not per purpose | Accepted |
+| [0002](0002-separation-of-duties.md) | Separation of duties for expense approval | Accepted |
+| [0003](0003-income-never-requires-approval.md) | Income never requires approval | Accepted |
+| [0004](0004-user-wide-mcp-live-per-org-isolation.md) | User-wide MCP connections with live per-organization isolation | Accepted |
+| [0005](0005-legacy-org-bound-mcp-grants.md) | Legacy org-bound MCP grants stay org-bound | Accepted |
+| [0006](0006-retire-legacy-purpose-level-review.md) | Retire legacy purpose-level review while preserving history | Accepted |
+| [0007](0007-config-secrets-and-additive-migrations.md) | Non-secret config in wrangler.toml, secrets in dashboard, additive D1 migrations | Accepted |
+| [0008](0008-money-minor-units-and-unit-named-fields.md) | Money as integer minor units and unit-carrying field names | Accepted |
