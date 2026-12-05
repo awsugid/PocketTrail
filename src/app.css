@@ -2143,17 +2143,17 @@ dl.facts dd {
  .ledger-responsive { min-width: 0; display: block; }
  .ledger-responsive thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
  .ledger-responsive tbody { display: block; }
- .ledger-responsive tr:not(.list-detail) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
- .ledger-responsive tr:not(.list-detail) > td { display: block; border: 0; padding: 0; }
+ .mobile-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+ .mobile-row > td { display: block; border: 0; padding: 0; }
  .ledger-responsive tr[data-tone] { border-left: 3px solid var(--list-edge, transparent); }
- .ledger-responsive .entry-name { grid-column: 1; grid-row: 1; }
- .ledger-responsive .entry-amount { grid-column: 2; grid-row: 1; }
- .ledger-responsive .entry-date { grid-column: 1 / -1; grid-row: 2; color: var(--text-secondary); font-size: 12px; }
- .ledger-responsive .entry-date .cell__sub { display: inline; margin-left: 5px; }
- .ledger-responsive .entry-status { grid-column: 1; grid-row: 3; }
- .ledger-responsive .entry-owner { grid-column: 1; grid-row: 4; }
- .ledger-responsive .entry-balance { grid-column: 2; grid-row: 3; font-size: 12px; }
- .ledger-responsive .entry-expand { grid-column: 2; grid-row: 4; text-align: right; }
+ .mobile-row .entry-name { grid-column: 1; grid-row: 1; }
+ .mobile-row .entry-amount { grid-column: 2; grid-row: 1; }
+ .mobile-row .entry-date { grid-column: 1 / -1; grid-row: 2; color: var(--text-secondary); font-size: 12px; }
+ .mobile-row .entry-date .cell__sub { display: inline; margin-left: 5px; }
+ .mobile-row .entry-status { grid-column: 1; grid-row: 3; }
+ .mobile-row .entry-owner { grid-column: 1; grid-row: 4; }
+ .mobile-row .entry-balance { grid-column: 2; grid-row: 3; font-size: 12px; }
+ .mobile-row .entry-expand { grid-column: 2; grid-row: 4; text-align: right; }
  .ledger-responsive .list-detail { display: block; }
  .ledger-responsive .list-detail td { display: block; padding: 8px 14px; }
  .allocation-list li { flex-wrap: wrap; gap: 8px; }

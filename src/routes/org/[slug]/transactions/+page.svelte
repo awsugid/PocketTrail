@@ -9,6 +9,7 @@
 	import FilterBar from '#lib/components/list/FilterBar.svelte';
 	import SummaryStrip from '#lib/components/list/SummaryStrip.svelte';
 	import OwnerChip from '#lib/components/list/OwnerChip.svelte';
+	import MobileRow from '#lib/components/list/MobileRow.svelte';
 	import Pagination from '#lib/components/list/Pagination.svelte';
 	import StatusBadge from '#lib/components/list/StatusBadge.svelte';
 	import { ledgerDate } from '#lib/components/list/helpers.ts';
@@ -40,12 +41,15 @@
 	{#if data.entries.length > 0}
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable table needs keyboard access.) -->
 		<div class="panel"><div class="table-scroll" tabindex="0" role="region" aria-label="Ledger table">
+			<!-- svelte-ignore a11y_no_redundant_roles (Mobile CSS changes table display.) -->
 			<table class="ledger list-table ledger-responsive" role="table">
 				<caption class="visually-hidden">Bank movements with amounts, balances, status, and responsible members</caption>
+				<!-- svelte-ignore a11y_no_redundant_roles (Mobile CSS changes table display.) -->
 				<thead role="rowgroup"><tr role="row"><th scope="col"><span class="visually-hidden">Allocations</span></th><th scope="col">Date</th><th scope="col">Counterparty</th><th scope="col" class="cell--num">Amount</th><th scope="col" class="cell--num">Balance</th><th scope="col">Responsible</th><th scope="col">Status</th></tr></thead>
+				<!-- svelte-ignore a11y_no_redundant_roles (Mobile CSS changes table display.) -->
 				<tbody role="rowgroup">
 					{#each data.entries as entry (entry.id)}
-						<tr role="row" data-tone={entry.tone}>
+						<MobileRow tone={entry.tone}>
 							<td class="entry-expand"><Button variant="ghost" size="icon-sm" class="row-expand" aria-label={`Allocations for ${entry.counterparty.name}`} aria-expanded={expanded.includes(entry.id)} aria-controls={`allocations-${entry.id}`} onclick={() => expanded = expanded.includes(entry.id) ? expanded.filter(id => id !== entry.id) : [...expanded, entry.id]}><Icon name="chevron" size={16} /></Button></td>
 							<td class="cell--nowrap entry-date">{ledgerDate(entry.date)}{#if entry.time}<span class="cell__sub">{entry.time}</span>{/if}</td>
 							<td class="row-identity entry-name"><a href="{base}/{entry.id}">{entry.counterparty.name}</a>{#if entry.bankId}<span class="cell__sub">{entry.bankId}</span>{/if}</td>
@@ -53,8 +57,9 @@
 							<td class="cell--num entry-balance">{entry.balanceMinor === null ? '—' : fmtMoney(entry.balanceMinor)}</td>
 							<td class="entry-owner"><OwnerChip members={entry.responsibles} /></td>
 							<td class="entry-status"><StatusBadge status={entry.status} />{#if entry.suppressed}<span class="cell__sub">Notifications suppressed</span>{/if}</td>
-						</tr>
+						</MobileRow>
 						{#if expanded.includes(entry.id)}
+							<!-- svelte-ignore a11y_no_redundant_roles (Mobile CSS changes table display.) -->
 							<tr role="row" class="list-detail" id={`allocations-${entry.id}`}><td colspan="7">
 								<ul class="allocation-list" aria-label="Purpose allocations">
 									{#each entry.allocations as allocation (allocation.purposeId)}

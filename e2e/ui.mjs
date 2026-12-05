@@ -184,10 +184,11 @@ await withWorker(async () => {
  await page.goto(`${ORIGIN}/org/demo-jakarta/purposes/1`);
  await page.getByRole('heading', { name: 'DEMO: workshop supplies', exact: true }).waitFor();
  await page.getByRole('button', { name: 'Change responsible members', exact: true }).click();
-  const responsibleChoice = page.locator('[role=checkbox][id^=responsible-]').first();
- const beforeResponsible = await responsibleChoice.getAttribute('aria-checked');
+ await page.locator('#purpose-responsibles').click();
+ const responsibleChoice = page.locator('[data-slot=command-item][data-checked]').first();
+ const beforeResponsible = await responsibleChoice.getAttribute('data-checked');
  await responsibleChoice.click();
- check('purpose responsibility checkboxes hydrate and toggle', await responsibleChoice.getAttribute('aria-checked') !== beforeResponsible);
+ check('purpose responsibility picker hydrates and toggles', await responsibleChoice.getAttribute('data-checked') !== beforeResponsible);
  await page.goto(`${ORIGIN}/org/demo-jakarta/transactions`);
 
  // ------------------------------------------------------- menus + avatar
@@ -229,10 +230,11 @@ await withWorker(async () => {
 		await page.goto(`${ORIGIN}/org/demo-jakarta/transactions/1`);
 		check(
 			'detail page shows its allocated purposes',
-			(await page.locator('input[name="alloc_purpose[]"]').evaluateAll((inputs) => inputs.map((input) => input.value))).includes('DEMO: workshop supplies') &&
+			await page.getByRole('link', { name: 'DEMO: workshop supplies', exact: true }).isVisible() &&
 				(await page.getByText(/Needs details/).count()) >= 1,
 			'detail content missing'
 		);
+		await page.getByRole('button', { name: 'Edit allocations', exact: true }).click();
 		const labelAudit = await page.evaluate(() =>
 			[...document.querySelectorAll('label')].map((label) => `${label.getAttribute('for') ?? '?'}=${(label.textContent ?? '').trim()}`)
 		);
