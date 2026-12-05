@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { brandedEmailHtml } from '#lib/server/email_layout.ts';
 import { digestMessage, explainMessage } from '#lib/server/notification_mail.ts';
-import { orgInitials } from '#lib/brand/initials.ts';
 
 const org = { name: 'AWS User Group Indonesia', slug: 'aws-ug-id' };
 const recipient = { email: 'member@example.test', name: 'Member', invited: false };
@@ -34,12 +33,5 @@ describe('branded email shell', () => {
 		expect(mail.body).toContain(`${base}/org/aws-ug-id/transactions/3`);
 		expect(mail.html).toContain('Your weekly digest');
 		expect(mail.html).toContain('border-top:3px solid #b45309');
-	});
-
-	it('derives initials from the first two significant words', () => {
-		expect(orgInitials('AWS User Group Indonesia')).toBe('AU');
-		expect(orgInitials('The Jakarta Python Meetup')).toBe('JP');
-		expect(orgInitials('Jakarta — synthetic demo')).toBe('JS');
-		expect(orgInitials('   ')).toBe('?');
 	});
 });

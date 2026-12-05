@@ -1,5 +1,6 @@
 import { tenantContext, type CtxEvent, type LoginState, type MemberRow, type OrgRow, type RoleRow, type TenantContext } from './auth';
 import { qAll } from './db';
+import { orgLogoUrl } from './org_logo';
 import { myWork, myWorkTotal } from './my_work';
 import type { ExpenseReview } from './expense_reviews';
 
@@ -16,7 +17,8 @@ import type { ExpenseReview } from './expense_reviews';
 // fixed-size `myWork` pipeline. Total queries are `3 + k * c` for `k`
 // organizations, independent of transaction volume.
 
-export interface OrgRef { id: number; slug: string; name: string }
+/** `logoUrl` is the relative public logo path, or null. */
+export interface OrgRef { id: number; slug: string; name: string; logoUrl: string | null }
 export interface OrgWorkCount extends OrgRef { myWorkCount: number }
 
 export type WorkItemKind = 'explain' | 'ready' | 'review' | 'import' | 'waiting';
@@ -125,7 +127,7 @@ function itemsOf(org: OrgRef, work: OrgWork): CrossOrgWorkItem[] {
 export async function crossOrgWork(login: LoginState): Promise<CrossOrgWork> {
 	const contexts = await userTenantContexts(login);
 	const groups = await Promise.all(contexts.map(async (ctx): Promise<OrgWorkGroup> => {
-		const org: OrgRef = { id: ctx.org.id, slug: ctx.org.slug, name: ctx.org.name };
+		const org: OrgRef = { id: ctx.org.id, slug: ctx.org.slug, name: ctx.org.name, logoUrl: orgLogoUrl(ctx.org) };
 		// Same gate as the org's My work page and its badge.
 		if (!ctx.can('ViewTransactions') && !ctx.can('ExplainOwnActions')) return { org, work: null, myWorkCount: 0, items: [] };
 		const work = await myWork(ctx);

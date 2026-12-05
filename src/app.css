@@ -2816,10 +2816,6 @@ dl.facts dd {
 	overflow-wrap: anywhere;
 }
 
-.consent-orgs .monogram {
-	--monogram-size: 22px;
-}
-
 .consent-coverage__body {
 	margin: 12px 0 0;
 	color: var(--text-secondary);
@@ -2908,10 +2904,6 @@ dl.facts dd {
 
 .work-org {
 	gap: 10px;
-}
-
-.work-org .monogram {
-	--monogram-size: 26px;
 }
 
 .work-org h2 {

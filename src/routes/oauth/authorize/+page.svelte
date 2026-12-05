@@ -4,7 +4,8 @@
 	import AuthFrame from '#lib/components/AuthFrame.svelte';
 	import BrandMark from '#lib/components/BrandMark.svelte';
 	import Icon from '#lib/components/Icon.svelte';
-	import { orgInitials } from '#lib/brand/initials.ts';
+	import { initials } from '#lib/components/list/helpers.ts';
+	import OrgAvatar from '#lib/components/OrgAvatar.svelte';
 	import { CONSENT_FINE_PRINT, CONSENT_NEVER, consentCoverage, scopeLabels } from '#lib/consent.ts';
 	import { guard, submit } from '#lib/forms.ts';
 	import type { PageData } from './$types';
@@ -21,7 +22,7 @@
 	<div class="consent-handshake" aria-hidden="true">
 		<BrandMark size={40} />
 		<span class="consent-handshake__dots"><i></i><i></i><i></i><i></i></span>
-		<span class="consent-handshake__client">{orgInitials(data.clientName).slice(0, 1)}</span>
+		<span class="consent-handshake__client">{initials(data.clientName).slice(0, 1)}</span>
 	</div>
 	<h1>Connect {data.clientName} to PocketTrail</h1>
 	<div class="consent-who">
@@ -51,7 +52,7 @@
 		{#if data.organizations.length}
 			<ul class="consent-orgs" aria-label="Your organizations today">
 				{#each data.organizations as org (org.slug)}
-					<li><span class="monogram" aria-hidden="true">{orgInitials(org.name)}</span>{org.name}</li>
+					<li><OrgAvatar name={org.name} logoUrl={org.logoUrl} size={22} />{org.name}</li>
 				{/each}
 			</ul>
 		{:else}

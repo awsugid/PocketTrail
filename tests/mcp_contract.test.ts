@@ -18,11 +18,12 @@ const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
 
 async function setup() {
 	const { db } = testDatabase(), url = new URL('https://finance.example.test/mcp');
-	const env = { DB: db, SECRET_SESSION_KEY: 'test-session-key-with-at-least-32-characters', MCP_OAUTH_CLIENTS: JSON.stringify([{ clientId: 'AI', name: 'Test', redirectUris: ['https://client.example.test/callback'], scopes: SCOPES }]) };
+	const env = { DB: db, APP_ORIGIN: 'https://finance.example.test', SECRET_SESSION_KEY: 'test-session-key-with-at-least-32-characters', MCP_OAUTH_CLIENTS: JSON.stringify([{ clientId: 'AI', name: 'Test', redirectUris: ['https://client.example.test/callback'], scopes: SCOPES }]) };
 	const T0 = Date.parse('2026-01-05T03:00:00Z');
 	const sql = [
 		"INSERT INTO users(id,email,name,created_at) VALUES('u','u@example.test','User',0),('x','x@example.test','Other',0)",
 		"INSERT INTO organizations(id,slug,name,created_at) VALUES(1,'alpha','Alpha',0),(2,'beta','Beta',0),(3,'gamma','Gamma',0)",
+		`UPDATE organizations SET logo_key='org-logos/1/${'ab'.repeat(32)}.png' WHERE id=1`,
 		`INSERT INTO roles(id,org_id,name,permissions) VALUES(1,1,'Approver','["ViewTransactions","DocumentTransactions","ApproveTransactions"]'),(2,2,'Member','["ViewTransactions"]'),(3,3,'Admin','["ViewTransactions","DocumentTransactions","ApproveTransactions"]')`,
 		"INSERT INTO memberships(id,org_id,user_id,role_id,handle,created_at) VALUES(1,1,'u',1,'u',0),(2,2,'u',2,'u',0),(3,3,'x',3,'x',0),(5,2,'x',2,'x',0),(6,1,'x',1,'x',0)",
 		"INSERT INTO pockets(id,org_id,name,opening_balance_minor,owner_membership_id) VALUES(1,1,'A pocket',5000,6),(2,2,'B pocket',0,5),(3,3,'C pocket',0,3)",
@@ -131,6 +132,8 @@ describe('multi-organization OAuth connection', () => {
 		const { client } = await setup(), c = await client('all');
 		const organizations = await callValid(c, 'list_organizations');
 		expect(organizations.data.organizations.map((o: any) => o.slug)).toEqual(['alpha', 'beta']);
+		// logoUrl is optional and absolute: present only for the organization that has a logo.
+		expect(organizations.data.organizations.map((o: any) => o.logoUrl)).toEqual([`https://finance.example.test/org-logo/1/${'ab'.repeat(32)}.png`, undefined]);
 
 		const summary = await callValid(c, 'finance_summary');
 		expect(summary.data.organizations.map((o: any) => o.org.slug)).toEqual(['alpha', 'beta']);

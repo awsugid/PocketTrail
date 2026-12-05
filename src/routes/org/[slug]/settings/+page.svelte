@@ -3,6 +3,7 @@
 	import Empty from '#lib/components/Empty.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
+	import OrgAvatar from '#lib/components/OrgAvatar.svelte';
 	import OrgShell from '#lib/components/OrgShell.svelte';
 	import SettingsHeader from '#lib/components/settings/SettingsHeader.svelte';
 	import SettingsIcon, { type SettingsIconName } from '#lib/components/settings/SettingsIcon.svelte';
@@ -40,6 +41,15 @@
 	const rows = $derived<IndexRow[]>(
 		(
 			[
+				{
+					key: 'organization',
+					href: `${base}/organization`,
+					title: 'Organization',
+					detail: 'Organization logo shown in the app, invitations and emails',
+					icon: 'org',
+					pills: [data.shell.org.logoUrl ? { text: 'Logo set', tone: 'approved' as const } : { text: 'No logo', tone: 'muted' as const }],
+					show: s.can.organization
+				},
 				{
 					key: 'pockets',
 					href: `${base}/pockets`,
@@ -200,9 +210,7 @@
 
 		<section class="panel workspace-card" aria-label="Workspace details">
 			<div class="workspace-card__inner">
-				<span class="settings-index__icon" aria-hidden="true">
-					<Icon name="org" size={18} />
-				</span>
+				<OrgAvatar name={data.shell.org.name} logoUrl={data.shell.org.logoUrl} size={36} />
 				<div class="rows__main">
 					<strong>{data.shell.org.name}</strong>
 					<span class="rows__sub">

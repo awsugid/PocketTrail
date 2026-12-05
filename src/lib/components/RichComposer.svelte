@@ -10,6 +10,7 @@
 	// the same name posts the Markdown source; after hydration the rich
 	// surface replaces it. Toolbar + Markdown shortcuts + @mention autocomplete.
 	import { renderMarkdown } from '#lib/markdown.ts';
+	import { initials } from './list/helpers';
 		import { membershipMentionKey, publicMentionHandle } from '#lib/mentions.ts';
 	import { List, ListOrdered, Quote, Code, Link, Send } from '@lucide/svelte';
 	const icons = { ul: List, ol: ListOrdered, quote: Quote, code: Code, link: Link } as const;
@@ -187,7 +188,6 @@
 	const optionId = (member: Member) => `${mentionListId}-${member.id}`;
 	// Keep provider subjects out of both picker labels and stored text.
 	const publicHandle = publicMentionHandle;
-	const initials = (name: string) => name.match(/[\p{L}\p{N}]+/gu)?.slice(0, 2).map(part => Array.from(part)[0]?.toUpperCase()).join('');
 	const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 	let mentionQuery = $state('');
 	let mentionIndex = $state(0);

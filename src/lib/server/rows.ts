@@ -20,6 +20,15 @@ export interface OrgRow {
 	created_at: number;
 	creator_membership_id: number | null;
 	income_explanation_role_id: number | null;
+	/** R2 key of the organization logo; null when none is set (org_logo.ts). */
+	logo_key: string | null;
+	logo_content_type: string | null;
+	logo_filename: string | null;
+	logo_size_bytes: number | null;
+	logo_width: number | null;
+	logo_height: number | null;
+	logo_updated_at: number | null;
+	logo_updated_by: string | null;
 }
 
 export interface RoleRow {

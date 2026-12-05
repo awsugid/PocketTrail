@@ -85,6 +85,7 @@ const SUITES = [
 	{ name: 'ui', group: 'e2e', command: ['node', 'e2e/ui.mjs'], describe: 'rendered UI at several viewports (Playwright)' },
 	{ name: 'redesign', group: 'e2e', command: ['node', 'e2e/redesign.mjs'], describe: 'whole-expense review flow and responsive screenshots (Playwright)' },
 	{ name: 'mentions', group: 'e2e', command: ['node', 'e2e/mentions.mjs'], describe: 'discussion @-mention picker and notifications (Playwright)' },
+	{ name: 'org-logo', group: 'e2e', command: ['node', 'e2e/org-logo.mjs'], describe: 'organization logo upload/replace/remove, public image route, shell and switcher (Playwright)' },
 	{ name: 'email-history', group: 'e2e', command: ['node', 'e2e/email-history.mjs'], describe: 'email history list, preview and permissions (Playwright)' }
 ];
 
@@ -300,7 +301,7 @@ for (const suite of chosen) {
 
 // Keep the screenshots the UI suites wrote, then drop the shared workspace.
 if (workspace) {
-	for (const dir of ['ui', 'redesign']) {
+	for (const dir of ['ui', 'redesign', 'org-logo']) {
 		const from = join(workspace, '.wrangler', dir);
 		if (existsSync(from)) cpSync(from, join(results_dir, 'screenshots', dir), { recursive: true });
 	}

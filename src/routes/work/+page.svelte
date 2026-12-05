@@ -1,9 +1,9 @@
 <script lang="ts">
 	import AccountShell from '#lib/components/AccountShell.svelte';
 	import Empty from '#lib/components/Empty.svelte';
+	import OrgAvatar from '#lib/components/OrgAvatar.svelte';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
-	import { orgInitials } from '#lib/brand/initials.ts';
 	import { fmtDate } from '#lib/fmt.ts';
 	import { fmtMoney } from '#lib/money.ts';
 	import type { PageData } from './$types';
@@ -31,7 +31,7 @@
 		{#each data.groups as group (group.org.id)}
 			<section class="panel" aria-labelledby="org-{group.org.id}">
 				<div class="panel__head work-org">
-					<span class="monogram" aria-hidden="true">{orgInitials(group.org.name)}</span>
+					<OrgAvatar name={group.org.name} logoUrl={group.org.logoUrl} size={26} />
 					<h2 id="org-{group.org.id}">{group.org.name}</h2>
 					<span class="count" aria-label="{group.myWorkCount} waiting">{group.myWorkCount}</span>
 					<a class="work-org__open" href="/org/{group.org.slug}/actions">Open<span class="visually-hidden"> My work in {group.org.name}</span><Icon name="chevron" size={16} /></a>

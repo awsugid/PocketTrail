@@ -43,7 +43,7 @@ results uses the output names below.
 
 | Tool | Scope | Output (`data` / result) |
 | --- | --- | --- |
-| `list_organizations` | any | `organizations[]` — id, slug, name, role, permissions, `can` |
+| `list_organizations` | any | `organizations[]` — id, slug, name, optional `logoUrl` (absolute URL; omitted when the organization has no logo), role, permissions, `can` |
 | `finance_summary` | `finance:read` | per-organization ledger `summary` (never combined across organizations) |
 | `list_transactions` | `finance:read` | `entries[]`, paging, `selection`, `organizations[]` (+ `summary`/`filterOptions` when one organization) |
 | `transaction_details` | `finance:read` | one transaction with allocations, tags and full `review` |

@@ -7,12 +7,13 @@
 	import BrandMark from './BrandMark.svelte';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import { initials } from './list/helpers';
+	import OrgAvatar from './OrgAvatar.svelte';
 
 	interface Props {
 		user: { name: string; email?: string; picture?: string | null; isPlatformAdmin: boolean };
 		csrfToken: string;
-		org?: { slug: string; name: string; synthetic?: boolean };
-		organizations?: Array<{ slug: string; name: string }>;
+		org?: { slug: string; name: string; logoUrl?: string | null; canManageLogo?: boolean; synthetic?: boolean };
+		organizations?: Array<{ slug: string; name: string; logoUrl?: string | null; role?: string | null }>;
 		/** Bound by OrgShell so the phone menu button can open the sidebar. */
 		navOpen?: boolean;
 		/** The phone drawer is open: everything but the menu button is inert. */
@@ -56,7 +57,7 @@
 	{#if org}
 		<details class="menu" use:menu inert={locked}>
 			<summary class="menu__trigger menu__trigger--bordered" aria-label="Switch organization, current: {org.name}">
-				<Icon name="org" />
+				<OrgAvatar name={org.name} logoUrl={org.logoUrl} size={24} />
 				<span class="menu__label">{org.name}</span>
 				<Icon name="caret" size={14} class="caret" />
 			</summary>
@@ -67,11 +68,18 @@
 						href="/org/{candidate.slug}"
 						aria-current={candidate.slug === org.slug ? 'true' : undefined}
 					>
-						<span class="menu__label">{candidate.name}</span>
+						<OrgAvatar name={candidate.name} logoUrl={candidate.logoUrl} size={30} />
+						<span class="menu__org">
+							<span class="menu__label">{candidate.name}</span>
+							{#if candidate.role}<span class="menu__sub">{candidate.role + (candidate.slug === org.slug && !candidate.logoUrl ? ' · no logo yet' : '')}</span>{/if}
+						</span>
 						{#if candidate.slug === org.slug}<Icon name="check" size={16} class="icon--check" />{/if}
 					</a>
 				{/each}
 				<div class="menu__sep"></div>
+				{#if org.canManageLogo && !org.logoUrl}
+					<a class="menu__item" href="/org/{org.slug}/settings/organization"><Icon name="upload" size={16} />Add a logo for {org.name}</a>
+				{/if}
 				<a class="menu__item" href="/orgs"><Icon name="inventory" size={16} />All organizations</a>
 			</div>
 		</details>
@@ -108,3 +116,21 @@
 		</div>
 	</details>
 </header>
+
+<style>
+	.menu__org {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		line-height: 1.25;
+	}
+
+	.menu__sub {
+		overflow: hidden;
+		color: var(--text-secondary);
+		font-size: 12px;
+		font-weight: 400;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+</style>

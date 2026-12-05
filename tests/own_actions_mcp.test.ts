@@ -114,6 +114,14 @@ describe('historical exemption and invite mail',()=>{
  expect(await db.prepare('SELECT status FROM purposes WHERE id=1').first()).toEqual({status:'pending'});
  await expect(db.prepare("INSERT INTO historical_approval_exemptions(org_id,purpose_id,source_reference,reason,actor_id,created_at) VALUES(2,1,'Row 10','Wrong org','u',0)").run()).rejects.toThrow('Wrong exemption organization');
  });
+ it('restricted invite email carries the organization logo only when it has one',()=>{
+ const row={kind:'assignment',org_name:'One',org_slug:'one',email:'u@example.test',name:'User',invited:1,role_permissions:'["ExplainOwnActions"]',transaction_id:1};
+ const key=`org-logos/1/${'cd'.repeat(32)}.webp`;
+ const withLogo=messageFor({kind:'assignment',rows:[{...row,org_logo_key:key}]} as any,'https://finance.example.test');
+ expect(withLogo.html).toContain(`<img src="https://finance.example.test/org-logo/1/${'cd'.repeat(32)}.webp"`);
+ const without=messageFor({kind:'assignment',rows:[{...row,org_logo_key:null}]} as any,'https://finance.example.test');
+ expect(without.html).not.toMatch(/<img/i); expect(without.html).toContain('>O</td>');
+ });
  it('restricted invite email requests purpose, links only to Actions, carries no financial details',()=>{
  const mail=messageFor({kind:'assignment',rows:[{org_name:'One',org_slug:'one',email:'u@example.test',name:'User',invited:1,role_permissions:'["ExplainOwnActions"]',transaction_id:1,amount_minor:-999999,counterparty:'Private vendor'}]} as any,'https://finance.example.test');
  expect(mail.body).toContain('Why did these expenses happen?');

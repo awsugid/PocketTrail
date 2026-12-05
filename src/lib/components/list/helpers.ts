@@ -30,7 +30,9 @@ export function ledgerDate(date: string): string {
 	return Number.isNaN(parsed.getTime()) ? date : new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(parsed);
 }
 
-/** Return up to two letter-aware initials, including names with parenthesized qualifiers. */
+/** The one initials rule (people and organizations): the first letter or digit of each of the first
+ * two words, uppercased. "AWS User Group Indonesia" → "AU"; "Alice (Treasurer)" → "AT"; punctuation-only
+ * words such as "&" are skipped; nothing usable → "?". */
 export function initials(name: string): string {
- return name.trim().split(/\s+/).map(part => part.match(/\p{L}/u)?.[0] ?? '').filter(Boolean).slice(0, 2).join('').toUpperCase() || '?';
+	return name.trim().split(/\s+/).map(part => part.match(/[\p{L}\p{N}]/u)?.[0] ?? '').filter(Boolean).slice(0, 2).join('').toUpperCase() || '?';
 }

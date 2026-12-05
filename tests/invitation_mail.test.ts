@@ -52,6 +52,22 @@ describe('durable invitation SMTP delivery', () => {
 		expect(JSON.stringify(database.sqlite.prepare('SELECT * FROM invitation_mail').all())).not.toContain(args.token);
 	});
 
+	it('shows the organization logo (absolute URL) when it has one, and its initials otherwise', async () => {
+		await deliverMail(env, database.db, args);
+		const plain = vi.mocked(sendSmtp).mock.calls[0]![1];
+		expect(plain.html).not.toMatch(/<img/i);
+		expect(plain.html).toContain('>SO</td>');
+
+		const hash = 'ef'.repeat(32);
+		database.sqlite.prepare('UPDATE organizations SET logo_key=? WHERE id=1').run(`org-logos/1/${hash}.svg`);
+		database.sqlite.prepare("UPDATE invitation_mail SET status='pending'").run();
+		await deliverMail(env, database.db, args);
+		const branded = vi.mocked(sendSmtp).mock.calls[1]![1];
+		expect(branded.html).toContain(`<img src="${args.baseUrl}/org-logo/1/${hash}.svg"`);
+		expect(branded.html!.match(/<img /g)).toHaveLength(1);
+		expect(branded.html).not.toContain('>SO</td>');
+	});
+
 	it('leaves local delivery disabled and does not open a socket', async () => {
 		expect((await deliverMail({ EMAIL_DELIVERY_ENABLED: 'false' }, database.db, args)).disabled).toBe(true);
 		expect(sendSmtp).not.toHaveBeenCalled();

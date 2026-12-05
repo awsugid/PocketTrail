@@ -6,11 +6,12 @@
 	import type { Snippet } from 'svelte';
 	import Icon, { type IconName } from './Icon.svelte';
 	import Topbar from './Topbar.svelte';
+	import OrgAvatar from './OrgAvatar.svelte';
 
 	interface Props {
 		user: { id: string; name: string; email: string; picture: string | null; isPlatformAdmin: boolean };
-		org: { slug: string; name: string; notificationsEnabled: boolean; synthetic: boolean };
-		organizations: Array<{ slug: string; name: string }>;
+		org: { slug: string; name: string; logoUrl?: string | null; role?: string | null; canManageLogo?: boolean; notificationsEnabled: boolean; synthetic: boolean };
+		organizations: Array<{ slug: string; name: string; logoUrl?: string | null; role?: string | null }>;
 		access: { finance: boolean; inventory: boolean; actions?: boolean; document?: boolean };
 		csrfToken: string;
 		active: string;
@@ -104,6 +105,13 @@
 					<Icon name={item.icon} /><span class="sidebar__label">{item.label}</span>{#if item.key === 'actions' && page.data.myWorkCount}<span class="count">{page.data.myWorkCount}</span>{/if}
 				</a>{/snippet}</Tooltip.Trigger><Tooltip.Content>{item.label}</Tooltip.Content></Tooltip.Root></Tooltip.Provider>
 			{/each}
+			<div class="sidebar__org" role="group" aria-label="Current organization: {org.name}">
+				<OrgAvatar name={org.name} logoUrl={org.logoUrl} size={36} />
+				<span class="sidebar__org-text">
+					<strong>{org.name}</strong>
+					<span>{org.role ? `${org.role} · ` : ''}{user.name}</span>
+				</span>
+			</div>
 		</nav>
 
 		{#if navOpen}
@@ -136,3 +144,56 @@
 	</nav>
 	<noscript><nav class="nojs-org-nav" aria-label="Organization navigation">{#if access.finance}<a href="/org/{org.slug}/imports">Imports</a> <a href="/org/{org.slug}/settings">Settings</a> {/if}{#if access.inventory}<a href="/org/{org.slug}/inventory">Inventory</a>{/if}</nav></noscript>
 </div>
+
+<style>
+	.sidebar__org {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin-top: auto;
+		padding: 10px;
+		border-radius: var(--radius-control);
+		background: var(--nav-hover);
+		color: var(--nav-text);
+	}
+
+	.sidebar__org-text {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		font-size: 12px;
+		line-height: 1.3;
+	}
+
+	.sidebar__org-text strong {
+		display: -webkit-box;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		color: #fff;
+		font-size: 13px;
+		font-weight: 650;
+		overflow-wrap: anywhere;
+	}
+
+	.sidebar__org-text span {
+		overflow: hidden;
+		color: var(--nav-muted);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	/* The 64px rail keeps only the logo; the name stays in the top bar. */
+	@media (max-width: 1100px) and (min-width: 801px) {
+		.sidebar__org {
+			justify-content: center;
+			padding: 6px 0;
+			background: none;
+		}
+
+		.sidebar__org-text {
+			display: none;
+		}
+	}
+</style>

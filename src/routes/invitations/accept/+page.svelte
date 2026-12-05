@@ -4,7 +4,7 @@
 	import GoogleSignIn from '#lib/components/GoogleSignIn.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
-	import { orgInitials } from '#lib/brand/initials.ts';
+	import { initials } from '#lib/components/list/helpers.ts';
 	import { fmtMoment } from '#lib/fmt.ts';
 	import { guard, submit } from '#lib/forms.ts';
 	import type { PageData } from './$types';
@@ -24,7 +24,7 @@
 
 <AuthFrame>
 	<div class="invite-hero">
-		<span class="monogram" aria-hidden="true">{orgInitials(inv.orgName)}</span>
+		<span class="monogram" aria-hidden="true">{initials(inv.orgName)}</span>
 		<p class="eyebrow">You're invited to join</p>
 		<h1>{inv.orgName}</h1>
 		{#if inv.inviterName}

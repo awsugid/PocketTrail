@@ -27,6 +27,7 @@ import { fmtDate } from '#lib/fmt.ts';
 import { fmtMoney } from '#lib/money.ts';
 import { nowMs, qAll } from './db';
 import { recordEmail } from './email_log';
+import { orgLogoUrl } from './org_logo';
 import { parseRolePermissions } from './permissions';
 import { counterpartyDisplay } from './ledger';
 import { sendSmtp, smtpConfig, SmtpError, type SmtpConnect, type SmtpMessage } from './smtp';
@@ -304,6 +305,8 @@ export interface OutboxMailRow {
 	invited: number;
 	org_name: string;
 	org_slug: string;
+	/** R2 key of the organization logo (org_logo.ts); null without one. */
+	org_logo_key?: string | null;
 	txn_date: string | null;
 	counterparty: string | null;
 	amount_minor: number | null;
@@ -341,7 +344,8 @@ export function planEmails(rows: readonly OutboxMailRow[], maxEmails = MAX_EMAIL
 
 export function messageFor(job: EmailJob, baseUrl: string): SmtpMessage {
 	const first = job.rows[0]!;
-	const org = { name: first.org_name, slug: first.org_slug };
+	// Absolute so a mail client can fetch it; undefined falls back to the initials monogram.
+	const org = { name: first.org_name, slug: first.org_slug, logoUrl: orgLogoUrl({ logo_key: first.org_logo_key }, baseUrl) ?? undefined };
 	const recipient = { email: first.email, name: first.name, invited: first.invited !== 0 };
 	if (parseRolePermissions(first.role_permissions ?? '[]').has('ExplainOwnActions')) {
 		return explainMessage(org, recipient, baseUrl);
@@ -366,7 +370,7 @@ export function messageFor(job: EmailJob, baseUrl: string): SmtpMessage {
 	return digestMessage(org, recipient, digestTxnIds(first.body, first.org_slug), baseUrl);
 }
 
-const DELIVERABLE_SQL = `SELECT n.id,n.kind,n.to_membership_id,n.transaction_id,n.purpose_id,n.body,n.attempts,u.email,u.name,m.invited,r.permissions AS role_permissions,o.name AS org_name,o.slug AS org_slug,t.txn_date,t.counterparty,t.amount_minor
+const DELIVERABLE_SQL = `SELECT n.id,n.kind,n.to_membership_id,n.transaction_id,n.purpose_id,n.body,n.attempts,u.email,u.name,m.invited,r.permissions AS role_permissions,o.name AS org_name,o.slug AS org_slug,o.logo_key AS org_logo_key,t.txn_date,t.counterparty,t.amount_minor
 FROM notification_outbox n
 JOIN organizations o ON o.id=n.org_id
 JOIN memberships m ON m.id=n.to_membership_id AND m.org_id=o.id

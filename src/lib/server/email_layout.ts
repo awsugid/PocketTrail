@@ -7,7 +7,7 @@
 // co-brands the organization: its name beside an initials monogram, or its
 // uploaded logo when `orgLogoUrl` is given (the only image an email carries).
 
-import { orgInitials } from '#lib/brand/initials.ts';
+import { initials } from '#lib/components/list/helpers.ts';
 
 export function escapeHtml(value: string): string {
 	return value.replace(/[&<>"']/g, (character) => ({
@@ -57,7 +57,7 @@ function orgBadgeHtml(orgName: string, orgLogoUrl?: string): string {
 	if (orgLogoUrl && /^https?:\/\//i.test(orgLogoUrl)) {
 		return `<img src="${escapeHtml(orgLogoUrl)}" width="24" height="24" alt="" style="display:block;width:24px;height:24px;border-radius:6px;border:0;">`;
 	}
-	return `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="border-collapse:separate;"><tr><td width="24" height="24" align="center" valign="middle" bgcolor="${c.trailWash}" style="width:24px;height:24px;border-radius:6px;background-color:${c.trailWash};font-size:10px;line-height:24px;font-weight:700;color:${c.attentionText};font-family:Arial,Helvetica,sans-serif;text-align:center;">${escapeHtml(orgInitials(orgName))}</td></tr></table>`;
+	return `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="border-collapse:separate;"><tr><td width="24" height="24" align="center" valign="middle" bgcolor="${c.trailWash}" style="width:24px;height:24px;border-radius:6px;background-color:${c.trailWash};font-size:10px;line-height:24px;font-weight:700;color:${c.attentionText};font-family:Arial,Helvetica,sans-serif;text-align:center;">${escapeHtml(initials(orgName))}</td></tr></table>`;
 }
 
 function headerHtml(shell: EmailShell): string {

@@ -50,6 +50,35 @@ const rows = () => database.sqlite.prepare('SELECT id,sent_at,attempts,last_erro
 const sentMessages = () => vi.mocked(sendSmtp).mock.calls.map((call) => call[1]);
 
 describe('notification outbox email delivery', () => {
+	const LOGO_KEY = `org-logos/1/${'ab'.repeat(32)}.png`;
+	const LOGO_URL = `${base}/org-logo/1/${'ab'.repeat(32)}.png`;
+
+	it('puts the absolute organization logo in every notification email when the organization has one', async () => {
+		database.sqlite.prepare('UPDATE organizations SET logo_key=? WHERE id=1').run(LOGO_KEY);
+		txn(1); outbox('assignment', 1, 1);
+		outbox('digest', 2, null, 'x /org/synthetic/transactions/1\n');
+		outbox('mention', 3, 1);
+		expect(await deliverOutbox(env, database.db, 1, base)).toEqual({ sent: 3, failed: 0, disabled: false });
+		const messages = sentMessages();
+		expect(messages).toHaveLength(3);
+		for (const message of messages) {
+			expect(message.html!.match(/<img /g)).toHaveLength(1);
+			expect(message.html).toContain(`<img src="${LOGO_URL}"`);
+			expect(message.html).not.toContain('>SO</td>');
+			expect(message.body).not.toContain('org-logo');
+		}
+	});
+
+	it('falls back to the initials monogram, with no image, when the organization has no logo', async () => {
+		txn(1); outbox('assignment', 1, 1);
+		outbox('digest', 2, null, 'x /org/synthetic/transactions/1\n');
+		await deliverOutbox(env, database.db, 1, base);
+		for (const message of sentMessages()) {
+			expect(message.html).not.toMatch(/<img/i);
+			expect(message.html).toContain('>SO</td>');
+		}
+	});
+
 	it('batches assignment rows into one email per recipient with financial details and links', async () => {
 		for (const id of [1, 2, 3]) { txn(id, id === 2 ? 2_500_000 : -1_500_000); outbox('assignment', 1, id); }
 		txn(4); outbox('assignment', 2, 4);

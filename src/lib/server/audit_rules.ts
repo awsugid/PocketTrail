@@ -59,7 +59,7 @@ function opaqueHex(seg: string | undefined): boolean {
 }
 
 const TXN_VERBS = ['details', 'submit', 'approve', 'request-changes', 'comments', 'documents', 'suppress', 'unsuppress'];
-const SETTINGS_HEADS = ['mappings', 'pockets', 'members', 'roles', 'notifications', 'role-templates', 'invitations', 'income-role'];
+const SETTINGS_HEADS = ['organization', 'mappings', 'pockets', 'members', 'roles', 'notifications', 'role-templates', 'invitations', 'income-role'];
 
 /** The bounded set of org route shapes after the slug segment. Every dynamic
  * resource id must be numeric; the slug itself is redacted by the caller. */
@@ -142,6 +142,8 @@ export function actionLabel(action: string): string {
 		case 'member.role_changed': return 'Member role changed';
 		case 'notifications.settings_changed': return 'Notification settings changed';
 		case 'org.created': return 'Organization created';
+		case 'org.logo_changed': return 'Organization logo changed';
+		case 'org.logo_removed': return 'Organization logo removed';
 		case 'org.roles': return 'Roles changed';
 		case 'role.created': return 'Role created';
 		case 'role.updated': return 'Role updated';
@@ -232,6 +234,7 @@ export function targetLabel(target: string): string {
 		if (at(1) === 'members' && rest.length === 4) return `Member ${id(at(2))} · ${at(3)}`;
 		if (at(1) === 'mappings' && rest.length === 2) return 'Actor mappings';
 		if (at(1) === 'mappings' && rest.length === 4) return `Actor mapping ${id(at(2))} · delete`;
+		if (at(1) === 'organization' && rest.length === 2) return 'Organization logo';
 		if (at(1) === 'pockets' && rest.length === 2) return 'Pockets';
 		if (at(1) === 'notifications') return 'Notification settings';
 		if (at(1) === 'invitations' && rest.length === 2) return 'Invitations';

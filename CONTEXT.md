@@ -8,6 +8,13 @@ PocketTrail records community finances and assets for AWS User Group organizers.
 A community unit whose financial records and features are separated from other
 organizations in PocketTrail.
 
+**Organization logo**:
+An optional image (PNG, JPG, WEBP or SVG, up to 1 MB) that identifies an
+organization in the app shell, organization switcher, invitations, emails and MCP
+`list_organizations`; without one, an initials monogram stands in. Its file is public
+to anyone with the link. Changed by members who can manage roles; see
+[ADR 0010](docs/adr/0010-organization-logo.md).
+
 **Membership**:
 A user's participation in a particular organization, with a role assigned within
 that organization; one user can hold memberships in multiple organizations. A

@@ -38,6 +38,7 @@ import {
 	type RoleRow,
 	type TxnRow
 } from './rows';
+import { LOGO_PERMISSION } from './org_logo';
 import { enqueueAssignment } from './txns_notify';
 import { csrfForSecret } from './session';
 import { withdrawInvitedStatements } from './invited';
@@ -105,6 +106,19 @@ export interface InvitationRow {
 	mail_attempts: number | null;
 }
 
+/** What the signed-in member may open in Settings; drives SettingsNav. */
+export function settingsCan(ctx: Pick<TenantContext, 'can'>) {
+	return {
+		roles: ctx.can('ManageRoles'),
+		members: ctx.can('ManageMembers'),
+		mappings: ctx.can('ImportStatements'),
+		notifications: ctx.can('ManageNotifications'),
+		emailHistory: ctx.can('ViewEmailHistory'),
+		aiClients: ctx.can('DocumentTransactions'),
+		organization: ctx.can(LOGO_PERMISSION)
+	};
+}
+
 export async function settingsPageData(ctx: TenantContext, url: URL) {
 	const db = ctx.db;
 	const org = await orgBySlug(db, ctx.org.slug);
@@ -127,14 +141,7 @@ export async function settingsPageData(ctx: TenantContext, url: URL) {
 		[org.id]
 	);
 
-	const can = {
-		roles: ctx.can('ManageRoles'),
-		members: ctx.can('ManageMembers'),
-		mappings: ctx.can('ImportStatements'),
-		notifications: ctx.can('ManageNotifications'),
-				emailHistory: ctx.can('ViewEmailHistory'),
-				aiClients: ctx.can('DocumentTransactions')
-	};
+	const can = settingsCan(ctx);
 
 	const roleTemplates = can.roles
 		? await qAll<RoleTemplateRow>(db, 'SELECT * FROM role_templates ORDER BY name')

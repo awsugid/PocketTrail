@@ -208,8 +208,8 @@ export const TOOLS: ToolContract[] = [
 	},
 	{
 		name: 'list_organizations', scope: null, kind: 'read', input: {},
-		description: 'List the organizations this connection covers (joined, non-removed memberships, evaluated live): id, slug, name, your role and permissions summary (permissions list; can.read/document/approve). Writes also need the matching OAuth scope. ' + ORG_NOTE,
-		output: read(s.object({ organizations: s.array(s.object({ id: s.int(), slug: s.string(), name: s.string(), role: s.nullable(s.string()), permissions: s.array(s.string()), can: s.object({ read: s.boolean(), document: s.boolean(), approve: s.boolean() }) })) }))
+		description: 'List the organizations this connection covers (joined, non-removed memberships, evaluated live): id, slug, name, optional logoUrl (absolute, omitted without a logo), your role and permissions summary (permissions list; can.read/document/approve). Writes also need the matching OAuth scope. ' + ORG_NOTE,
+		output: read(s.object({ organizations: s.array(s.object({ id: s.int(), slug: s.string(), name: s.string(), logoUrl: s.optional(s.string({ description: 'Absolute public URL of the organization logo (PNG, JPG, WEBP or SVG); omitted when the organization has none.' })), role: s.nullable(s.string()), permissions: s.array(s.string()), can: s.object({ read: s.boolean(), document: s.boolean(), approve: s.boolean() }) })) }))
 	},
 	...(['approve_expense', 'request_expense_changes'] as const).map((name): ToolContract => ({
 		name, scope: 'purposes:write', kind: 'write', needs: 'ApproveTransactions', description: decisionDescription,

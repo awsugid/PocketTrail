@@ -468,7 +468,7 @@ await withWorker(async () => {
 		check(
 			'settings overview links each section once, with status',
 			(await page.locator('h1').count()) === 1 &&
-				(await page.locator('nav[aria-label="Settings status"] a[href*="/settings/"]').count()) === 7 &&
+				(await page.locator('nav[aria-label="Settings status"] a[href*="/settings/"]').count()) === 8 &&
 					(await page.locator('nav[aria-label="Settings sections"] a[aria-current="page"]').innerText()).trim() === 'Overview' &&
 					(await page.getByRole('region', { name: 'AI assistants' }).count()) === 1,
 			String(await page.locator('nav[aria-label="Settings status"] a').count())

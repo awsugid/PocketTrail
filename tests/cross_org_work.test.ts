@@ -99,9 +99,9 @@ describe('cross-org My work', () => {
 		const delta = result.groups.find((g) => g.org.slug === 'delta')!;
 		expect(delta).toMatchObject({ work: null, myWorkCount: 0, items: [] });
 		expect(result.orgs).toEqual([
-			{ id: 1, slug: 'alpha', name: 'Alpha', myWorkCount: 1 },
-			{ id: 2, slug: 'beta', name: 'Beta', myWorkCount: 0 },
-			{ id: 4, slug: 'delta', name: 'Delta', myWorkCount: 0 }
+			{ id: 1, slug: 'alpha', name: 'Alpha', logoUrl: null, myWorkCount: 1 },
+			{ id: 2, slug: 'beta', name: 'Beta', logoUrl: null, myWorkCount: 0 },
+			{ id: 4, slug: 'delta', name: 'Delta', logoUrl: null, myWorkCount: 0 }
 		]);
 		expect(result.total).toBe(1);
 	});

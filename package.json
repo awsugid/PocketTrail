@@ -20,6 +20,7 @@
 		"test:redesign": "node e2e/redesign.mjs",
 		"test:mentions": "node e2e/mentions.mjs",
 		"test:email-history": "node e2e/email-history.mjs",
+		"test:org-logo": "node e2e/org-logo.mjs",
 		"preview:approval": "node scripts/preview-approval.mjs",
 		"db:migrate:local": "wrangler d1 migrations apply DB --local",
 		"db:seed:local": "wrangler d1 execute DB --local --file tests/fixtures/seed.sql",

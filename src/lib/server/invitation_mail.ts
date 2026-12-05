@@ -8,6 +8,7 @@ import { sendSmtp, smtpConfig, SmtpError, type SmtpEnv } from './smtp';
 import type { SmtpConnect } from './smtp';
 import { invitationMessage } from './invitation_email';
 import { recordEmail } from './email_log';
+import { orgLogoUrl } from './org_logo';
 
 export interface MailEnv extends SmtpEnv {
 	EMAIL_DELIVERY_ENABLED?: string;
@@ -96,9 +97,9 @@ export async function deliverMail(
 				: null
 		};
 	}
-	const invitation = await qOne<{ org_id: number; email: string; org_name: string; role_name: string; expires_at: number }>(
+	const invitation = await qOne<{ org_id: number; email: string; org_name: string; org_logo_key: string | null; role_name: string; expires_at: number }>(
 		db,
-		"SELECT i.org_id,i.email,o.name AS org_name,r.name AS role_name,i.expires_at FROM invitations i JOIN organizations o ON o.id=i.org_id JOIN roles r ON r.id=i.role_id AND r.org_id=i.org_id JOIN invitation_mail im ON im.invitation_id=i.id WHERE i.id=?1 AND im.token_hash=?2 AND im.status='pending' AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>?3",
+		"SELECT i.org_id,i.email,o.name AS org_name,o.logo_key AS org_logo_key,r.name AS role_name,i.expires_at FROM invitations i JOIN organizations o ON o.id=i.org_id JOIN roles r ON r.id=i.role_id AND r.org_id=i.org_id JOIN invitation_mail im ON im.invitation_id=i.id WHERE i.id=?1 AND im.token_hash=?2 AND im.status='pending' AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>?3",
 		[args.invitationId, tokenHash, nowMs()]
 	);
 	if (!invitation) return { sent: false, disabled: false, error: 'This invitation is no longer available.' };
@@ -113,6 +114,7 @@ export async function deliverMail(
 	const message = invitationMessage({
 			email: invitation.email,
 			organization: invitation.org_name,
+			orgLogoUrl: orgLogoUrl({ logo_key: invitation.org_logo_key }, args.baseUrl) ?? undefined,
 			role: invitation.role_name,
 			expiresAt: invitation.expires_at,
 			acceptUrl: `${args.baseUrl}/invitations/accept?token=${encodeURIComponent(args.token)}`
