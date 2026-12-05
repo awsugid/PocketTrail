@@ -1,8 +1,10 @@
-export type Status = 'needs_details' | 'pending_review' | 'approved' | 'changes_requested' | 'complete';
+import { statusLabel, type TransactionStatus } from '../../review_rules';
+
+export type Status = TransactionStatus;
+const STATUS_ORDER: Status[] = ['needs_details', 'pending_review', 'approved', 'complete', 'changes_requested'];
 export const statuses = [
 	{ value: 'needs_action', label: 'Needs your action' }, { value: '', label: 'All' },
-	{ value: 'needs_details', label: 'Needs details' }, { value: 'pending_review', label: 'Pending review' },
-	{ value: 'approved', label: 'Approved' }, { value: 'complete', label: 'Complete' }, { value: 'changes_requested', label: 'Changes requested' }
+	...STATUS_ORDER.map((value) => ({ value, label: statusLabel(value) }))
 ];
 
 export function filterHref(url: URL, key: string, value: string, toggle = false): string {

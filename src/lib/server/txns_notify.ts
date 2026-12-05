@@ -12,7 +12,7 @@
 // queued here are emailed when the caller runs scheduleDelivery.
 
 import { extractMentions, membershipMentionKey } from '#lib/mentions.ts';
-import { documentationOwed, incomeComplete, incomeRecipients } from '#lib/domain.ts';
+import { incomeComplete, incomeRecipients, isIncome, legacyDocumentationOwed } from '#lib/domain.ts';
 import { shouldNotify } from '#lib/notify_rules.ts';
 import { permissionsFor, type Permission } from './permissions';
 import { exec, nowMs, qOne } from './db';
@@ -149,7 +149,7 @@ export async function enqueueMentions(
 	t: TxnRow,
 	body: string
 ): Promise<void> {
-	const incomeRecps = t.amount_minor > 0 ? await incomeRecipientsFor(db, org, mems, t) : [];
+	const incomeRecps = isIncome(t.amount_minor) ? await incomeRecipientsFor(db, org, mems, t) : [];
 	const cands: MentionCand[] = mems
 		.filter((m) => memActive(m) && m.user_id !== authorUserId)
 		.filter((m) => incomeRecps.includes(m.id) || hasPermission(mems, roles, m, 'ViewTransactions'))
@@ -168,14 +168,13 @@ export async function enqueueAssignment(
 	roles: readonly RoleRow[],
 	t: TxnRow
 ): Promise<void> {
-	if (t.amount_minor > 0) {
+	if (isIncome(t.amount_minor)) {
 		if (incomeComplete(t.explanation)) return;
 		await enqueueFor(db, org, mems, t, await incomeRecipientsFor(db, org, mems, t), 'assignment');
 		return;
 	}
 	const evidence = await evidenceOf(db, t.id);
-	const complete = t.explanation.trim() !== '' && (evidence.length > 0 || t.evidence_unavailable_reason.trim() !== '');
-	if (!documentationOwed(t.status, complete)) return;
+	if (!legacyDocumentationOwed({ amountMinor: t.amount_minor, explanation: t.explanation, evidenceCount: evidence.length, evidenceUnavailableReason: t.evidence_unavailable_reason, status: t.status })) return;
 	const recipientIds = new Set<number>();
 	if (t.responsible_membership_id !== null) recipientIds.add(t.responsible_membership_id);
 	for (const split of await splitsOf(db, t.id)) {

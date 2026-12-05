@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-	aggregatePurposeStatuses,
 	allocationExact,
 	allocationRemainder,
 	effectiveResponsibles,
-	mayApprovePurpose,
 	purposeKindOf,
 	purposeReady,
 	validateAllocations
@@ -71,24 +69,5 @@ describe('effective responsibility', () => {
 		expect(effectiveResponsibles(null, [1, 2], 3)).toEqual([1, 2]);
 		expect(effectiveResponsibles(null, [], 3)).toEqual([3]);
 		expect(effectiveResponsibles(null, [], null)).toEqual([]);
-	});
-});
-
-describe('approval exclusion', () => {
-	it('denies current and historical responsibles only', () => {
-		expect(mayApprovePurpose([1], [2], 3)).toBe(true);
-		expect(mayApprovePurpose([1], [2], 1)).toBe(false);
-		expect(mayApprovePurpose([], [9], 9)).toBe(false);
-	});
-});
-
-describe('aggregate purpose statuses', () => {
-	it('approves only when every purpose is approved', () => {
-		expect(aggregatePurposeStatuses(['approved', 'approved']).label).toBe('Approved');
-		expect(aggregatePurposeStatuses(['approved', 'submitted']).label).toBe('Pending review');
-		expect(aggregatePurposeStatuses(['approved', 'changes_requested']).label).toBe('Changes requested');
-		expect(aggregatePurposeStatuses(['pending', 'submitted']).label).toBe('Pending review');
-		expect(aggregatePurposeStatuses(['pending']).label).toBe('Needs details');
-		expect(aggregatePurposeStatuses([]).label).toBe('Unallocated');
 	});
 });

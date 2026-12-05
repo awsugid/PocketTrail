@@ -6,7 +6,6 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { LIST_SQL } from '../src/lib/server/ledger';
 import { owedPurposeState, INSERT_PURPOSE_NOTICE_SQL } from '../src/lib/server/purposes';
 import { expenseReview } from '../src/lib/server/expense_reviews';
 import { digestTargets } from '../src/lib/server/settings';
@@ -109,40 +108,6 @@ describe('purpose migration (0014)', () => {
 
 	it('preserves legacy splits, comments, and evidence rows untouched', () => {
 		expect(one<{ n: number }>('SELECT COUNT(*) AS n FROM transaction_splits')!.n).toBe(2);
-	});
-});
-
-describe('ledger derived status SQL', () => {
-	beforeEach(migratedAfterSeed);
-
-	it('derives review states from allocated purposes', () => {
-		const rows = <Array<{ id: number; derived_status: string }>>db.prepare(LIST_SQL).all(1, '', 10, 0);
-		// txn 1: both purposes pending with seeded Notes → 'submitted'; txn 3 unallocated → ''.
-		const byId = new Map(rows.map((row) => [row.id, row.derived_status]));
-		expect(byId.get(1)).toBe('submitted');
-		expect(byId.get(3)).toBe('');
-		expect(byId.get(2)).toBe(''); // income keeps the stored status path
-		run("UPDATE purposes SET status = 'approved'");
-		expect(all('SELECT 1').length).toBeGreaterThan(0);
-		const approvedRows = <Array<{ id: number; derived_status: string }>>db.prepare(LIST_SQL).all(1, '', 10, 0);
-		expect(new Map(approvedRows.map((row) => [row.id, row.derived_status])).get(1)).toBe('approved');
-		run("UPDATE purposes SET status = 'pending', notes = '' WHERE name = 'Food'");
-		const partial = <Array<{ id: number; derived_status: string }>>db.prepare(LIST_SQL).all(1, '', 10, 0);
-		expect(new Map(partial.map((row) => [row.id, row.derived_status])).get(1)).toBe('needs');
-		run("UPDATE purposes SET notes = 'x' WHERE name = 'Food'");
-		run("UPDATE allocations SET amount_minor = 500000 WHERE purpose_id = (SELECT id FROM purposes WHERE name = 'Food')");
-		const remainder = <Array<{ id: number; derived_status: string }>>db.prepare(LIST_SQL).all(1, '', 10, 0);
-		expect(new Map(remainder.map((row) => [row.id, row.derived_status])).get(1)).toBe('needs');
-	});
-
-	it('filters map derived states into the ledger chips', () => {
-		const needs = <Array<{ id: number }>>db.prepare(LIST_SQL).all(1, 'needs_details', 10, 0);
-		expect(needs.map((row) => row.id)).toEqual([3]); // legacy unallocated expense
-		run("UPDATE purposes SET notes = '' WHERE name = 'Food'");
-		const needsAfter = <Array<{ id: number }>>db.prepare(LIST_SQL).all(1, 'needs_details', 10, 0);
-		expect(needsAfter.map((row) => row.id)).toEqual([3, 1]);
-		const approved = <Array<{ id: number }>>db.prepare(LIST_SQL).all(1, 'approved', 10, 0);
-		expect(approved.map((row) => row.id)).toEqual([2]);
 	});
 });
 

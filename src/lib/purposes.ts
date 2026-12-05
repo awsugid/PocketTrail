@@ -2,11 +2,14 @@
 // to bank transactions. Pure functions only: the server feeds freshly read
 // rows, pages feed drafts, tests feed fixtures.
 
+import { isIncome } from './domain';
+import { statusLabel, statusTone, storedPurposeStatus, type StatusTone } from './review_rules';
+
 export type PurposeKind = 'income' | 'expense';
 
 /** A purpose's kind is fixed by the direction of money it records. */
 export function purposeKindOf(amountMinor: number): PurposeKind {
-	return amountMinor > 0 ? 'income' : 'expense';
+	return isIncome(amountMinor) ? 'income' : 'expense';
 }
 
 export const PURPOSE_KIND_LABELS: Record<PurposeKind, string> = {
@@ -21,23 +24,13 @@ export type PurposeStatus = 'pending' | 'submitted' | 'approved' | 'changes_requ
 export const PURPOSE_STATUSES: readonly PurposeStatus[] = ['pending', 'submitted', 'approved', 'changes_requested'];
 
 export function purposeStatusLabel(status: string, ready: boolean): string {
-	switch (status) {
-		case 'approved':
-			return 'Approved';
-		case 'changes_requested':
-			return 'Changes requested';
-		case 'submitted':
-			return 'Pending review';
-		default:
-			return ready ? 'Ready to submit' : 'Needs details';
-	}
+	const mapped = storedPurposeStatus(status);
+	return mapped === 'needs_details' && ready ? 'Ready to submit' : statusLabel(mapped);
 }
 
-export function purposeStatusTone(status: string, ready: boolean): 'needs' | 'review' | 'approved' | 'changes' {
-	if (status === 'approved') return 'approved';
-	if (status === 'changes_requested') return 'changes';
-	if (status === 'submitted') return 'review';
-	return 'needs';
+export function purposeStatusTone(status: string, ready: boolean): StatusTone {
+	void ready;
+	return statusTone(storedPurposeStatus(status));
 }
 
 /** Documentation gate for one purpose. Expense purposes need evidence OR
@@ -108,22 +101,4 @@ export function effectiveResponsibles(
 	if (allocationResponsible !== null) return [allocationResponsible];
 	if (purposeResponsibles.length > 0) return [...purposeResponsibles];
 	return txnResponsible !== null ? [txnResponsible] : [];
-}
-
-/** Aggregated status of a transaction's purposes, for the transaction view:
- * approved only when every allocated purpose is approved. */
-export function aggregatePurposeStatuses(
-	statuses: readonly string[]
-): { status: string; label: string; tone: 'needs' | 'review' | 'approved' | 'changes' } {
-	if (statuses.length === 0) return { status: 'unallocated', label: 'Unallocated', tone: 'needs' };
-	if (statuses.every((s) => s === 'approved')) return { status: 'approved', label: 'Approved', tone: 'approved' };
-	if (statuses.some((s) => s === 'changes_requested')) return { status: 'changes_requested', label: 'Changes requested', tone: 'changes' };
-	if (statuses.some((s) => s === 'submitted')) return { status: 'submitted', label: 'Pending review', tone: 'review' };
-	return { status: 'pending', label: 'Needs details', tone: 'needs' };
-}
-
-/** Whether a member may approve a purpose: never a current or historical
- * responsible member of that purpose. */
-export function mayApprovePurpose(currentResponsible: readonly number[], historyResponsible: readonly number[], actorMembershipId: number): boolean {
-	return !currentResponsible.includes(actorMembershipId) && !historyResponsible.includes(actorMembershipId);
 }

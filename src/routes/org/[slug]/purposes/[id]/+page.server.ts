@@ -2,7 +2,6 @@ import { requireOrg, actionForm, numericPathId, txnShell } from '#lib/server/txn
 import {
 	purposeDetail,
 	postPurposeMessage,
-	reviewPurpose,
 	savePurposeNotes,
 	setPurposeResponsibles,
 	uploadPurposeEvidence
@@ -73,15 +72,5 @@ export const actions: Actions = {
 		const ctx = await requireOrg(event, event.params.slug);
 		const form = await actionForm(event, ctx.session);
 		return setPurposeResponsibles(ctx, numericPathId(event.params.id), form);
-	},
-	approve: async (event) => {
-		const ctx = await requireOrg(event, event.params.slug);
-		const form = await actionForm(event, ctx.session);
-		return reviewPurpose(ctx, numericPathId(event.params.id), form, false);
-	},
-	requestChanges: async (event) => {
-		const ctx = await requireOrg(event, event.params.slug);
-		const form = await actionForm(event, ctx.session);
-		return reviewPurpose(ctx, numericPathId(event.params.id), form, true);
 	}
 };

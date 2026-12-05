@@ -6,7 +6,7 @@
 
 import { error, redirect } from '@sveltejs/kit';
 import type { D1Database } from '#lib/d1.ts';
-import { ALL_PERMISSIONS, documentationOwed, incomeComplete, incomeRecipients } from '#lib/domain.ts';
+import { ALL_PERMISSIONS, incomeRecipients, isIncome, legacyDocumentationOwed } from '#lib/domain.ts';
 import { parseRupiah, validDate, fmtMoment, fmtTsOrDash as fmtTs } from '#lib/fmt.ts';
 import { digestBody, digestDue } from '#lib/notify_rules.ts';
 import { owedPurposeState } from './purposes';
@@ -825,18 +825,13 @@ export async function digestTargets(
 	}
 	const owed = rows.filter((r) => {
 		if (cutoff !== null && r.txn_date < cutoff) return false;
-		if (r.amount_minor > 0) {
-			return incomeComplete(r.explanation) === false;
-		}
 		// Allocated expenses chase purpose-derived state only (Notes/evidence
 		// gates and purpose responsibility), never the legacy predicates.
-		if (allocatedTxnIds.has(r.id)) {
+		if (!isIncome(r.amount_minor) && allocatedTxnIds.has(r.id)) {
 			return owedTxnIds.has(r.id);
 		}
-		const complete =
-			r.explanation.trim() !== '' &&
-			(r.evidence_count > 0 || r.evidence_unavailable_reason.trim() !== '');
-		return documentationOwed(r.status, complete);
+		// Income and legacy unallocated expenses: the one shared predicate.
+		return legacyDocumentationOwed({ amountMinor: r.amount_minor, explanation: r.explanation, evidenceCount: r.evidence_count, evidenceUnavailableReason: r.evidence_unavailable_reason, status: r.status });
 	});
 
 	// Split-level responsibles chase their own purposes (txn-level inheriting
@@ -881,7 +876,7 @@ export async function digestTargets(
 	for (const r of owed) {
 		const members = mems.map((m) => ({ id: m.id, roleId: m.role_id, active: memActive(m) }));
 		let resps: number[];
-		if (r.amount_minor > 0) {
+		if (isIncome(r.amount_minor)) {
 			resps = incomeRecipients(org.income_explanation_role_id, r.owner_membership_id, members);
 		} else if (allocatedTxnIds.has(r.id)) {
 			// Purpose responsibility routes the chase: allocation overrides, else
@@ -897,7 +892,7 @@ export async function digestTargets(
 		for (const mid of resps) {
 			const m = eligible(mid);
 			if (m === null) continue;
-			if (r.amount_minor > 0 || hasView.get(m.id) === true) {
+			if (isIncome(r.amount_minor) || hasView.get(m.id) === true) {
 				const items = byMem.get(mid) ?? [];
 				if (!items.some((i) => i.txnId === r.id)) {
 					items.push({ txnId: r.id, date: r.txn_date });

@@ -65,13 +65,6 @@ export async function recordOrg(orgs: TxnCtx[], table: 'transactions' | 'purpose
 	return orgs.find((ctx) => ctx.org.id === row?.org_id) ?? null;
 }
 
-export function viewerOf(ctx: TxnCtx) {
-	return {
-		membershipIds: ctx.memberRows.filter((m) => m.user_id === ctx.user.id && m.removed_at === null && !m.invited).map((m) => m.id),
-		reviewer: ctx.can('ApproveTransactions')
-	};
-}
-
 export function orgSummary(ctx: TxnCtx) {
 	const mine = ctx.memberRows.find((m) => m.user_id === ctx.user.id && m.removed_at === null && !m.invited);
 	const role = ctx.roleRows.find((r) => r.id === mine?.role_id);

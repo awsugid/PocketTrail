@@ -6,7 +6,7 @@ import { qAll, qOne } from './db';
 import { counterpartyDisplay } from './ledger';
 import { extractMentions, resolveMentions } from '#lib/mentions.ts';
 import { fmtTs } from '#lib/fmt.ts';
-import { documentationOwed, incomeComplete, runtimeStatus, validateDocumentation, type DomTxn, type DocStatus, type Documentation, type Purpose } from '#lib/domain.ts';
+import { incomeComplete, isIncome, runtimeStatus, validateDocumentation, type DomTxn, type DocStatus, type Documentation, type Purpose } from '#lib/domain.ts';
 import { parseRolePermissions, type Permission } from './permissions';
 
 export interface OrgRow {
@@ -236,15 +236,6 @@ export async function docById(db: D1Database, orgId: number, id: number): Promis
 	return qOne<DocRow>(db, 'SELECT * FROM documents WHERE id = ?1 AND org_id = ?2', [id, orgId]);
 }
 
-export async function historyOf(db: D1Database, txnId: number): Promise<number[]> {
-	const rows = await qAll<{ membership_id: number }>(
-		db,
-		'SELECT membership_id FROM responsible_history WHERE transaction_id = ?1',
-		[txnId]
-	);
-	return rows.map((row) => row.membership_id);
-}
-
 /** Best-effort actor mapping: exact, trimmed, case-insensitive label match
  * within one pocket. */
 /** Whether a mapping label identifies this statement counterparty: the full
@@ -289,14 +280,13 @@ export function decisionOrgFor(mems: readonly MemRow[], roles: readonly RoleRow[
 
 /** Build the domain transaction aggregate from persisted rows. Convention:
  * the bank record is signed, purpose amounts are positive magnitudes summing
- * to abs(bank amount). `exclusions` are membership ids of every historical
- * responsible member (anti self-approval laundering). */
+ * to abs(bank amount). Reviewer eligibility is NOT modelled here: see
+ * expense_reviews.ts, the only place that decides who may approve. */
 export function buildDomTxn(
 	t: TxnRow,
 	splits: readonly SplitRow[],
 	evidence: readonly DocRow[],
-	mems: readonly MemRow[],
-	exclusions: readonly number[]
+	mems: readonly MemRow[]
 ): DomTxn {
 	const mem = (id: number | null | undefined) => (id === null || id === undefined ? null : mems.find((m) => m.id === id) ?? null);
 	const responsible = mem(t.responsible_membership_id);
@@ -326,48 +316,30 @@ export function buildDomTxn(
 		evidenceUnavailableReason: t.evidence_unavailable_reason.trim() === '' ? null : t.evidence_unavailable_reason
 	};
 
-	const exclusionUsers = new Set<string>();
-	for (const id of exclusions) {
-		const m = mem(id);
-		if (m) exclusionUsers.add(m.user_id);
-	}
-
-	const complete = t.amount_minor > 0 ? incomeComplete(t.explanation) : validateDocumentation(previewTxn(t, purposes, documentation)) === null;
+	const complete = isIncome(t.amount_minor) ? incomeComplete(t.explanation) : validateDocumentation(previewTxn(t, purposes, documentation)) === null;
 	const status: DocStatus = runtimeStatus(t.status, complete);
 
 	return {
 		id: String(t.id),
-		direction: t.amount_minor < 0 ? 'out' : 'in',
+		direction: isIncome(t.amount_minor) ? 'in' : 'out',
 		amount: bankMagnitude,
 		date: t.txn_date,
 		purposes,
 		documentation,
-		status,
-		approvalExclusions: exclusionUsers
+		status
 	};
 }
 
 function previewTxn(t: TxnRow, purposes: Purpose[], documentation: Documentation): DomTxn {
 	return {
 		id: String(t.id),
-		direction: t.amount_minor < 0 ? 'out' : 'in',
+		direction: isIncome(t.amount_minor) ? 'in' : 'out',
 		amount: Math.abs(t.amount_minor),
 		date: t.txn_date,
 		purposes,
 		documentation,
-		status: 'draft',
-		approvalExclusions: new Set<string>()
+		status: 'draft'
 	};
-}
-
-/** Persisted-status badge info: documentation still owed by the responsible
- * member (Draft/ChangesRequested domain states). */
-export function rowNeedsDetails(t: Pick<TxnRow, 'amount_minor' | 'explanation' | 'evidence_unavailable_reason' | 'status'>, evidenceCount: number): boolean {
-	if (t.amount_minor > 0) return !incomeComplete(t.explanation);
-	const complete =
-		t.explanation.trim() !== '' &&
-		(evidenceCount > 0 || t.evidence_unavailable_reason.trim() !== '');
-	return documentationOwed(t.status, complete);
 }
 
 /** Mention author/handle resolution for a stored comment body, restricted to

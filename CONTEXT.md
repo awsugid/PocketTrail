@@ -52,18 +52,20 @@ application account.
 _Avoid_: Actor, when referring specifically to the person accountable for details.
 
 **Reviewer**:
-An organization member permitted to approve or request changes to a transaction's
-or purpose's explanation and evidence. A member can be both a reviewer and a
-responsible member.
+An organization member permitted to approve or request changes to a whole expense
+(one bank transaction, one review, one decision). Anyone who is or ever was
+responsible for the expense, directly or through any purpose it was allocated to,
+is not eligible; with no eligible reviewer the expense is blocked, never waived.
+Income needs no review. Purposes carry documentation, not decisions.
 
 **Needs your action**:
-From the viewing member's perspective, a transaction or purpose waiting on them:
+From the viewing member's perspective, a transaction waiting on them:
 as responsible member when details are needed or changes were requested, or as
 reviewer when it is pending review.
 
 **Waiting**:
-From the viewing member's perspective, a transaction or purpose pending review by
-someone else; no action is required from the viewer.
+From the viewing member's perspective, a transaction pending review by someone
+else; no action is required from the viewer.
 
 **Transaction notification suppression**:
 An authorized decision to stop all notifications and summaries concerning a

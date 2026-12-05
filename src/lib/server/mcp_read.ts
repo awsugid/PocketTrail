@@ -1,11 +1,12 @@
 import { error } from '@sveltejs/kit';
+import type { D1Database } from '#lib/d1.ts';
 import { qAll, qOne } from './db';
-import { filteredLedgerPage, counterpartyDisplay, statusLabel } from './ledger';
-import { readListData } from './list_data';
+import { filteredLedgerPage, counterpartyDisplay } from './ledger';
+import { listViewer, readListData, type ListViewer } from './list_data';
+import { statusLabel } from '#lib/review_rules.ts';
 import { expenseReview } from './expense_reviews';
 import { parseListFilters } from './list_filters';
-import { purposeStatusLabel } from '#lib/purposes.ts';
-import { orgArg, orgRef, orgSummary, recordOrg, selectOrgs, viewerOf } from './mcp_orgs';
+import { orgArg, orgRef, orgSummary, recordOrg, selectOrgs } from './mcp_orgs';
 import type { TxnCtx } from './txns';
 import type { Credential } from './mcp';
 
@@ -15,6 +16,21 @@ export const READ_SCOPE: Record<string, string | null> = {
 };
 const PAGE = 50;
 const ID_FILTERS = 'tag, responsible, actor and purpose filters use organization-specific IDs; pass org to use them.';
+
+/** finance_summary payload for one organization: the unfiltered list summary (shared by every credential kind). */
+export async function financeSummaryData(db: D1Database, orgId: number, viewer: ListViewer) {
+	return (await filteredLedgerPage(db, orgId, parseListFilters(new URLSearchParams()), viewer)).summary;
+}
+
+/** transaction_details payload for one organization, or null when the transaction is missing/suppressed there.
+ * One implementation for both OAuth connections and legacy static credentials. */
+export async function transactionDetailData(db: D1Database, orgId: number, id: number, viewer: ListViewer) {
+	const entry = (await readListData(db, orgId, viewer)).entries.find((t) => t.id === id && !t.suppressed);
+	if (!entry) return null;
+	const detail = await qOne<{ explanation: string; revision: number }>(db, 'SELECT explanation,revision FROM transactions WHERE org_id=?1 AND id=?2', [orgId, id]);
+	const tags = await qAll(db, 'SELECT g.id,g.name FROM tags g JOIN transaction_tags tt ON tt.tag_id=g.id AND tt.org_id=g.org_id WHERE tt.org_id=?1 AND tt.transaction_id=?2 ORDER BY g.id', [orgId, id]);
+	return { ...entry, counterparty: counterpartyDisplay(entry.counterparty), statusLabel: statusLabel(entry.status), ...detail, tags, review: await expenseReview(db, orgId, id, viewer.membershipIds) };
+}
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 function only(args: Record<string, unknown>, allowed: string[], message: string) {
@@ -37,9 +53,8 @@ export async function mcpRead(credential: Credential, orgs: TxnCtx[], name: stri
 	if (name === 'finance_summary') {
 		only(args, ['org'], 'Only the optional org argument is accepted.');
 		const chosen = selectOrgs(orgs, orgArg(args));
-		const filters = parseListFilters(new URLSearchParams());
 		// Per-organization summaries only: amounts in different organizations are never combined.
-		const organizations = await Promise.all(chosen.map(async (ctx) => ({ org: orgRef(ctx), summary: (await filteredLedgerPage(ctx.db, ctx.org.id, filters, viewerOf(ctx))).summary })));
+		const organizations = await Promise.all(chosen.map(async (ctx) => ({ org: orgRef(ctx), summary: await financeSummaryData(ctx.db, ctx.org.id, listViewer(ctx)) })));
 		return { data: { ...(organizations.length === 1 ? organizations[0] : {}), organizations }, touched: chosen };
 	}
 	if (name === 'transaction_details') {
@@ -47,12 +62,9 @@ export async function mcpRead(credential: Credential, orgs: TxnCtx[], name: stri
 		const id = idArg(args, 'transaction');
 		const ctx = await recordOrg(selectOrgs(orgs, orgArg(args)), 'transactions', id);
 		if (!ctx) throw error(404, 'Transaction not found');
-		const viewer = viewerOf(ctx);
-		const entry = (await readListData(ctx.db, ctx.org.id, viewer)).entries.find((t) => t.id === id && !t.suppressed);
-		if (!entry) throw error(404, 'Transaction not found');
-		const detail = await qOne<{ explanation: string; revision: number }>(ctx.db, 'SELECT explanation,revision FROM transactions WHERE org_id=?1 AND id=?2', [ctx.org.id, id]);
-		const tags = await qAll(ctx.db, 'SELECT g.id,g.name FROM tags g JOIN transaction_tags tt ON tt.tag_id=g.id AND tt.org_id=g.org_id WHERE tt.org_id=?1 AND tt.transaction_id=?2 ORDER BY g.id', [ctx.org.id, id]);
-		return { data: { org: orgRef(ctx), ...entry, counterparty: counterpartyDisplay(entry.counterparty), statusLabel: statusLabel(entry.status, entry.status === 'needs_details'), ...detail, tags, review: await expenseReview(ctx.db, ctx.org.id, id, viewer.membershipIds) }, touched: [ctx] };
+		const data = await transactionDetailData(ctx.db, ctx.org.id, id, listViewer(ctx));
+		if (!data) throw error(404, 'Transaction not found');
+		return { data: { org: orgRef(ctx), ...data }, touched: [ctx] };
 	}
 	if (name === 'purpose_details') {
 		only(args, ['org', 'id'], 'Only id and the optional org argument are accepted.');
@@ -60,8 +72,8 @@ export async function mcpRead(credential: Credential, orgs: TxnCtx[], name: stri
 		const ctx = await recordOrg(selectOrgs(orgs, orgArg(args)), 'purposes', id);
 		if (!ctx) throw error(404, 'Purpose not found');
 		const detail = await (await import('./purposes')).purposeDetail(ctx, id);
-		const entry = (await readListData(ctx.db, ctx.org.id, viewerOf(ctx))).purposeEntries.find((p) => p.id === id)!;
-		return { data: { org: orgRef(ctx), ...detail, status: entry.status, statusLabel: purposeStatusLabel(entry.status === 'pending_review' ? 'submitted' : entry.status, false), tone: entry.tone }, touched: [ctx] };
+		const entry = (await readListData(ctx.db, ctx.org.id, listViewer(ctx))).purposeEntries.find((p) => p.id === id)!;
+		return { data: { org: orgRef(ctx), ...detail, status: entry.status, statusLabel: statusLabel(entry.status), tone: entry.tone }, touched: [ctx] };
 	}
 	// list_transactions / list_purposes
 	only(args, ['org', 'filters'], 'Only filters and the optional org argument are accepted.');
@@ -80,7 +92,7 @@ export async function mcpRead(credential: Credential, orgs: TxnCtx[], name: stri
 		const { q, kind, status, responsible, tag, min, max } = pages[0]?.page.selection ?? flat as any;
 		return { data: { ...paged(merged, pages.reduce((sum, { page }) => sum + page.total, 0), filters.page), selection: { q, kind, status, responsible, tag, min, max, page: filters.page }, ...single(pages), organizations: pages.map(({ ctx, page }) => ({ org: orgRef(ctx), total: page.total, summary: page.summary, filterOptions: page.filterOptions, canCreate: page.canCreate })) }, touched: chosen };
 	}
-	const pages = await Promise.all(chosen.map(async (ctx) => ({ ctx, page: await filteredLedgerPage(ctx.db, ctx.org.id, flat, viewerOf(ctx), take) })));
+	const pages = await Promise.all(chosen.map(async (ctx) => ({ ctx, page: await filteredLedgerPage(ctx.db, ctx.org.id, flat, listViewer(ctx), take) })));
 	const merged = pages.flatMap(({ ctx, page }) => page.entries.map((entry) => ({ org: orgRef(ctx), ...entry })))
 		.sort((a, b) => cmp(b.date, a.date) || cmp(b.time ?? '', a.time ?? '') || a.org.id - b.org.id || b.id - a.id);
 	return { data: { ...paged(merged, pages.reduce((sum, { page }) => sum + page.total, 0), filters.page), selection: { ...(pages[0]?.page.selection ?? flat), page: filters.page }, ...single(pages), organizations: pages.map(({ ctx, page }) => ({ org: orgRef(ctx), total: page.total, summary: page.summary, filterOptions: page.filterOptions })) }, touched: chosen };

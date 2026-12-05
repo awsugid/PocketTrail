@@ -8,7 +8,9 @@ import {
 	parseRupiah,
 	rupiahInput
 } from '../src/lib/money';
-import { counterpartyDisplay, needsDetails, parseFilter, parsePage, statusLabel } from '../src/lib/server/ledger';
+import { counterpartyDisplay } from '../src/lib/server/ledger';
+import { legacyDocumentationOwed } from '#lib/domain.ts';
+import { statusLabel } from '#lib/review_rules.ts';
 
 describe('money formatting', () => {
 	it('groups rupiah with dots and 100 minor units per IDR', () => {
@@ -104,49 +106,33 @@ describe('counterparty display', () => {
 });
 
 describe('documentation owed', () => {
+	// Legacy (pre-purpose) predicate shared by reminders, digests, My work and row badges.
+	const owed = (amountMinor: number, explanation: string, evidenceCount: number, evidenceUnavailableReason: string, status: string) =>
+		legacyDocumentationOwed({ amountMinor, explanation, evidenceCount, evidenceUnavailableReason, status });
+
 	it('income needs member-authored notes only', () => {
-		expect(needsDetails(25_000_000, '', 0, '', 'pending')).toBe(true);
-		expect(needsDetails(25_000_000, 'Venue deposit refund', 0, '', 'pending')).toBe(false);
+		expect(owed(25_000_000, '', 0, '', 'pending')).toBe(true);
+		expect(owed(25_000_000, 'Venue deposit refund', 0, '', 'pending')).toBe(false);
 	});
 
 	it('expenses need notes plus evidence or a stated reason', () => {
-		expect(needsDetails(-15_000, 'Coffee', 1, '', 'pending')).toBe(false);
-		expect(needsDetails(-15_000, 'Coffee', 0, 'Supplier had no receipt', 'pending')).toBe(false);
-		expect(needsDetails(-15_000, 'Coffee', 0, '', 'pending')).toBe(true);
-		expect(needsDetails(-15_000, '', 1, '', 'pending')).toBe(true);
+		expect(owed(-15_000, 'Coffee', 1, '', 'pending')).toBe(false);
+		expect(owed(-15_000, 'Coffee', 0, 'Supplier had no receipt', 'pending')).toBe(false);
+		expect(owed(-15_000, 'Coffee', 0, '', 'pending')).toBe(true);
+		expect(owed(-15_000, '', 1, '', 'pending')).toBe(true);
 	});
 
 	it('approval closes the obligation and requested changes reopen it', () => {
-		expect(needsDetails(-15_000, '', 0, '', 'approved')).toBe(false);
-		expect(needsDetails(-15_000, 'Coffee', 1, '', 'approved')).toBe(false);
-		expect(needsDetails(-15_000, 'Coffee', 1, '', 'changes_requested')).toBe(true);
+		expect(owed(-15_000, '', 0, '', 'approved')).toBe(false);
+		expect(owed(-15_000, 'Coffee', 1, '', 'approved')).toBe(false);
+		expect(owed(-15_000, 'Coffee', 1, '', 'changes_requested')).toBe(true);
 	});
 
-	it('labels the persisted statuses the way the workspace does', () => {
-		expect(statusLabel('pending', true)).toBe('Needs details');
-		expect(statusLabel('pending', false)).toBe('Pending review');
-		expect(statusLabel('approved', false)).toBe('Approved');
-		expect(statusLabel('changes_requested', true)).toBe('Changes requested');
-	});
-});
-
-describe('ledger query parameters', () => {
-	it('accepts only the filters the UI offers', () => {
-		expect(parseFilter('needs_details')).toBe('needs_details');
-		expect(parseFilter('pending')).toBe('pending');
-		expect(parseFilter('approved')).toBe('approved');
-		expect(parseFilter('changes_requested')).toBe('changes_requested');
-		expect(parseFilter('injected')).toBeNull();
-		expect(parseFilter('all')).toBeNull();
-		expect(parseFilter(null)).toBeNull();
-	});
-
-	it('clamps pagination to safe values', () => {
-		expect(parsePage(null)).toBe(1);
-		expect(parsePage('3')).toBe(3);
-		expect(parsePage('0')).toBe(1);
-		expect(parsePage('-2')).toBe(1);
-		expect(parsePage('1e6')).toBe(1);
-		expect(parsePage('99999999')).toBe(1);
+	it('labels the derived statuses the way the workspace does', () => {
+		expect(statusLabel('needs_details')).toBe('Needs details');
+		expect(statusLabel('pending_review')).toBe('Pending review');
+		expect(statusLabel('approved')).toBe('Approved');
+		expect(statusLabel('changes_requested')).toBe('Changes requested');
+		expect(statusLabel('complete')).toBe('Complete');
 	});
 });

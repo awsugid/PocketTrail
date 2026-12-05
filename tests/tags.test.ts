@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { isHttpError, isRedirect } from '@sveltejs/kit';
 import { testDatabase } from './helpers/sqlite';
 import { saveTag, type TxnCtx } from '../src/lib/server/txns';
-import { ledgerPage } from '../src/lib/server/ledger';
+import { filteredLedgerPage } from '../src/lib/server/ledger';
+import { parseListFilters } from '../src/lib/server/list_filters';
 
 function world() {
 	const { db, sqlite } = testDatabase();
@@ -27,9 +28,9 @@ describe('transaction tags', () => {
 		expect(isRedirect(await saveTag(ctx, 2, form(0, 'tag', 'monthly MEETING')).catch((e: unknown) => e))).toBe(true);
 		expect(sqlite.prepare('SELECT count(*) n FROM tags WHERE org_id=1').get()?.n).toBe(1);
 		const tag = sqlite.prepare('SELECT id FROM tags WHERE org_id=1').get()!.id as number;
-		expect((await ledgerPage(db, 1, null, 1, tag)).entries).toHaveLength(2);
+		expect((await filteredLedgerPage(db, 1, parseListFilters(new URLSearchParams(`tag=${tag}`)), { membershipIds: [] })).entries).toHaveLength(2);
 		expect(isRedirect(await saveTag(ctx, 1, form(1, 'remove_tag', String(tag))).catch((e: unknown) => e))).toBe(true);
-		expect((await ledgerPage(db, 1, null, 1, tag)).entries.map((entry) => entry.id)).toEqual([2]);
+		expect((await filteredLedgerPage(db, 1, parseListFilters(new URLSearchParams(`tag=${tag}`)), { membershipIds: [] })).entries.map((entry) => entry.id)).toEqual([2]);
 		expect(sqlite.prepare("SELECT count(*) n FROM transaction_audit WHERE action='tags_updated'").get()?.n).toBe(3);
 		expect(sqlite.prepare('SELECT status FROM transactions WHERE id=1').get()?.status).toBe('pending');
 	});

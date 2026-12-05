@@ -3,12 +3,14 @@ import type { D1Database, D1PreparedStatement } from '#lib/d1.ts';
 import { nowMs, qAll, qOne } from './db';
 import { randomHex } from './tokens';
 import type { TxnCtx } from './txns';
+import { isIncome } from '#lib/domain.ts';
+import { isPendingReview, type ReviewState } from '#lib/review_rules.ts';
 
 export type ReviewExclusionReason = 'responsible_for_purpose' | 'formerly_responsible_for_purpose' | 'responsible_for_transaction' | 'formerly_responsible_for_transaction';
 export interface ReviewIdentity { membershipId: number; displayName: string }
 export interface EligibleReviewer extends ReviewIdentity { roleName: string; avatarUrl: string | null }
 export interface ExpenseReview {
- state: 'not_required' | 'needs_details' | 'unknown' | 'pending_review' | 'no_eligible_reviewer' | 'approved' | 'changes_requested';
+ state: ReviewState;
  requestId: string | null;
  revision: number | null;
  requestedAt: number | null;
@@ -29,6 +31,55 @@ interface RequestRow {
 }
 interface CandidateRow { membership_id: number; display_name: string; role_name: string; avatar_url: string | null }
 interface ConflictRow { transaction_id: number; membership_id: number; reason: ReviewExclusionReason; purpose_id: number | null }
+
+/**
+ * SERVICE OF RECORD for whole-expense review. Product rules (authoritative):
+ *  1. Approval is per WHOLE expense: one bank transaction = one review request = one decision.
+ *  2. Anyone who is, or ever was, responsible for the expense (directly, or via any purpose it was ever
+ *     allocated to) cannot approve it. Approval permission alone is never enough.
+ *  3. Zero eligible reviewers = BLOCKED (`no_eligible_reviewer`), never waived or auto-approved.
+ *  4. Income never needs approval (`not_required`).
+ *
+ * Where each rule lives (TypeScript here, SQL in migrations; nothing else may re-decide them):
+ *  - Eligibility + review state projection ........ `expenseReviews()` below, over the SQL views.
+ *  - Atomic decision (first committed wins) ........ `decideExpense()` below; its UPDATE re-checks the views.
+ *  - Status / label / tone / "needs your action" ... `$lib/review_rules.ts` (pure; fed by this projection).
+ *  - Legacy documentation-owed predicate ........... `$lib/domain.ts` `legacyDocumentationOwed()`.
+ *  - Callers are adapters only: ledger/list (`list_data.ts`), transaction detail (`txns/queries.ts`),
+ *    My work (`my_work.ts`), MCP (`mcp_read.ts`, `mcp_write.ts`), page actions (`txns/review.ts`).
+ *
+ * SQL THAT ENFORCES REVIEW RULES (migration `migrations/0023_expense_reviews.sql`; not rewritten, only
+ * documented — see also docs/expense-review-rules.md). Changing a rule means changing BOTH this file and
+ * the migration-defined object, in a new migration:
+ *  - table `expense_review_requests` + unique index `expense_review_active` .. one active round per
+ *      transaction; decisions are kept after invalidation (history).
+ *  - trigger `expense_review_scope` (BEFORE INSERT) .. rule 4: a request can only exist for an expense
+ *      (amount_minor<0) and a member of the same organization.
+ *  - view `expense_review_candidates` .. who may review at all: active, non-invited member whose role has
+ *      ApproveTransactions and not ExplainOwnActions. (No submitter exclusion, no assignment.)
+ *  - views `expense_review_transaction_conflicts` + `expense_review_conflicts` .. rule 2: current and former
+ *      transaction responsibles (incl. legacy splits), allocation overrides, current and former members of
+ *      every purpose the expense is or was allocated to.
+ *  - table `expense_purpose_responsible_history` + triggers `expense_purpose_responsible_snapshot_delete` /
+ *      `_update` .. when an allocation is removed or re-pointed, snapshot the purpose's responsibles so
+ *      reallocation cannot launder conflicts (rule 2 survives reallocation).
+ *  - view `expense_responsibility_gaps` .. approval (not change requests) is refused while a responsible is
+ *      no longer active and nobody active remains for an allocation; `decideExpense` reads it too.
+ *  - triggers `expense_review_invalidated`, `expense_review_txn_edit`, `expense_review_purpose_edit`,
+ *      `expense_review_allocations_{insert,update,delete}`, `expense_review_purpose_responsibles_*`,
+ *      `expense_review_purpose_responsible_history_*`, `expense_review_responsible_history_*`,
+ *      `expense_review_transaction_splits_*`, `expense_review_documents_{insert,update,delete}` ..
+ *      invalidate the active round (stamping `invalidated_at`) on any material change: explanation,
+ *      evidence reason, amount, responsibility, allocations, purpose name/notes/kind, or evidence set;
+ *      `expense_review_invalidated` then resets the transaction and its expense purposes to `pending`
+ *      and bumps the revision so stale forms fail. Comments and non-material row touches do not.
+ *  - `purposes.status` is a CACHE of the funded expenses' review outcomes: written by `decideExpense`
+ *      (the UPDATE purposes statement), by submission (`txns/submission.ts`, 'submitted') and reset by
+ *      `expense_review_invalidated`. Historical purpose-level decisions remain readable in `purpose_audit`
+ *      and `purposes.approval_*`; they are never promoted to an expense decision.
+ *  - `mcp_write_guard` (migration 0019) .. delegated (AI) writes re-check grant, token, scope and role
+ *      inside the same batch as the decision.
+ */
 
 /** One authoritative eligibility projection. No submitter exclusion or reviewer assignment. */
 export async function expenseReviews(db: D1Database, orgId: number, viewerMembershipIds: readonly number[] = [], onlyTransactionId: number | null = null): Promise<Map<number, ExpenseReview>> {
@@ -52,7 +103,7 @@ export async function expenseReviews(db: D1Database, orgId: number, viewerMember
   const r=byTxn.get(t.id);
   const excludedReviewers:ExpenseReview['excludedReviewers']=[];
   const eligibleReviewers:EligibleReviewer[]=[];
-  if(t.amount_minor<0) for(const candidate of candidates) {
+  if(!isIncome(t.amount_minor)) for(const candidate of candidates) {
    const reasons=(conflictMap.get(t.id) ?? []).filter(c=>c.membership_id===candidate.membership_id);
    if(reasons.length) {
     // Prefer current responsibility over history, and attach all affected purposes.
@@ -60,12 +111,12 @@ export async function expenseReviews(db: D1Database, orgId: number, viewerMember
     excludedReviewers.push({...identity(candidate.membership_id),excludedReason:priority.find(reason=>reasons.some(r=>r.reason===reason))!,purposeIds:[...new Set(reasons.flatMap(r=>r.purpose_id===null?[]:[r.purpose_id]))].sort((a,b)=>a-b)});
    } else eligibleReviewers.push({...identity(candidate.membership_id),roleName:candidate.role_name,avatarUrl:candidate.avatar_url});
   }
-  const pending=t.amount_minor<0 && !!r && !r.outcome;
-  const state:ExpenseReview['state']=t.amount_minor>=0?'not_required':r?.outcome ?? (pending?(eligibleReviewers.length?'pending_review':'no_eligible_reviewer'):t.legacy_submitted?'unknown':'needs_details');
+  const pending=!isIncome(t.amount_minor) && !!r && !r.outcome;
+  const state:ReviewState=isIncome(t.amount_minor)?'not_required':r?.outcome ?? (pending?(eligibleReviewers.length?'pending_review':'no_eligible_reviewer'):t.legacy_submitted?'unknown':'needs_details');
   const excluded=excludedReviewers.find(c=>viewerMembershipIds.includes(c.membershipId));
   const eligible=eligibleReviewers.some(c=>viewerMembershipIds.includes(c.membershipId));
   result.set(t.id,{state,requestId:r?.id ?? null,revision:r?.revision ?? null,requestedAt:r?.requested_at ?? null,requestedBy:r?identity(r.requested_by_membership_id):null,eligibleReviewers,excludedReviewers,
-   viewerCanDecide:pending && eligible,viewerIneligibleReason:t.amount_minor>=0?null:excluded?.excludedReason ?? (!eligible?'approval_permission_required':!pending?'not_pending_review':null),
+   viewerCanDecide:pending && eligible,viewerIneligibleReason:isIncome(t.amount_minor)?null:excluded?.excludedReason ?? (!eligible?'approval_permission_required':!pending?'not_pending_review':null),
    decision:r?.outcome?{outcome:r.outcome,decidedAt:r.decided_at!,decidedBy:identity(r.decided_by_membership_id!),note:r.note}:null});
  }
  return result;
@@ -151,8 +202,19 @@ export async function decideExpense(ctx:TxnCtx,transactionId:number,revision:num
  return {...review,state:outcome,viewerCanDecide:false,viewerIneligibleReason:'not_pending_review',decision:{outcome,decidedAt:now,decidedBy:{membershipId:mine.id,displayName:mine.name},note}};
 }
 
+/** Reviews the viewer can decide, as My work "review" items. `rows` are unsuppressed transactions. */
+export function reviewQueueEntries<T extends { id: number; txn_date: string; counterparty: string; pocket_name: string; amount_minor: number }>(rows:readonly T[],reviews:ReadonlyMap<number,ExpenseReview>) {
+ return rows.filter(t=>!isIncome(t.amount_minor) && reviews.get(t.id)?.viewerCanDecide).map(t=>({txnId:t.id,txnDate:t.txn_date,counterparty:t.counterparty,pocketName:t.pocket_name,amountMinor:t.amount_minor,purposeId:undefined as number|undefined,purposeName:undefined as string|undefined,review:reviews.get(t.id)!}));
+}
+
+/** The viewer's own expense is pending review and they cannot decide it (they submitted it or are
+ * responsible for it): "waiting on someone else" in My work. Blocked reviews (nobody eligible) wait too. */
+export function waitingOnOthers(review:ExpenseReview,viewerMembershipId:number,responsible:boolean):boolean {
+ return isPendingReview(review.state) && !review.viewerCanDecide && (responsible || review.requestedBy?.membershipId===viewerMembershipId);
+}
+
 export async function expenseReviewQueue(db:D1Database,orgId:number,viewerMembershipIds:readonly number[]) {
  const reviews=await expenseReviews(db,orgId,viewerMembershipIds);
- const rows=await qAll<{txnId:number;txnDate:string;counterparty:string;pocketName:string;amountMinor:number}>(db,`SELECT t.id AS txnId,t.txn_date AS txnDate,t.counterparty,p.name AS pocketName,t.amount_minor AS amountMinor FROM transactions t JOIN pockets p ON p.id=t.pocket_id WHERE t.org_id=?1 AND t.amount_minor<0 AND t.suppressed=0 ORDER BY t.txn_date,t.id`,[orgId]);
- return rows.filter(t=>reviews.get(t.txnId)?.viewerCanDecide).map(t=>({...t,purposeId:undefined as number|undefined,purposeName:undefined as string|undefined,review:reviews.get(t.txnId)!}));
+ const rows=await qAll<{id:number;txn_date:string;counterparty:string;pocket_name:string;amount_minor:number}>(db,`SELECT t.id,t.txn_date,t.counterparty,p.name AS pocket_name,t.amount_minor FROM transactions t JOIN pockets p ON p.id=t.pocket_id WHERE t.org_id=?1 AND t.suppressed=0 ORDER BY t.txn_date,t.id`,[orgId]);
+ return reviewQueueEntries(rows,reviews);
 }
