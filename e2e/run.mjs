@@ -390,6 +390,18 @@ async function runChecks() {
 		publicLoginPage.status === 200 && !publicLoginPage.body.includes('Alice (fixture)'),
 		String(publicLoginPage.status)
 	);
+	check(
+		'a public Host header does not render the fixture-identity sentence',
+		!publicLoginPage.body.includes('No local fixture identities') && !publicLoginPage.body.includes('Local fixtures'),
+		publicLoginPage.body.slice(0, 160)
+	);
+	check(
+		'the login page carries a noscript Google sign-in fallback',
+		/<noscript>[\s\S]*Google sign-in couldn't load\. Check your connection or content blocker, then reload\.[\s\S]*<\/noscript>/.test(
+			publicLoginPage.body.replaceAll('&#39;', "'").replaceAll('&apos;', "'")
+		),
+		publicLoginPage.body.slice(-600)
+	);
 	const publicHealth = await rawRequest('pockettrail.example', { path: '/healthz' });
 	check(
 		'a public Host header learns nothing beyond liveness',

@@ -3,6 +3,7 @@
 	import AuthFrame from '#lib/components/AuthFrame.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { submit } from '#lib/forms.ts';
+	import { GIS_FALLBACK_MESSAGE, GIS_LOAD_TIMEOUT_MS, gisButtonWidth } from '#lib/gis.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -10,6 +11,7 @@
 	let googleHost: HTMLDivElement | undefined = $state();
 
 	let credentialsSent = $state(false);
+	let gisFailed = $state(false);
 
 	function submitCredential(credential: string) {
 		if (credentialsSent) return;
@@ -56,8 +58,17 @@ interface GoogleIdentity {
 			script.src = 'https://accounts.google.com/gsi/client';
 			script.async = true;
 			script.defer = true;
-			script.onload = () => resolve(gisLoaded());
-			script.onerror = () => resolve(null);
+			// A content blocker can stall the request without an error event, so
+			// give up after a while and show the fallback instead of an empty box.
+			const timer = setTimeout(() => resolve(null), GIS_LOAD_TIMEOUT_MS);
+			script.onload = () => {
+				clearTimeout(timer);
+				resolve(gisLoaded());
+			};
+			script.onerror = () => {
+				clearTimeout(timer);
+				resolve(null);
+			};
 			document.head.appendChild(script);
 		});
 		return loadPromise;
@@ -68,7 +79,11 @@ interface GoogleIdentity {
 		const host = googleHost;
 		let cancelled = false;
 		void ensureGis().then((google) => {
-			if (cancelled || !google) return;
+			if (cancelled) return;
+			if (!google) {
+				gisFailed = true;
+				return;
+			}
 			// Use GIS's default popup mode so the credential comes back through the
 			// callback and is posted by this page: `ux_mode: 'redirect'` hands the
 			// credential to the page as a form POST issued from accounts.google.com,
@@ -82,7 +97,12 @@ interface GoogleIdentity {
 				},
 				nonce: data.csrfToken
 			});
-			google.accounts.id.renderButton(host, { theme: 'outline', size: 'large', width: 320 });
+			google.accounts.id.renderButton(host, {
+				theme: 'outline',
+				size: 'large',
+				locale: 'en',
+				width: gisButtonWidth(host.getBoundingClientRect().width)
+			});
 		});
 		return () => {
 			cancelled = true;
@@ -116,14 +136,20 @@ interface GoogleIdentity {
 			</ul>
 		</div>
 		<p class="hint gap-top">Synthetic identities, loopback only.</p>
-	{:else}
-		<p class="muted">No local fixture identities are available on this host.</p>
 	{/if}
 
 	{#if data.googleConfigured}
 		<div class="panel gap-top">
 			<div class="panel__body">
 				<div bind:this={googleHost}></div>
+				{#if gisFailed}
+					<p class="hint gis-fallback" role="alert">
+						{GIS_FALLBACK_MESSAGE} <a href="/login" data-sveltekit-reload>Reload</a>
+					</p>
+				{/if}
+				<noscript>
+					<p class="hint gis-fallback">{GIS_FALLBACK_MESSAGE} <a href="/login">Reload</a></p>
+				</noscript>
 			</div>
 		</div>
 	{:else}
