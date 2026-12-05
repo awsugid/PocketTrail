@@ -84,7 +84,7 @@ function batchJson(b: BatchRow) {
 	return {
 		id: b.id,
 		filename: b.filename,
-		createdAt: fmtMoment(b.created_at),
+		createdAtLabel: fmtMoment(b.created_at),
 		byName: b.by_name,
 		status: b.status,
 		counts: counts as Record<string, number>
@@ -341,7 +341,7 @@ export async function importBatchPage(ctx: TxnCtx, id: number) {
 			counterparty: it.counterparty,
 			counterpartyDisplay: counterpartyDisplay(it.counterparty),
 			amountMinor: it.amount_minor,
-			amount: it.amount_minor === null ? '—' : fmtMoney(it.amount_minor),
+			amountLabel: it.amount_minor === null ? '—' : fmtMoney(it.amount_minor),
 			status: it.status,
 			message: it.message,
 			date: row?.date ?? '',

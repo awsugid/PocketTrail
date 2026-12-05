@@ -22,9 +22,9 @@
 	let expanded = $state<number[]>([]);
 	const filtered = $derived(Object.entries(data.selection).some(([key, value]) => key !== 'page' && (Array.isArray(value) ? value.length > 0 : value !== null && value !== '')));
 	const cards = $derived([
-		{ label: 'Money in', value: `+${fmtMoney(data.summary.income)}`, tone: 'income' },
-		{ label: 'Money out', value: data.summary.expense === 0 ? fmtMoney(0) : `−${fmtMoney(data.summary.expense)}`, tone: 'action' },
-		{ label: 'Net movement', value: `${data.summary.net > 0 ? '+' : ''}${fmtMoney(data.summary.net)}` }
+		{ label: 'Money in', value: `+${fmtMoney(data.summary.incomeMinor)}`, tone: 'income' },
+		{ label: 'Money out', value: data.summary.expenseMinor === 0 ? fmtMoney(0) : `−${fmtMoney(data.summary.expenseMinor)}`, tone: 'action' },
+		{ label: 'Net movement', value: `${data.summary.netMinor > 0 ? '+' : ''}${fmtMoney(data.summary.netMinor)}` }
 	]);
 </script>
 
@@ -38,7 +38,7 @@
 		{/snippet}
 	</PageHead>
 	<SummaryStrip title="Matching transactions" items={cards} />
-	{#if data.summary.pocket && data.summary.pocket.balanceMinor !== null && data.summary.pocket.balanceAsOf !== null}<p class="muted pocket-balance">{data.summary.pocket.name} balance after {fmtDate(new Date(Date.parse(data.summary.pocket.balanceAsOf) + 7 * 3600000).toISOString().slice(0, 10))} <strong class="cell--num">{fmtMoney(data.summary.pocket.balanceMinor)}</strong></p>{/if}
+	{#if data.summary.pocket && data.summary.pocket.balanceMinor !== null && data.summary.pocket.balanceReportedAt !== null}<p class="muted pocket-balance">{data.summary.pocket.name} balance after {fmtDate(new Date(Date.parse(data.summary.pocket.balanceReportedAt) + 7 * 3600000).toISOString().slice(0, 10))} <strong class="cell--num">{fmtMoney(data.summary.pocket.balanceMinor)}</strong></p>{/if}
 	<FilterBar selection={data.selection} options={data.filterOptions} counts={data.summary.counts} needsActionCount={data.summary.needsActionCount} />
 	{#if data.entries.length > 0}
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable table needs keyboard access.) -->

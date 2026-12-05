@@ -24,8 +24,20 @@ export function fmtMoney(minor: number): string {
 	return frac === 0 ? `${sign}Rp ${grouped}` : `${sign}Rp ${grouped},${String(frac).padStart(2, '0')}`;
 }
 
-/** Epoch milliseconds -> "YYYY-MM-DD HH:MM" in UTC+7 (Jakarta, no DST). */
-export function fmtTs(ms: number): string {
+/** Epoch milliseconds -> ISO-8601 UTC instant (`2026-01-31T09:05:00.000Z`): the wire form of every
+ * instant that crosses a boundary (MCP, page data, email payloads). Field names end in `At`. */
+export function isoAt(ms: number): string {
+	return new Date(ms).toISOString();
+}
+
+/** An instant as epoch milliseconds, from either storage form (epoch ms) or wire form (ISO-8601). */
+export function instantMs(instant: number | string): number {
+	return typeof instant === 'number' ? instant : Date.parse(instant);
+}
+
+/** Epoch milliseconds (or an ISO-8601 instant) -> "YYYY-MM-DD HH:MM" in UTC+7 (Jakarta, no DST). */
+export function fmtTs(instant: number | string): string {
+	const ms = instantMs(instant);
 	const secs = Math.floor(ms / 1000) + 7 * 3600;
 	const days = Math.floor(secs / 86_400);
 	const rem = ((secs % 86_400) + 86_400) % 86_400;
@@ -45,8 +57,9 @@ export function fmtDate(iso: string): string {
 /** Epoch milliseconds -> "3 Jun 2025, 10:23" (Jakarta): the one human moment
  * format. Only the audit trail keeps the sortable `fmtTs` form. An unset
  * (epoch or earlier) time is "—", never 1970. */
-export function fmtMoment(ms: number): string {
-	if (ms <= 0) return '—';
+export function fmtMoment(instant: number | string): string {
+	const ms = instantMs(instant);
+	if (!(ms > 0)) return '—';
 	const stamp = fmtTs(ms);
 	return `${fmtDate(stamp.slice(0, 10))}, ${stamp.slice(11)}`;
 }
@@ -57,7 +70,8 @@ export function fmtDateTime(iso: string, time?: string | null): string {
 }
 
 /** Like `fmtTs`, but an unset (epoch or earlier) time is "—", never 1970. */
-export function fmtTsOrDash(ms: number): string {
+export function fmtTsOrDash(instant: number | string): string {
+	const ms = instantMs(instant);
 	return ms > 0 ? fmtTs(ms) : '—';
 }
 

@@ -243,7 +243,7 @@
 										<span class="cell__sub">#{batch.id} · {batch.byName}</span>
 									</td>
 									<td data-label="Pocket">{batch.pocketName}</td>
-									<td class="cell--nowrap" data-label="Date">{batch.createdAt}</td>
+									<td class="cell--nowrap" data-label="Date">{batch.createdAtLabel}</td>
 									<td data-label="Outcome">
 										<span class="badge badge--{batch.status === 'committed' ? 'approved' : 'review'}">
 											<Icon name={batch.status === 'committed' ? 'check' : 'history'} size={12} />

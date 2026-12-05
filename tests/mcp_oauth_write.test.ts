@@ -60,7 +60,7 @@ it('Google-backed session consents; PKCE exchange, scoped writes and trusted ato
    const query='purpose=40&purpose=14&actor=1&dir=out&from=2026-01-01&to=2026-12-31';
    const purposeSelection=(await read('list_purposes',{filters:query})).selection;
    expect(Object.keys(purposeSelection).sort()).toEqual(['q','kind','status','responsible','tag','minMinor','maxMinor','page'].sort());
-   expect((await read('list_transactions',{filters:query})).selection).toMatchObject({purpose:[40,14],actor:[1],dir:'out',from:'2026-01-01',to:'2026-12-31'});
+   expect((await read('list_transactions',{filters:query})).selection).toMatchObject({purpose:[40,14],actor:[1],dir:'out',fromDate:'2026-01-01',toDate:'2026-12-31'});
    await db.prepare("INSERT INTO purposes(id,org_id,name,kind,created_by_membership_id,created_at,updated_at) VALUES(99,2,'Foreign','expense',1,0,0)").run();
    expect(await call('purpose_details',{id:99})).toMatchObject({isError:true,content:[{text:'Purpose not found'}]});
   expect((await call('purpose_details',{id:1})).isError).toBe(false);
@@ -79,7 +79,7 @@ it('Google-backed session consents; PKCE exchange, scoped writes and trusted ato
    await db.prepare("INSERT INTO expense_review_requests(id,org_id,transaction_id,revision,requested_at,requested_by_membership_id) VALUES('round3',1,3,0,1000,1),('round4',1,4,0,1000,1)").run();
    const expenseApproved=await call('approve_expense',{id:3,revision:0,note:'Independent review'});
    expect(expenseApproved).toMatchObject({isError:false});
-   expect(JSON.parse(expenseApproved.content[0].text)).toMatchObject({actorType:'AI',transactionId:3,review:{state:'approved',requestedAt:1000,decision:{outcome:'approved',decidedBy:{membershipId:1}}}});
+   expect(JSON.parse(expenseApproved.content[0].text)).toMatchObject({actorType:'AI',transactionId:3,review:{state:'approved',requestedAt:new Date(1000).toISOString(),decision:{outcome:'approved',decidedBy:{membershipId:1}}}});
    expect((await call('request_expense_changes',{id:3,revision:0,note:'Stale'})).isError).toBe(true);
    expect((await call('request_expense_changes',{id:4,revision:0,note:'Need documentation'})).isError).toBe(false);
    expect(await db.prepare("SELECT actor_type,client_id FROM transaction_audit WHERE transaction_id=3").first()).toEqual({actor_type:'AI',client_id:'test'});

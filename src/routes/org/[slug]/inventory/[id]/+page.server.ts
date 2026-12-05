@@ -29,7 +29,7 @@ export const load: PageServerLoad = async (event) => {
 		can: { updateStock: ctx.can('UpdateStock') },
 		movements: movements.map((movement) => ({
 			id: movement.id,
-			at: fmtTsOrDash(movement.created_at),
+			atLabel: fmtTsOrDash(movement.created_at),
 			memberName: movement.member_name,
 			locationName: movement.location_name,
 			delta: movement.delta,

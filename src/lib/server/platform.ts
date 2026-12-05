@@ -9,6 +9,7 @@ import { assertFormCsrf, assertSameOrigin, requireLogin } from './auth';
 import { committed, listPlatform } from './audit';
 import { actionLabel, outcomeLabel, pageNumber, targetLabel } from './audit_rules';
 import { nowMs, qAll, qOne } from './db';
+import { isoAt } from '#lib/fmt.ts';
 import { parseRolePermissions, PERMISSIONS, PERMISSION_LABELS } from './permissions';
 import { permissionBundle } from './settings';
 
@@ -85,7 +86,7 @@ export async function platformPageData(login: LoginState, url: URL) {
 			picture: login.user.picture,
 			isPlatformAdmin: true
 		},
-		organizations,
+		organizations: organizations.map((o) => ({ slug: o.slug, name: o.name, createdAt: isoAt(o.created_at), members: o.members })),
 		users: users.map((u) => ({
 			id: u.id,
 			name: u.name,
@@ -113,7 +114,7 @@ export async function platformPageData(login: LoginState, url: URL) {
 			targetLabel: e.target === '/unrecognized' ? '—' : targetLabel(e.target),
 			outcomeLabel: outcomeLabel(e.outcome),
 			outcome: e.outcome,
-			createdAt: e.created_at
+			createdAt: isoAt(e.created_at)
 		})),
 		eventsPage,
 		eventsPages: pages(eventsTotal),

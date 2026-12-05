@@ -2,9 +2,11 @@ import { parseRupiah, validDate } from '#lib/fmt.ts';
 import { needsAction, STATUS_PRESENTATION, type TransactionStatus, type ViewerTone } from '#lib/review_rules.ts';
 
 export type ListStatus = TransactionStatus;
+/** Parsed list filters. The URL grammar keeps `from`/`to`/`min`/`max` (min/max in rupiah); the parsed
+ * object follows the naming rule (AGENTS.md): dates end in Date, money in Minor. */
 export interface ListFilters {
  q: string; status: ListStatus | 'needs_action' | null;
- from: string | null; to: string | null; min: number | null; max: number | null;
+ fromDate: string | null; toDate: string | null; minMinor: number | null; maxMinor: number | null;
  dir: 'in' | 'out' | null; kind: 'income' | 'expense' | null;
  tag: number[]; responsible: number[]; actor: number[]; purpose: number[]; page: number;
 }
@@ -19,13 +21,13 @@ export function parseListFilters(params: URLSearchParams): ListFilters {
  let from = date('from'), to = date('to'), min = amount('min'), max = amount('max');
  if (from && to && from > to) { from = null; to = null; }
  if (min !== null && max !== null && min > max) { min = null; max = null; }
- return { q: q.length <= 300 ? q : '', status, from, to, min, max, dir: dir === 'in' || dir === 'out' ? dir : null,
+ return { q: q.length <= 300 ? q : '', status, fromDate: from, toDate: to, minMinor: min, maxMinor: max, dir: dir === 'in' || dir === 'out' ? dir : null,
  kind: kind === 'income' || kind === 'expense' ? kind : null, tag: ids('tag'), responsible: ids('responsible'), actor: ids('actor'), purpose: ids('purpose'), page };
 }
 export const intersects = (selected: readonly number[], actual: readonly number[]) => !selected.length || selected.some(id => actual.includes(id));
 export function matchesCommon(f: ListFilters, row: { status: ListStatus; tone: ViewerTone; responsibles: { id: number }[] }, amount: number, tags: number[]): boolean {
  return (f.status === null || (f.status === 'needs_action' ? needsAction(row.tone) : row.status === f.status))
- && (f.min === null || amount >= f.min) && (f.max === null || amount <= f.max)
+ && (f.minMinor === null || amount >= f.minMinor) && (f.maxMinor === null || amount <= f.maxMinor)
  && intersects(f.responsible, row.responsibles.map(m => m.id)) && intersects(f.tag, tags);
 }
 export function paginate<T>(rows: T[], requested: number) {

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from './Icon.svelte';
+	import { fmtMoment } from '#lib/fmt.ts';
 	type EvidenceItem = { id: string; url: string; filename: string; contentType: string | null; sizeBytes?: number | null; note?: string | null; uploadedBy?: string | null; createdAt?: string | null };
 	let { items, emptyText = 'No evidence yet' }: { items: EvidenceItem[]; emptyText?: string } = $props();
 	let dialog: HTMLDialogElement;
@@ -37,7 +38,7 @@
 <dialog bind:this={dialog} class="gallery-dialog" onkeydown={keydown} onclose={() => trigger?.focus()} aria-label="Evidence preview">
 	{#if current}
 		<header class="gallery-dialog__header">
-			<div><strong>{current.filename}</strong><p class="muted">{current.sizeBytes != null ? `${(current.sizeBytes / 1024).toFixed(1)} KB · ` : ''}{current.uploadedBy ?? 'Unknown uploader'}{current.createdAt ? ` · ${current.createdAt}` : ''}</p></div>
+			<div><strong>{current.filename}</strong><p class="muted">{current.sizeBytes != null ? `${(current.sizeBytes / 1024).toFixed(1)} KB · ` : ''}{current.uploadedBy ?? 'Unknown uploader'}{current.createdAt ? ` · ${fmtMoment(current.createdAt)}` : ''}</p></div>
 			<a href="{current.url}?download=1" download>Download</a>
 			<button class="btn" type="button" aria-label="Close preview" onclick={() => dialog.close()}>Close</button>
 		</header>

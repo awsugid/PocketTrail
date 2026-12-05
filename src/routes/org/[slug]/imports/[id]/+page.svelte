@@ -53,7 +53,7 @@
 		{#snippet meta()}
 			<span>#{data.batch.id}</span>
 			<span>{data.pocketName}</span>
-			<span>{data.batch.createdAt}</span>
+			<span>{data.batch.createdAtLabel}</span>
 			<span>{data.batch.byName}</span>
 		{/snippet}
 	</PageHead>
@@ -130,7 +130,7 @@
 											<span class="cell__sub mono">{item.bankId || '—'}</span>
 										</td>
 										<td class="cell--nowrap" data-label="Date">{fmtDateTime(item.date, item.time)}</td>
-										<td class="cell--num" data-label="Amount">{item.amount}</td>
+										<td class="cell--num" data-label="Amount">{item.amountLabel}</td>
 										<td data-label="Responsible">{item.responsibleName ?? 'Unassigned'}</td>
 										<td class="cell--nowrap" data-label="Result">
 											<span class="badge badge--{badgeTone(item.status)}">
@@ -177,7 +177,7 @@
 											<span class="cell__sub mono">{item.bankId || '—'}</span>
 										</td>
 										<td class="cell--nowrap" data-label="Date">{fmtDateTime(item.date, item.time)}</td>
-										<td class="cell--num" data-label="Amount">{item.amount}</td>
+										<td class="cell--num" data-label="Amount">{item.amountLabel}</td>
 										<td class="cell--nowrap" data-label="Result">
 											<span class="badge badge--{badgeTone(item.status)}">
 												<Icon name={badgeIcon(item.status)} size={12} />{badgeLabel(item.status)}
@@ -211,9 +211,9 @@
 								<li class="match-item">
 									<div>
 										<strong>{match.counterparty}</strong>
-										<span class="match-item__meta">{match.itemDate} · {match.amount}</span>
+										<span class="match-item__meta">{match.itemDate} · {match.amountLabel}</span>
 										<p class="match-item__manual">
-											Manual entry: {match.manualCounterparty} · {match.manualDate} · {match.manualAmount}
+											Manual entry: {match.manualCounterparty} · {match.manualDate} · {match.manualAmountLabel}
 										</p>
 									</div>
 									<a class="btn btn--sm" href="/org/{data.shell.org.slug}/transactions/{match.transactionId}">Compare entry</a>
@@ -238,7 +238,7 @@
 								<li>
 									<div class="review-rows__main">
 										<strong>{item.counterpartyDisplay.name}</strong>
-										<span class="muted">{fmtDateTime(item.date, item.time)} · {item.amount}</span>
+										<span class="muted">{fmtDateTime(item.date, item.time)} · {item.amountLabel}</span>
 									</div>
 									<span class="badge badge--muted">
 										<Icon name="info" size={12} />{badgeLabel(item.status)}
@@ -275,7 +275,7 @@
 									{/if}
 									<span class="cell__sub mono">{item.bankId || '—'}</span>
 								</td>
-								<td class="cell--num" data-label="Amount">{item.amount}</td>
+								<td class="cell--num" data-label="Amount">{item.amountLabel}</td>
 								<td data-label="Responsible">{item.responsibleName ?? 'Unassigned'}</td>
 								<td class="cell--nowrap" data-label="Result">
 									<span class="badge badge--{badgeTone(item.status)}">

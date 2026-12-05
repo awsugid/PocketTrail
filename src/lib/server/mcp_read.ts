@@ -9,11 +9,9 @@ import { parseListFilters } from './list_filters';
 import { orgArg, orgRef, orgSummary, recordOrg, selectOrgs } from './mcp_orgs';
 import type { TxnCtx } from './txns';
 import type { Credential } from './mcp';
+import { TOOLS } from './mcp_contract';
 
-export const READ_TOOLS = ['list_organizations', 'finance_summary', 'transaction_details', 'list_transactions', 'list_purposes', 'purpose_details'] as const;
-export const READ_SCOPE: Record<string, string | null> = {
-	list_organizations: null, finance_summary: 'finance:read', transaction_details: 'finance:read', list_transactions: 'finance:read', list_purposes: 'purposes:read', purpose_details: 'purposes:read'
-};
+const READ_SCOPE: Record<string, string | null> = Object.fromEntries(TOOLS.filter((tool) => tool.kind === 'read').map((tool) => [tool.name, tool.scope]));
 const PAGE = 50;
 const ID_FILTERS = 'tag, responsible, actor and purpose filters use organization-specific IDs; pass org to use them.';
 
@@ -89,8 +87,8 @@ export async function mcpRead(credential: Credential, orgs: TxnCtx[], name: stri
 		const pages = await Promise.all(chosen.map(async (ctx) => ({ ctx, page: await filteredPurposesPage(ctx, flat, take) })));
 		const merged = pages.flatMap(({ ctx, page }) => page.entries.map((entry) => ({ org: orgRef(ctx), ...entry })))
 			.sort((a, b) => cmp(a.kind, b.kind) || cmp(a.name.toLowerCase(), b.name.toLowerCase()) || a.org.id - b.org.id || a.id - b.id);
-		const { q, kind, status, responsible, tag, min, max } = pages[0]?.page.selection ?? flat as any;
-		return { data: { ...paged(merged, pages.reduce((sum, { page }) => sum + page.total, 0), filters.page), selection: { q, kind, status, responsible, tag, min, max, page: filters.page }, ...single(pages), organizations: pages.map(({ ctx, page }) => ({ org: orgRef(ctx), total: page.total, summary: page.summary, filterOptions: page.filterOptions, canCreate: page.canCreate })) }, touched: chosen };
+		const { q, kind, status, responsible, tag, minMinor, maxMinor } = pages[0]?.page.selection ?? flat as any;
+		return { data: { ...paged(merged, pages.reduce((sum, { page }) => sum + page.total, 0), filters.page), selection: { q, kind, status, responsible, tag, minMinor, maxMinor, page: filters.page }, ...single(pages), organizations: pages.map(({ ctx, page }) => ({ org: orgRef(ctx), total: page.total, summary: page.summary, filterOptions: page.filterOptions, canCreate: page.canCreate })) }, touched: chosen };
 	}
 	const pages = await Promise.all(chosen.map(async (ctx) => ({ ctx, page: await filteredLedgerPage(ctx.db, ctx.org.id, flat, listViewer(ctx), take) })));
 	const merged = pages.flatMap(({ ctx, page }) => page.entries.map((entry) => ({ org: orgRef(ctx), ...entry })))

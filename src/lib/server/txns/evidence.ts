@@ -5,7 +5,7 @@ import { nowMs, qOne } from '../db';
 import { randomHex } from '../tokens';
 import { docById, txnById } from '../rows';
 import { sniffDocType } from '../purposes';
-import { fmtMoment, fmtSize } from '#lib/fmt.ts';
+import { isoAt, fmtSize } from '#lib/fmt.ts';
 import { r2Bytes, type R2Bucket } from '#lib/d1.ts';
 import { incomeRecipientsOf, mayDocument } from './access';
 import { me } from './context';
@@ -14,10 +14,10 @@ import { byteLen, formInt, formStr } from './forms';
 import { auditEventStatement, auditStatement, commitMutation, destination, requireRevision } from './mutation';
 
 export function evidenceItem(d: import('../rows').DocRow, slug: string, uploadedBy: string | null): EvidenceItem {
-	return { id: String(d.id), url: `/org/${slug}/documents/${d.id}`, filename: d.filename, contentType: d.content_type, sizeBytes: d.size_bytes, sizeDisplay: fmtSize(d.size_bytes), note: d.note, uploadedBy, createdAt: fmtMoment(d.created_at) };
+	return { id: String(d.id), url: `/org/${slug}/documents/${d.id}`, filename: d.filename, contentType: d.content_type, sizeBytes: d.size_bytes, sizeDisplay: fmtSize(d.size_bytes), note: d.note, uploadedBy, createdAt: isoAt(d.created_at) };
 }
 
-export interface EvidenceItem { id: string; url: string; filename: string; contentType: string | null; sizeBytes?: number | null; note?: string | null; uploadedBy?: string | null; createdAt?: string | null; sizeDisplay: string }
+export interface EvidenceItem { id: string; url: string; filename: string; contentType: string | null; sizeBytes?: number | null; note?: string | null; uploadedBy?: string | null; /** ISO-8601 UTC instant. */ createdAt?: string | null; sizeDisplay: string }
 
 /** POST ?/document. Magic-byte content detection; the R2 object is written
  * first, and on a losing CAS it is retained for recovery rather than deleted. */

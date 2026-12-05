@@ -2,16 +2,15 @@ import { error } from '@sveltejs/kit';
 import type { D1Database } from '#lib/d1.ts';
 import { hashToken } from './tokens';
 import { qAll, qOne, exec, nowMs } from './db';
-import { READ_TOOLS, mcpRead, financeSummaryData, transactionDetailData } from './mcp_read';
+import { mcpRead, financeSummaryData, transactionDetailData } from './mcp_read';
 
 
-/** The only decision tools: one eligible reviewer decides the whole expense. */
-export const EXPENSE_REVIEW_TOOLS = ['approve_expense', 'request_expense_changes'];
-const MONEY = 'Money is integer minor units: 100 minor = Rp 1. Filter params min/max are in rupiah.';
-const STATUSES = 'Statuses: needs_details = documentation incomplete; pending_review = awaiting approval; complete = income explained (no approval required); approved = expense accepted; changes_requested = revision requested; needs_action = needs the connected member\'s action.';
-const ORG_NOTE = 'Multi-organization: this connection covers every organization you have joined, checked live per call (see list_organizations). Optional org (slug or numeric ID) narrows the call; unknown or inaccessible organizations return "Organization not found". Permissions are checked in each record\'s own organization.';
-const ORG_PARAM = {type:'string',maxLength:100,description:'Optional organization slug or numeric ID from list_organizations. Omit to use all accessible organizations (records are resolved to their organization by ID).'};
-const FILTERS = 'URL query string, e.g. status=needs_action&dir=out&from=2026-10-01&to=2026-10-31&tag=60&tag=66. AND across fields; OR within repeated ID fields (tag, responsible, actor, purpose). Dates inclusive; min/max compare absolute rupiah amount. Page size 50; page clamps to available pages.';
+import { TOOLS, ORG_NOTE, ORG_PARAM, EXPENSE_REVIEW_TOOLS, READ_TOOLS, WRITE_TOOLS, type ToolContract } from './mcp_contract';
+import { s } from './mcp_schema';
+export { EXPENSE_REVIEW_TOOLS };
+
+/** Human-formatted money strings (`…Label`) that web pages show; MCP reports the integer `…Minor` field only. */
+const DISPLAY_ONLY=new Set(['amountLabel','balanceLabel','totalLabel','remainderLabel']);
 
 /** MCP-only projection: preserve identifiers and numeric values; mask account-like text. */
 export function mcpOutput(value: unknown, key = ''): any {
@@ -19,10 +18,9 @@ export function mcpOutput(value: unknown, key = ''): any {
  if (Array.isArray(value)) return value.map(item => mcpOutput(item,key));
  if (!value || typeof value !== 'object') return value;
  const source=value as Record<string,unknown>, out:Record<string,unknown>={};
- const names:Record<string,string>={min:'minMinor',max:'maxMinor',closingBalance:'closingBalanceMinor',income:'incomeMinor',expense:'expenseMinor',net:'netMinor',needsActionAmount:'needsActionAmountMinor',totalAllocated:'totalAllocatedMinor'};
  for(const [field,item] of Object.entries(source)) {
-  if((field==='amount' && 'amountMinor' in source) || (field==='balance' && 'balanceMinor' in source) || (field==='total' && ('totalMinor' in source || 'totalAllocatedMinor' in source))) continue;
-  out[names[field] ?? field]=mcpOutput(item,field);
+  if(DISPLAY_ONLY.has(field)) continue;
+  out[field]=mcpOutput(item,field);
  }
  if(typeof source.amountMinor==='number') {out.amountMinor=Math.abs(source.amountMinor);if('bankId' in source || 'counterparty' in source)out.direction=typeof source.isIncome==='boolean'?(source.isIncome?'in':'out'):(source.amountMinor<0?'out':'in');}
  if(source.selection && typeof source.page==='number')(out.selection as Record<string,unknown>).page=source.page;
@@ -30,17 +28,29 @@ export function mcpOutput(value: unknown, key = ''): any {
 }
 
 function cannotRead(c:Credential){return !!c.userId && !c.scopes?.includes('finance:read');}
-function writeTools(c:Credential){return [
- ...EXPENSE_REVIEW_TOOLS.map(name=>({name,scope:'purposes:write',description:'Decide the whole expense, including all allocations. One eligible reviewer decides; first committed decision wins. Use transaction_details transaction ID and review.revision (the request revision). Approval permission and current/historical responsibility checks apply. Reload after a conflict.',properties:{note:{type:'string',maxLength:8000,description:'Empty allowed for approval; nonempty required to request changes.'}},required:['note']})),
-  {name:'set_income_notes',scope:'income:write',description:'Replace income explanation with notes. Use income ID and revision from transaction_details; expenses use purposes. Requires documentation permission. Reload after revision conflict.',properties:{notes:{type:'string',minLength:1,maxLength:16000,description:'Replacement income explanation; nonempty text.'}},required:['notes']},
- {name:'allocate_transaction',scope:'purposes:write',description:'Replace ALL transaction allocations; empty array clears them. Use transaction_details ID/revision and purpose IDs from list_purposes. Positive amount_minor values must fit transaction magnitude. Requires documentation permission; justify responsibility changes. '+MONEY,properties:{justification:{type:'string',maxLength:4000,description:'Required when allocation changes responsibility.'},allocations:{type:'array',description:'Complete replacement allocation set; empty clears all.',maxItems:100,items:{type:'object',properties:{purpose_id:{type:'integer',minimum:1,description:'Existing purpose ID from list_purposes.'},amount_minor:{type:'integer',minimum:1,description:'Positive integer minor units: 100 minor = Rp 1.'},responsible_membership_id:{type:'integer',minimum:1,description:'Optional responsible member ID from filterOptions.members; omit to inherit responsibility.'}},required:['purpose_id','amount_minor'],additionalProperties:false}}},required:['allocations']},
-  {name:'set_transaction_tag',scope:'tags:write',description:'Add tag by name or remove assigned tag by ID; supply exactly one tag or remove_tag. Use transaction_details ID/revision and tag IDs from list_transactions filterOptions. Requires documentation permission. Reload after revision conflict.',properties:{tag:{type:'string',minLength:1,maxLength:80,description:'Tag name to add; mutually exclusive with remove_tag.'},remove_tag:{type:'integer',minimum:1,description:'Assigned tag ID to remove; mutually exclusive with tag.'}},required:[]}
- ].filter(t=>c.userId && c.scopes?.includes(t.scope)).map(t=>({name:t.name,description:t.description,inputSchema:{type:'object',properties:{id:{type:'integer',minimum:1,description:'Transaction ID from list_transactions.'},revision:{type:'integer',minimum:0,description:EXPENSE_REVIEW_TOOLS.includes(t.name)?'Current review.revision from transaction_details; reload after a conflict.':'Current revision from the corresponding details tool; reload after any write.'},...t.properties},required:['id','revision',...t.required],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:t.name==='allocate_transaction',idempotentHint:false,openWorldHint:false}}));}
-function extraReadTools(c:Credential){return [
- {name:'list_transactions',scope:'finance:read',description:'List transactions with compact review (state, requestedAt, firstReviewerName, eligibleReviewerCount, viewerCanDecide), derived status, viewer tone, responsibles, allocations and unallocatedMinor. amountMinor is positive; direction in/out identifies income/expense. Summary incomeMinor/expenseMinor positive, netMinor signed; closingBalanceMinor is balance after latest matching transaction, not current balance when filtered. Filters: q, status, from, to, min, max, dir=in|out, tag, responsible, actor, purpose, page. '+MONEY+' '+STATUSES+' '+FILTERS},
- {name:'list_purposes',scope:'purposes:read',description:'List income/expense purposes, allocations and derived statuses. Positive totalAllocatedMinor; kind identifies income/expense. Filters: q, status, kind=income|expense, min, max, tag, responsible, page. '+MONEY+' '+STATUSES+' '+FILTERS},
- {name:'purpose_details',scope:'purposes:read',description:'Read purpose ID from list_purposes: revision, notes, allocations, evidence and review state. Missing/other-org IDs return tool error. Allocated amounts positive; isIncome identifies direction. '+MONEY+' '+STATUSES}
- ].filter(t=>c.userId && c.scopes?.includes(t.scope)).map(t=>({name:t.name,description:t.description,inputSchema:{type:'object',properties:t.name==='purpose_details'?{id:{type:'integer',minimum:1,description:'Purpose ID from list_purposes.'}}:{filters:{type:'string',maxLength:4000,description:FILTERS+' '+MONEY+' '+STATUSES}},required:t.name==='purpose_details'?['id']:[],additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true}}));}
+/** One tool as advertised by `tools/list`, generated from its contract (mcp_contract.ts). */
+function describeTool(tool: ToolContract, delegated: boolean) {
+ const reading=tool.kind==='read', takesOrg=delegated && tool.name!=='list_organizations';
+ return {
+  name:tool.name,
+  title:tool.name.split('_').map(word=>word.charAt(0).toUpperCase()+word.slice(1)).join(' '),
+  description:takesOrg?tool.description+' '+ORG_NOTE:tool.description,
+  inputSchema:s.object({...(takesOrg?{org:ORG_PARAM}:{}),...tool.input}).json,
+  outputSchema:(delegated?tool.output:tool.staticOutput!).json,
+  annotations:reading?{idempotentHint:true,readOnlyHint:true,destructiveHint:false}:{idempotentHint:false,readOnlyHint:false,destructiveHint:!!tool.destructive,openWorldHint:false}
+ };
+}
+/** Tools this credential can use: a legacy static credential gets only the two org-bound reads; a delegated
+ * connection gets every tool its scopes allow, writes narrowed to organizations where the member may use them. */
+export function visibleTools(c: Credential, orgs: Array<{can(permission: any): boolean}> | null) {
+ const delegated=!!c.userId;
+ return TOOLS
+  .filter(tool=>delegated?tool.scope===null || !!c.scopes?.includes(tool.scope):tool.staticOutput!==undefined)
+  .filter(tool=>tool.kind==='read' || !orgs || orgs.some(o=>o.can(tool.needs!)))
+  .map(tool=>describeTool(tool,delegated));
+}
+/** Successful tool result: the JSON text (what every client reads) plus the same value as `structuredContent`, validated by the tool's `outputSchema`. */
+const toolResult=(payload:unknown)=>({content:[{type:'text',text:JSON.stringify(payload)}],structuredContent:payload,isError:false});
 export const MCP_VERSION = '2025-11-25';
 export function rpcError(id: string | number | null, code: number, message: string) { return { jsonrpc: '2.0', id, error: { code, message } }; }
 export function validInitialize(params: any): boolean {
@@ -78,29 +88,25 @@ export async function mcpMessage(db: D1Database, credential: Credential, body: u
 	if (message.method==='ping') return reply({});
 	if(cannotRead(credential) && (message.method==='tools/list' || message.method==='tools/call') && !event) throw error(403,'Delegated finance access required.');
 	const orgs=event && credential.userId && (message.method==='tools/list' || message.method==='tools/call') ? await (await import('./mcp_orgs')).accessibleOrgs(event,credential) : null;
-	if (message.method==='tools/list') return reply({tools:[
-		{name:'finance_summary',description:'Unfiltered list_transactions summary: incomeMinor/expenseMinor positive, netMinor signed, closingBalanceMinor after latest transaction, plus action/review counts. pocket (single-pocket orgs only, else null): balanceMinor is the current pocket balance in minor units; balanceAsOf is the ISO timestamp of the latest transaction (not a money value). '+MONEY,inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}},
-		{name:'transaction_details',description:'Read transaction ID from list_transactions: positive amountMinor with direction in/out, derived status/statusLabel, tone, responsibles, allocations, unallocatedMinor, explanation, revision, tags and full review (request revision, submitter/time, eligible and excluded reviewers, viewer eligibility and committed decision). Missing/other-org IDs return tool error. '+MONEY+' '+STATUSES,inputSchema:{type:'object',properties:{id:{type:'integer',minimum:1,description:'Transaction ID from list_transactions.'}},required:['id'],additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}},
-		...extraReadTools(credential),...(credential.userId?[{name:'list_organizations',description:'List the organizations this connection covers (joined, non-removed memberships, evaluated live): id, slug, name, your role and permissions summary (permissions list; can.read/document/approve). Writes also need the matching OAuth scope. '+ORG_NOTE,inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}}]:[]),...writeTools(credential).filter(tool=>!orgs || orgs.some(o=>o.can(EXPENSE_REVIEW_TOOLS.includes(tool.name)?'ApproveTransactions':'DocumentTransactions')))
-	].filter(tool=>!credential.userId || !['finance_summary','transaction_details'].includes(tool.name) || credential.scopes?.includes('finance:read')).map(tool=>credential.userId && tool.name!=='list_organizations'?{...tool,description:tool.description+' '+ORG_NOTE,inputSchema:{...tool.inputSchema,properties:{org:ORG_PARAM,...tool.inputSchema.properties}}}:tool).map(tool=>({...tool,title:tool.name.split('_').map(word=>word.charAt(0).toUpperCase()+word.slice(1)).join(' '),annotations:{idempotentHint:true,...tool.annotations}}))});
+	if (message.method==='tools/list') return reply({tools:visibleTools(credential,orgs)});
 	if (message.method!=='tools/call') return reject(-32601,'Method not found');
 	const name=message.params?.name;
 	const args=message.params?.arguments ?? {};
 	if (!args || typeof args!=='object' || Array.isArray(args)) return reject(-32602,'Invalid arguments');
-	if(name==='set_income_notes' || name==='set_transaction_tag' || name==='allocate_transaction' || EXPENSE_REVIEW_TOOLS.includes(name)) {
+	if(WRITE_TOOLS.includes(name)) {
 		if(!event) return reject(-32602,'OAuth request context required');
-		try { const data=await (await import('./mcp_write')).mcpWrite(event,credential,name,args);return reply({content:[{type:'text',text:JSON.stringify(mcpOutput(data))}],isError:false}); }
+		try { const data=await (await import('./mcp_write')).mcpWrite(event,credential,name,args);return reply(toolResult(mcpOutput(data))); }
 		catch(cause) { const {isHttpError}=await import('@sveltejs/kit');if(!isHttpError(cause))throw cause;return reply({content:[{type:'text',text:cause.body.message}],isError:true}); }
 	}
-	if(READ_TOOLS.includes(name as any) && event && credential.userId) {
+	if(READ_TOOLS.includes(name) && event && credential.userId) {
 		try {
 			const {data,touched}=await mcpRead(credential,orgs!,name,args);
 			// Fail closed: no finance response without durable machine attribution (one audit row per organization read).
 			for(const ctx of touched)await exec(db,`INSERT INTO audit_events(actor_id,org_id,action,target,outcome,created_at,actor_type,delegated_user_id,client_id) VALUES(NULL,?1,'ai.mcp.read',?2,'committed',?3,'AI',?4,?5)`,[ctx.org.id,name,nowMs(),credential.userId,credential.clientId]);
-			return reply({content:[{type:'text',text:JSON.stringify({actorType:'AI',data:mcpOutput(data)})}],isError:false});
+			return reply(toolResult({actorType:'AI',data:mcpOutput(data)}));
 		}catch(cause){const {isHttpError}=await import('@sveltejs/kit');if(!isHttpError(cause))throw cause;return reply({content:[{type:'text',text:cause.body.message}],isError:true});}
 	}
-	if(['list_organizations','list_transactions','list_purposes','purpose_details'].includes(name))return reply({content:[{type:'text',text:'OAuth request context required.'}],isError:true});
+	if(READ_TOOLS.includes(name) && name!=='finance_summary' && name!=='transaction_details')return reply({content:[{type:'text',text:'OAuth request context required.'}],isError:true});
 	 if(cannotRead(credential))return reply({content:[{type:'text',text:'finance:read scope required.'}],isError:true});
 	if (name!=='finance_summary' && name!=='transaction_details') return reject(-32602,'Unknown read-only tool');
 	if (name==='finance_summary' ? Object.keys(args).length!==0 : Object.keys(args).some((k)=>k!=='id') || !Number.isSafeInteger(args.id) || args.id<1) return reject(-32602,'Invalid arguments');
@@ -116,5 +122,5 @@ export async function mcpMessage(db: D1Database, credential: Credential, body: u
 		data=await transactionDetailData(db,org.id,Number(args.id),viewer);
 		if(!data)return reply({content:[{type:'text',text:'Transaction not found'}],isError:true});
 	}
- return reply({content:[{type:'text',text:JSON.stringify({actorType:'AI',data:mcpOutput(data)})}],isError:false});
+ return reply(toolResult({actorType:'AI',data:mcpOutput(data)}));
 }

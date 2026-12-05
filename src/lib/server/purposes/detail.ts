@@ -5,7 +5,7 @@ import { qAll, qOne } from '../db';
 import { activeMem, memActive } from '../rows';
 import type { TxnCtx } from '../txns';
 import { effectiveResponsibles, purposeReady, purposeStatusLabel, PURPOSE_KIND_LABELS, type PurposeKind } from '#lib/purposes.ts';
-import { fmtMoney, fmtTs, fmtMoment } from '#lib/fmt.ts';
+import { fmtMoney, isoAt } from '#lib/fmt.ts';
 import { allocationsOfPurpose, messagesOf, purposeAuditOf, purposeById, purposeEvidenceOf, purposeResponsibles } from './rows';
 import { me, memName } from './shared';
 
@@ -22,9 +22,10 @@ export interface PurposeDetail {
 	statusTone: 'needs' | 'review' | 'approved' | 'changes';
 	ready: boolean;
 	totalMinor: number;
-	total: string;
+	totalLabel: string;
 	approvalNote: string;
 	approvedByName: string | null;
+	/** ISO-8601 UTC instants (all `…At` fields). */
 	approvedAt: string | null;
 	suppressed: boolean;
 	suppressedByName: string | null;
@@ -45,7 +46,7 @@ export interface PurposeDetail {
 		bankId: string;
 		isIncome: boolean;
 		amountMinor: number;
-		amount: string;
+		amountLabel: string;
 		overrideName: string | null;
 		effectiveNames: string[];
 		url: string;
@@ -116,16 +117,16 @@ export async function purposeDetail(ctx: TxnCtx, purposeId: number): Promise<Pur
 		statusTone: p.status === 'approved' ? 'approved' : p.status === 'changes_requested' ? 'changes' : p.status === 'submitted' ? 'review' : 'needs',
 		ready,
 		totalMinor: allocRows.reduce((sum, a) => sum + a.amount_minor, 0),
-		total: fmtMoney(allocRows.reduce((sum, a) => sum + a.amount_minor, 0)),
+		totalLabel: fmtMoney(allocRows.reduce((sum, a) => sum + a.amount_minor, 0)),
 		approvalNote: p.approval_note,
 		approvedByName: memName(ctx, p.approved_by_membership_id),
-		approvedAt: p.approved_at === null ? null : fmtTs(p.approved_at),
+		approvedAt: p.approved_at === null ? null : isoAt(p.approved_at),
 		suppressed: p.suppressed !== 0,
 		suppressedByName: memName(ctx, p.suppressed_by_membership_id),
 		suppressedReason: p.suppressed_reason,
-		suppressedAt: p.suppressed_at === null ? null : fmtMoment(p.suppressed_at),
-		createdAt: fmtMoment(p.created_at),
-		updatedAt: fmtMoment(p.updated_at),
+		suppressedAt: p.suppressed_at === null ? null : isoAt(p.suppressed_at),
+		createdAt: isoAt(p.created_at),
+		updatedAt: isoAt(p.updated_at),
 		creatorName: memName(ctx, p.created_by_membership_id) ?? 'Unknown',
 		sourceSplit: sourceSplit && p.source_split_id !== null ? { id: p.source_split_id, label: sourceSplit.label, url: `/org/${ctx.org.slug}/transactions/${sourceSplit.transaction_id}` } : null,
 		responsibles: responsibleIds.map((id) => {
@@ -142,7 +143,7 @@ export async function purposeDetail(ctx: TxnCtx, purposeId: number): Promise<Pur
 			bankId: a.bank_id ?? '',
 			isIncome: a.amount_minor_signed > 0,
 			amountMinor: a.amount_minor,
-			amount: fmtMoney(a.amount_minor),
+			amountLabel: fmtMoney(a.amount_minor),
 			overrideName: memName(ctx, a.responsible_membership_id),
 			effectiveNames: effectiveResponsibles(a.responsible_membership_id, responsibleIds, txnResponsibleOf.get(a.transaction_id) ?? null).map(nameOf),
 			url: `/org/${ctx.org.slug}/transactions/${a.transaction_id}`
@@ -153,7 +154,7 @@ export async function purposeDetail(ctx: TxnCtx, purposeId: number): Promise<Pur
 			contentType: d.content_type,
 			sizeBytes: d.size_bytes,
 			uploadedBy: d.uploader_name,
-			createdAt: fmtMoment(d.created_at),
+			createdAt: isoAt(d.created_at),
 			note: d.note,
 			url: `/org/${ctx.org.slug}/documents/${d.id}`
 		})),
@@ -163,13 +164,13 @@ export async function purposeDetail(ctx: TxnCtx, purposeId: number): Promise<Pur
 			authorHandle: m.author_handle,
 			authorPicture: m.author_picture,
 			bodyMd: m.body_md,
-			createdAt: fmtTs(m.created_at),
+			createdAt: isoAt(m.created_at),
 			mine: m.author_membership_id === mine.id
 		})),
 		audit: auditRows.map((a) => ({
 			actionLabel: ACTION_LABELS[a.action] ?? a.action,
 			authorName: a.author_name,
-			createdAt: fmtTs(a.created_at),
+			createdAt: isoAt(a.created_at),
 			detail: auditDetail(a.action, a.details, (id) => memName(ctx, id))
 		})),
 		members: ctx.memberRows.filter(memActive).map((m) => ({ id: m.id, name: m.invited ? `${m.name} (invited)` : m.name, handle: m.handle })),

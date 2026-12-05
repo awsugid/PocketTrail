@@ -139,7 +139,7 @@
 					<li>
 						<div class="rows__main">
 							<strong>{org.name}</strong>
-							<span class="rows__sub">{org.slug} · created {fmtMoment(org.created_at)}</span>
+							<span class="rows__sub">{org.slug} · created {fmtMoment(org.createdAt)}</span>
 						</div>
 						<span class="count">{org.members} member{org.members === 1 ? '' : 's'}</span>
 					</li>

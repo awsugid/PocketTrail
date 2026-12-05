@@ -163,17 +163,17 @@ export function assignmentMessage(org: OrgRef, recipient: Recipient, items: read
 		: `${count} transactions need your documentation — ${org.name}`;
 	const lines = shown.map((item) => {
 		const who = counterpartyDisplay(item.counterparty).name.trim() || 'Unknown counterparty';
-		return { item, who, amount: fmtMoney(item.amountMinor), date: fmtDate(item.date), url: txnUrl(baseUrl, org.slug, item.txnId) };
+		return { item, who, amountLabel: fmtMoney(item.amountMinor), dateLabel: fmtDate(item.date), url: txnUrl(baseUrl, org.slug, item.txnId) };
 	});
 	let text = `${count} ${noun} your documentation in ${org.name}.\n\n`;
-	for (const line of lines) text += `- ${line.date} · ${line.who} · ${line.amount}\n  ${line.url}\n`;
+	for (const line of lines) text += `- ${line.dateLabel} · ${line.who} · ${line.amountLabel}\n  ${line.url}\n`;
 	if (more > 0) text += `\n...and ${more} more. See all in PocketTrail: ${baseUrl}/org/${encodeURIComponent(org.slug)}\n`;
 	if (recipient.invited) text += `\n${inviteText(org, recipient, baseUrl)}\n`;
 	text += '\nYou receive this because transactions were assigned to you in PocketTrail.\n';
 	const rows = lines.map((line) => `<tr>
-<td style="padding:10px 8px 10px 0;border-top:1px solid #e4e4e7;font-size:13px;line-height:20px;color:#62626b;white-space:nowrap;vertical-align:top;">${escapeHtml(line.date)}</td>
+<td style="padding:10px 8px 10px 0;border-top:1px solid #e4e4e7;font-size:13px;line-height:20px;color:#62626b;white-space:nowrap;vertical-align:top;">${escapeHtml(line.dateLabel)}</td>
 <td style="padding:10px 8px;border-top:1px solid #e4e4e7;font-size:14px;line-height:20px;color:#18181b;vertical-align:top;overflow-wrap:anywhere;"><a href="${escapeHtml(line.url)}" style="${linkStyle}">${escapeHtml(line.who)}</a></td>
-<td align="right" style="padding:10px 0 10px 8px;border-top:1px solid #e4e4e7;font-size:14px;line-height:20px;color:#18181b;white-space:nowrap;text-align:right;vertical-align:top;font-weight:700;">${escapeHtml(line.amount)}</td>
+<td align="right" style="padding:10px 0 10px 8px;border-top:1px solid #e4e4e7;font-size:14px;line-height:20px;color:#18181b;white-space:nowrap;text-align:right;vertical-align:top;font-weight:700;">${escapeHtml(line.amountLabel)}</td>
 </tr>`).join('\n');
 	const moreHtml = more > 0
 		? `<p style="margin:12px 0 0;font-size:14px;line-height:22px;color:#62626b;text-align:center;">…and ${more} more.</p>`

@@ -17,7 +17,7 @@
 	import DiscussionPanel from '#lib/components/DiscussionPanel.svelte';
 	import RichComposer from '#lib/components/RichComposer.svelte';
 	import { submit, unsavedGuard } from '#lib/forms.ts';
-	import { fmtDate } from '#lib/fmt.ts';
+	import { fmtDate, fmtMoment, fmtTs } from '#lib/fmt.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form?: ActionData } = $props();
@@ -62,7 +62,7 @@
 		<div class="purpose-main">
 	<div class="purpose-header"><PageHead title={purpose.name} back={{ href: base, label: 'Purposes' }}>
 		{#snippet actions()}
-			<p class="amount-total" class:amount--in={purpose.kind === 'income'}>{purpose.total}</p><a class="btn" href={sectionHref(null, true)} data-discussion-trigger aria-label="Open discussion, {purpose.messages.length} messages"><Icon name="comment" size={16} />Discussion ({purpose.messages.length})</a>
+			<p class="amount-total" class:amount--in={purpose.kind === 'income'}>{purpose.totalLabel}</p><a class="btn" href={sectionHref(null, true)} data-discussion-trigger aria-label="Open discussion, {purpose.messages.length} messages"><Icon name="comment" size={16} />Discussion ({purpose.messages.length})</a>
 		{/snippet}
 		{#snippet meta()}
 			<span class="badge badge--muted">{purpose.kindLabel}</span>
@@ -171,7 +171,7 @@
 										</span>
 									</span>
 									<span class="tail">
-										<span class="cell--nowrap" class:amount--in={allocation.isIncome}>{allocation.amount}</span>
+										<span class="cell--nowrap" class:amount--in={allocation.isIncome}>{allocation.amountLabel}</span>
 									</span>
 								</a>
 							</li>
@@ -235,7 +235,7 @@
 								<li>
 									<p>
 										<strong>{entry.authorName}</strong>
-										<span class="muted"> · {entry.actionLabel} · {entry.createdAt}</span>
+										<span class="muted"> · {entry.actionLabel} · {fmtTs(entry.createdAt)}</span>
 									</p>
 									{#if entry.detail !== ''}
 										<p class="rows__sub">{entry.detail}</p>
@@ -246,7 +246,7 @@
 					</div>
 				</section>
 			{/if}
-		<section class="purpose-info panel" aria-label="Purpose information"><h2>Info</h2><dl><dt>Created</dt><dd>{purpose.createdAt} by {purpose.creatorName}</dd><dt>Updated</dt><dd>{purpose.updatedAt}</dd>{#if purpose.sourceSplit}<dt>Source split</dt><dd><a href={purpose.sourceSplit.url}>{purpose.sourceSplit.label} (#{purpose.sourceSplit.id})</a></dd>{/if}{#if purpose.suppressed}<dt>Suppression</dt><dd>By {purpose.suppressedByName ?? 'Unknown'} · {purpose.suppressedAt ?? 'Unknown date'}<br />{purpose.suppressedReason}</dd>{/if}</dl></section></div>
+		<section class="purpose-info panel" aria-label="Purpose information"><h2>Info</h2><dl><dt>Created</dt><dd>{fmtMoment(purpose.createdAt)} by {purpose.creatorName}</dd><dt>Updated</dt><dd>{fmtMoment(purpose.updatedAt)}</dd>{#if purpose.sourceSplit}<dt>Source split</dt><dd><a href={purpose.sourceSplit.url}>{purpose.sourceSplit.label} (#{purpose.sourceSplit.id})</a></dd>{/if}{#if purpose.suppressed}<dt>Suppression</dt><dd>By {purpose.suppressedByName ?? 'Unknown'} · {purpose.suppressedAt ? fmtMoment(purpose.suppressedAt) : 'Unknown date'}<br />{purpose.suppressedReason}</dd>{/if}</dl></section></div>
 		</div>
 		<DiscussionPanel showTrigger={false} members={purpose.members} open={chatOpen} openHref={sectionHref(null, true)} closeHref={sectionHref(null, false)} messages={purpose.messages.map(m => ({ ...m, author: m.authorHandle, body: m.bodyMd }))}>
 			{#snippet composer()}

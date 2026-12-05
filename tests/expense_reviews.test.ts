@@ -47,7 +47,7 @@ describe('whole expense reviews',()=>{
  it('unions conflicts across allocations and exposes multiple independent candidates and one queue item',async()=>{
   const {db,submit}=world(); const review=await submit(2);
   expect(review).toMatchObject({state:'pending_review',requestedBy:{membershipId:2,displayName:'Budi'},viewerCanDecide:false});
-  expect(review.requestedAt).toBeGreaterThan(0);
+  expect(Date.parse(review.requestedAt!)).toBeGreaterThan(0);
   expect(review.eligibleReviewers.map(r=>r.membershipId)).toEqual([3,4]);
   expect(review.excludedReviewers).toEqual([{membershipId:1,displayName:'Alice',excludedReason:'responsible_for_purpose',purposeIds:[2]},{membershipId:2,displayName:'Budi',excludedReason:'responsible_for_purpose',purposeIds:[1]}]);
   expect(await expenseReviewQueue(db,1,[1])).toEqual([]);
@@ -156,7 +156,7 @@ describe('whole expense reviews',()=>{
   const {db,sqlite}=world();
   sqlite.exec("UPDATE transactions SET balance_minor=1000 WHERE id=1; UPDATE transactions SET balance_minor=1100,explanation='Sponsor donation',txn_time='12:00:00' WHERE id=2");
   const page=async(q='')=>filteredLedgerPage(db,1,parseListFilters(new URLSearchParams(q)),{membershipIds:[]});
-  expect((await page('to=2026-01-01')).summary.pocket).toEqual({id:1,name:'Main',balanceMinor:1100,balanceAsOf:new Date('2026-01-02T12:00:00+07:00').toISOString()});
+  expect((await page('to=2026-01-01')).summary.pocket).toEqual({id:1,name:'Main',balanceMinor:1100,balanceReportedAt:new Date('2026-01-02T12:00:00+07:00').toISOString()});
   expect((await page('status=complete')).summary.counts).toMatchObject({all:2,complete:1,needsDetails:1});
   sqlite.exec("INSERT INTO pockets(id,org_id,name,owner_membership_id) VALUES(2,1,'Other',1); INSERT INTO transactions(id,org_id,pocket_id,txn_date,amount_minor,balance_minor,created_at,updated_at) VALUES(3,1,2,'2026-01-03',100,500,0,0)");
   expect((await page()).summary.pocket).toBeNull();
@@ -189,7 +189,7 @@ describe('whole expense reviews',()=>{
    INSERT INTO allocations(org_id,transaction_id,purpose_id,amount_minor,created_at) VALUES(1,1,1,100,0);
    INSERT INTO transaction_audit(org_id,transaction_id,actor_membership_id,action,previous_status,new_status,details,created_at) VALUES(1,1,1,'documentation_submitted','pending','pending','{}',12345)`);
   sqlite.exec(readFileSync(new URL('0023_expense_reviews.sql',directory),'utf8'));
-  expect(await expenseReview(wrapSqlite(sqlite),1,1,[1])).toMatchObject({state:'pending_review',requestedAt:12345,requestedBy:{membershipId:1},decision:null,viewerCanDecide:true});
+  expect(await expenseReview(wrapSqlite(sqlite),1,1,[1])).toMatchObject({state:'pending_review',requestedAt:new Date(12345).toISOString(),requestedBy:{membershipId:1},decision:null,viewerCanDecide:true});
   sqlite.close();
  });
  it('MCP detail returns full review and lists return compact review',async()=>{
@@ -264,7 +264,7 @@ describe('backend review fixes',()=>{
  }
  it('H2: legacy approved and changes_requested transactions keep their decision; fully approved allocated expenses derive approved',async()=>{
   const sqlite=legacyDecisions();const db=wrapSqlite(sqlite);
-  expect(await expenseReview(db,1,1,[1])).toMatchObject({state:'approved',decision:{outcome:'approved',decidedAt:5000,decidedBy:{membershipId:2},note:'Fine'},viewerCanDecide:false});
+  expect(await expenseReview(db,1,1,[1])).toMatchObject({state:'approved',decision:{outcome:'approved',decidedAt:new Date(5000).toISOString(),decidedBy:{membershipId:2},note:'Fine'},viewerCanDecide:false});
   expect(await expenseReview(db,1,2,[1])).toMatchObject({state:'changes_requested',decision:{outcome:'changes_requested',note:'Need receipt'}});
   expect(await expenseReview(db,1,3,[1])).toMatchObject({state:'approved',decision:{outcome:'approved',decidedBy:{membershipId:2}}});
   // One purpose still pending: nothing to carry forward.

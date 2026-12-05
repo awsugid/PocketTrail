@@ -173,7 +173,7 @@ describe('characterization: needs my action and My work', () => {
 		const summary = (await filteredLedgerPage(w.db, 1, parseListFilters(new URLSearchParams()), { membershipIds: [3] } as never)).summary;
 		expect(summary.counts.needsMyAction).toBe(1);
 		expect(summary.needsActionCount).toBe(1);
-		expect(summary.needsActionAmount).toBe(100);
+		expect(summary.needsActionAmountMinor).toBe(100);
 		const filtered = await filteredLedgerPage(w.db, 1, parseListFilters(new URLSearchParams('status=needs_action')), { membershipIds: [3] } as never);
 		expect(filtered.entries.map((e) => e.id)).toEqual([1]);
 	});

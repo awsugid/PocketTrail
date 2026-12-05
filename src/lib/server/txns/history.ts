@@ -82,5 +82,5 @@ export interface AuditEntryView {
 	newLabel: string;
 	facts: FactRow[];
 	authorName: string;
-	createdAt: string;
+	createdAtLabel: string;
 }

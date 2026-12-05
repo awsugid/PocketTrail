@@ -16,7 +16,7 @@
  import SegmentedFilter from './SegmentedFilter.svelte';
  import { fmtDate, fmtMoney, rupiahInput } from '#lib/fmt.ts';
  import { filterHref, statuses } from './helpers';
- interface Selection { q: string; status: string | null; from: string | null; to: string | null; min: number | null; max: number | null; dir: string | null; kind: string | null; tag: number[]; responsible: number[]; actor: number[]; purpose: number[]; }
+ interface Selection { q: string; status: string | null; fromDate: string | null; toDate: string | null; minMinor: number | null; maxMinor: number | null; dir: string | null; kind: string | null; tag: number[]; responsible: number[]; actor: number[]; purpose: number[]; }
  interface Options { tags: { id: number; name: string; usageCount: number }[]; members: { id: number; name: string }[]; actors: { id: number; name: string; pattern: string; pocketId: number }[]; purposes: { id: number; name: string }[]; }
  let { selection, options, purposes = false, needsActionCount = 0, counts }: { selection: Selection; options: Options; purposes?: boolean; needsActionCount?: number; counts?: { needsMyAction: number; all: number; needsDetails: number; inReview: number; approved: number; changesRequested: number; complete: number } } = $props();
  let open = $state(false);
@@ -34,7 +34,7 @@
  });
  function begin() {
   draft = structuredClone(selection);
-  range = { start: selection.from ? parseDate(selection.from) : undefined, end: selection.to ? parseDate(selection.to) : undefined };
+  range = { start: selection.fromDate ? parseDate(selection.fromDate) : undefined, end: selection.toDate ? parseDate(selection.toDate) : undefined };
  }
  function toggleDraft(key: 'tag' | 'responsible' | 'actor' | 'purpose', id: number) { draft[key] = draft[key].includes(id) ? draft[key].filter(n => n !== id) : [...draft[key], id]; }
  function apply(event: SubmitEvent) {
@@ -53,15 +53,15 @@
   void navigate(`${page.url.pathname}${params.size ? `?${params}` : ''}`);
  }
  const tags = $derived([...options.tags].sort((a, b) => b.usageCount - a.usageCount || a.name.localeCompare(b.name)));
- const popupCount = $derived(Number(selection.min !== null || selection.max !== null) + selection.responsible.length + (purposes ? selection.tag.length : Number(!!selection.from || !!selection.to) + Number(!!selection.dir) + selection.actor.length + selection.purpose.length + selection.tag.length));
+ const popupCount = $derived(Number(selection.minMinor !== null || selection.maxMinor !== null) + selection.responsible.length + (purposes ? selection.tag.length : Number(!!selection.fromDate || !!selection.toDate) + Number(!!selection.dir) + selection.actor.length + selection.purpose.length + selection.tag.length));
  const chips = $derived.by(() => {
   const result: { label: string; keys: string[]; value?: string }[] = [];
   if (selection.q) result.push({ label: `Search: ${selection.q}`, keys: ['q'] });
   if (selection.status) result.push({ label: statuses.find(s => s.value === selection.status)?.label ?? selection.status, keys: ['status'] });
   if (selection.kind) result.push({ label: `Kind: ${selection.kind}`, keys: ['kind'] });
   if (selection.dir) result.push({ label: `Direction: ${selection.dir === 'in' ? 'In' : 'Out'}`, keys: ['dir'] });
-  if (selection.from || selection.to) result.push({ label: `Date: ${selection.from ? fmtDate(selection.from) : 'Any'} – ${selection.to ? fmtDate(selection.to) : 'Any'}`, keys: ['from', 'to'] });
-  if (selection.min !== null || selection.max !== null) result.push({ label: `${purposes ? 'Total' : 'Amount'}: ${selection.min !== null ? fmtMoney(selection.min) : 'Any'} – ${selection.max !== null ? fmtMoney(selection.max) : 'Any'}`, keys: ['min', 'max'] });
+  if (selection.fromDate || selection.toDate) result.push({ label: `Date: ${selection.fromDate ? fmtDate(selection.fromDate) : 'Any'} – ${selection.toDate ? fmtDate(selection.toDate) : 'Any'}`, keys: ['from', 'to'] });
+  if (selection.minMinor !== null || selection.maxMinor !== null) result.push({ label: `${purposes ? 'Total' : 'Amount'}: ${selection.minMinor !== null ? fmtMoney(selection.minMinor) : 'Any'} – ${selection.maxMinor !== null ? fmtMoney(selection.maxMinor) : 'Any'}`, keys: ['min', 'max'] });
   for (const group of [{ key: 'tag', label: 'Tag', items: tags }, { key: 'responsible', label: 'Responsible', items: options.members }, { key: 'actor', label: 'Actor', items: options.actors }, { key: 'purpose', label: 'Purpose', items: options.purposes }] as const) for (const id of selection[group.key]) result.push({ label: `${group.label}: ${group.items.find(i => i.id === id)?.name ?? id}`, keys: [group.key], value: String(id) });
   return result;
  });
@@ -87,7 +87,7 @@
     {#if draft}<form class="flex flex-col gap-4" onsubmit={apply}>
      <h2>Filters</h2>
      {#if !purposes}<div class="flex flex-col gap-2"><Label>Date range</Label><Popover.Root><Popover.Trigger>{#snippet child({ props })}<Button {...props} variant="outline" class="justify-start" aria-label="Date range">{range.start ? fmtDate(range.start.toString()) : 'Start date'} – {range.end ? fmtDate(range.end.toString()) : 'End date'}</Button>{/snippet}</Popover.Trigger><Popover.Content class="w-auto p-0"><RangeCalendar bind:value={range} locale="en-GB" /></Popover.Content></Popover.Root></div>{/if}
-     <div class="grid grid-cols-2 gap-3">{#each ['min', 'max'] as bound}<div class="flex flex-col gap-2"><Label for={`filter-${bound}`}>{purposes ? 'Total' : 'Amount'} {bound} (IDR)</Label><div class="relative"><span class="absolute left-2 top-1 text-muted-foreground">Rp</span><Input id={`filter-${bound}`} name={bound} type="number" inputmode="decimal" min="0" step="0.01" class="pl-8" value={draft[bound as 'min' | 'max'] === null ? '' : rupiahInput(draft[bound as 'min' | 'max']!)} /></div></div>{/each}</div>
+     <div class="grid grid-cols-2 gap-3">{#each ['min', 'max'] as bound}<div class="flex flex-col gap-2"><Label for={`filter-${bound}`}>{purposes ? 'Total' : 'Amount'} {bound} (IDR)</Label><div class="relative"><span class="absolute left-2 top-1 text-muted-foreground">Rp</span><Input id={`filter-${bound}`} name={bound} type="number" inputmode="decimal" min="0" step="0.01" class="pl-8" value={draft[bound === 'min' ? 'minMinor' : 'maxMinor'] === null ? '' : rupiahInput(draft[bound === 'min' ? 'minMinor' : 'maxMinor']!)} /></div></div>{/each}</div>
      {#if !purposes}<div class="flex flex-col gap-2"><Label>Direction</Label><ToggleGroup.Root type="single" variant="outline" value={draft.dir || 'all'} onValueChange={value => draft.dir = value === 'all' ? null : value}><ToggleGroup.Item value="all">All</ToggleGroup.Item><ToggleGroup.Item value="in">In</ToggleGroup.Item><ToggleGroup.Item value="out">Out</ToggleGroup.Item></ToggleGroup.Root></div>{/if}
      {#if !purposes}<FacetFilter label="Tag" items={tags} selected={draft.tag} onchange={id => toggleDraft('tag', id)} />{/if}
      <FacetFilter label="Responsible member" items={options.members} selected={draft.responsible} onchange={id => toggleDraft('responsible', id)} members />

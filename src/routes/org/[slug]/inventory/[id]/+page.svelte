@@ -136,7 +136,7 @@
 					<tbody>
 						{#each data.movements as movement (movement.id)}
 							<tr>
-								<td class="cell--nowrap" data-label="When">{movement.at}</td>
+								<td class="cell--nowrap" data-label="When">{movement.atLabel}</td>
 								<td data-label="Who">{movement.memberName}</td>
 								<td data-label="Location">{movement.locationName}</td>
 								<td class="cell--num" data-label="Change" class:amount--in={movement.delta > 0}>{movement.delta > 0 ? `+${movement.delta}` : movement.delta}</td>

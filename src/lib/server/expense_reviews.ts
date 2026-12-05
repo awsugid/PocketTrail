@@ -4,6 +4,7 @@ import { nowMs, qAll, qOne } from './db';
 import { randomHex } from './tokens';
 import type { TxnCtx } from './txns';
 import { isIncome } from '#lib/domain.ts';
+import { isoAt } from '#lib/fmt.ts';
 import { isPendingReview, type ReviewState } from '#lib/review_rules.ts';
 
 export type ReviewExclusionReason = 'responsible_for_purpose' | 'formerly_responsible_for_purpose' | 'responsible_for_transaction' | 'formerly_responsible_for_transaction';
@@ -13,16 +14,17 @@ export interface ExpenseReview {
  state: ReviewState;
  requestId: string | null;
  revision: number | null;
- requestedAt: number | null;
+ /** ISO-8601 UTC instant the request was opened; null before submission. */
+ requestedAt: string | null;
  requestedBy: ReviewIdentity | null;
  eligibleReviewers: EligibleReviewer[];
  excludedReviewers: (ReviewIdentity & { excludedReason: ReviewExclusionReason; purposeIds: number[] })[];
  viewerCanDecide: boolean;
  viewerIneligibleReason: ReviewExclusionReason | 'approval_permission_required' | 'not_pending_review' | null;
- decision: { outcome: 'approved' | 'changes_requested'; decidedAt: number; decidedBy: ReviewIdentity; note: string } | null;
+ decision: { outcome: 'approved' | 'changes_requested'; decidedAt: string; decidedBy: ReviewIdentity; note: string } | null;
 }
 export interface ExpenseReviewSummary {
- state: ExpenseReview['state']; requestedAt: number | null; firstReviewerName: string | null;
+ state: ExpenseReview['state']; requestedAt: string | null; firstReviewerName: string | null;
  eligibleReviewerCount: number; viewerCanDecide: boolean;
 }
 interface RequestRow {
@@ -115,9 +117,9 @@ export async function expenseReviews(db: D1Database, orgId: number, viewerMember
   const state:ReviewState=isIncome(t.amount_minor)?'not_required':r?.outcome ?? (pending?(eligibleReviewers.length?'pending_review':'no_eligible_reviewer'):t.legacy_submitted?'unknown':'needs_details');
   const excluded=excludedReviewers.find(c=>viewerMembershipIds.includes(c.membershipId));
   const eligible=eligibleReviewers.some(c=>viewerMembershipIds.includes(c.membershipId));
-  result.set(t.id,{state,requestId:r?.id ?? null,revision:r?.revision ?? null,requestedAt:r?.requested_at ?? null,requestedBy:r?identity(r.requested_by_membership_id):null,eligibleReviewers,excludedReviewers,
+  result.set(t.id,{state,requestId:r?.id ?? null,revision:r?.revision ?? null,requestedAt:r ? isoAt(r.requested_at) : null,requestedBy:r?identity(r.requested_by_membership_id):null,eligibleReviewers,excludedReviewers,
    viewerCanDecide:pending && eligible,viewerIneligibleReason:isIncome(t.amount_minor)?null:excluded?.excludedReason ?? (!eligible?'approval_permission_required':!pending?'not_pending_review':null),
-   decision:r?.outcome?{outcome:r.outcome,decidedAt:r.decided_at!,decidedBy:identity(r.decided_by_membership_id!),note:r.note}:null});
+   decision:r?.outcome?{outcome:r.outcome,decidedAt:isoAt(r.decided_at!),decidedBy:identity(r.decided_by_membership_id!),note:r.note}:null});
  }
  return result;
 }
@@ -199,7 +201,7 @@ export async function decideExpense(ctx:TxnCtx,transactionId:number,revision:num
  );
  const results=await ctx.db.batch<{won:number}>(statements);
  if(results.at(-1)?.results[0]?.won!==1) throw error(409,'The review or eligibility changed. Reload before deciding.');
- return {...review,state:outcome,viewerCanDecide:false,viewerIneligibleReason:'not_pending_review',decision:{outcome,decidedAt:now,decidedBy:{membershipId:mine.id,displayName:mine.name},note}};
+ return {...review,state:outcome,viewerCanDecide:false,viewerIneligibleReason:'not_pending_review',decision:{outcome,decidedAt:isoAt(now),decidedBy:{membershipId:mine.id,displayName:mine.name},note}};
 }
 
 /** Reviews the viewer can decide, as My work "review" items. `rows` are unsuppressed transactions. */

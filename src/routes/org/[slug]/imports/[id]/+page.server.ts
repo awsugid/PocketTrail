@@ -38,10 +38,10 @@ export const load: PageServerLoad = async (event) => {
 				key: `${itemIndex}:${manual.id}`,
 				counterparty: item.counterparty,
 				itemDate: item.date,
-				amount: item.amount,
+				amountLabel: item.amountLabel,
 				manualCounterparty: manual.counterparty,
 				manualDate: manual.txn_date,
-				manualAmount: fmtMoney(manual.amount_minor),
+				manualAmountLabel: fmtMoney(manual.amount_minor),
 				transactionId: manual.id
 			}));
 	}) : [];

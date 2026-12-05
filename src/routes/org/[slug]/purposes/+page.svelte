@@ -26,7 +26,7 @@
 	let expanded = $state<number[]>([]);
 	const filtered = $derived(Object.entries(data.selection).some(([key, value]) => key !== 'page' && (Array.isArray(value) ? value.length > 0 : value !== null && value !== '')));
 	const cards = $derived([
- { label: 'Total allocated', value: fmtMoney(data.summary.totalAllocated) },
+ { label: 'Total allocated', value: fmtMoney(data.summary.totalAllocatedMinor) },
  { label: 'Needs details', value: data.summary.byStatus.needs_details },
  { label: 'In review', value: data.summary.byStatus.pending_review }
  ]);

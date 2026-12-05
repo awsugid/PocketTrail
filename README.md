@@ -113,7 +113,7 @@ One command runs everything, fastest suites first, and ends with a single
 summary (per suite: pass/fail, counts, duration; non-zero exit if anything failed):
 
 ```sh
-npm test                  # check → check:build (if present) → unit → extraction → every e2e suite
+npm test                  # check → unit → extraction → build once → check:build → every e2e suite
 npm run test:fast         # type check + unit tests only (seconds; no Worker, no browser)
 npm test -- ui mentions   # only the named suites (also: --skip ui, --bail, --verbose, --list)
 ```
@@ -121,8 +121,8 @@ npm test -- ui mentions   # only the named suites (also: --skip ui, --bail, --ve
 | Suite | What it covers |
 | --- | --- |
 | `check` | `svelte-kit sync` + `svelte-check` (generated types + TypeScript) |
-| `check:build` | Worker bundle check; runs only when the `check:build` npm script exists |
-| `unit` | vitest: pure server rules, parser, money, permissions, MCP |
+| `check:build` | `scripts/check-worker-build.mjs` against the shared e2e build: the Worker exports `fetch` and `scheduled`, and carries the cron trigger and required vars (also run by `npm run deploy`) |
+| `unit` | vitest: pure server rules, parser, money, permissions, MCP (incl. `tests/mcp_contract.test.ts`, the output contract for every tool) |
 | `extraction` | browser statement-extraction helper (plain Node) |
 | `runtime` | HTTP security/authorization checks against the built Worker |
 | `journeys` | inventory, transactions, imports, settings, races, responsibility, invitations, action access, OAuth/MCP |

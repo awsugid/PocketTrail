@@ -12,7 +12,7 @@ import { allocationExact, allocationRemainder, effectiveResponsibles, purposeKin
 import { markdownToPlain } from '#lib/markdown.ts';
 import { incomeComplete, isIncome, statusLabel as domainStatusLabel, validateDocumentation } from '#lib/domain.ts';
 import { isPendingReview, statusLabel, statusTone, transactionStatus, type StatusTone, type TransactionStatus } from '#lib/review_rules.ts';
-import { fmtMoney, fmtMoment, fmtTs, rupiahInput } from '#lib/fmt.ts';
+import { fmtMoney, fmtMoment, fmtTs, isoAt, rupiahInput } from '#lib/fmt.ts';
 import { incomeRecipientsOf } from './access';
 import { me, memName, memberRefs, roleRefs } from './context';
 import type { TxnCtx } from './context';
@@ -56,9 +56,9 @@ export interface TxnDetail {
 	bankNotes: string;
 	amountMinor: number;
 	amountMagnitudeMinor: number;
-	amount: string;
+	amountLabel: string;
 	balanceMinor: number | null;
-	balance: string;
+	balanceLabel: string;
 	bankId: string;
 	pocketName: string;
 	explanation: string;
@@ -76,8 +76,8 @@ export interface TxnDetail {
 	splits: Array<{
 		label: string;
 		amountMinor: number;
-		amount: string;
-		rupiah: string;
+		amountLabel: string;
+		amountInput: string;
 		responsibleName: string | null;
 		responsibleMemberId: number | null;
 	}>;
@@ -89,8 +89,8 @@ export interface TxnDetail {
 		purposeName: string;
 		kindLabel: string;
 		amountMinor: number;
-		amount: string;
-		rupiah: string;
+		amountLabel: string;
+		amountInput: string;
 		overrideName: string | null;
 		overrideMemberId: number | null;
 		effectiveNames: string[];
@@ -102,7 +102,7 @@ export interface TxnDetail {
 		url: string;
 		evidence: EvidenceItem[];
 	}>;
-	allocationTotals: { amountMinor: number; allocatedMinor: number; remainderMinor: number; remainder: string; exact: boolean } | null;
+	allocationTotals: { amountMinor: number; allocatedMinor: number; remainderMinor: number; remainderLabel: string; exact: boolean } | null;
 	/** Purpose catalogue of the matching kind, for the allocation picker. */
 	purposes: Array<{ id: number; name: string }>;
 	kindLabel: string;
@@ -111,7 +111,7 @@ export interface TxnDetail {
 	unassignedEvidence: EvidenceItem[];
 	comments: Array<{ id: number; authorId: number; authorName: string; body: string; createdAt: string; mine: boolean }>;
 	approval: { eligible: boolean; ineligibleReason: string | null };
-	reviewDecision: { status: string; statusLabel: string; authorName: string; createdAt: string; note: string } | null;
+	reviewDecision: { status: string; statusLabel: string; authorName: string; createdAtLabel: string; note: string } | null;
 	audit: AuditEntryView[];
 	can: {
 		edit: boolean;
@@ -196,8 +196,8 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 			purposeName: a.purpose_name,
 			kindLabel: a.purpose_kind === 'income' ? 'Income' : 'Expense',
 			amountMinor: a.amount_minor,
-			amount: fmtMoney(a.amount_minor),
-			rupiah: rupiahInput(a.amount_minor),
+			amountLabel: fmtMoney(a.amount_minor),
+			amountInput: rupiahInput(a.amount_minor),
 			overrideName: memName(ctx, a.responsible_membership_id),
 			overrideMemberId: a.responsible_membership_id,
 			effectiveNames: effective.map(nameOf),
@@ -216,7 +216,7 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 		amountMinor: bankAbs,
 		allocatedMinor,
 		remainderMinor,
-		remainder: fmtMoney(remainderMinor),
+		remainderLabel: fmtMoney(remainderMinor),
 		exact: allocationExact(bankAbs, allocations.map((a) => a.amount_minor))
 	};
 	// Status, label and tone come from the single review-derived rule (shared with the list and MCP).
@@ -281,7 +281,7 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 			status: decision.new_status,
 			statusLabel: domainStatusLabel(decision.new_status),
 			authorName: decision.author_name,
-			createdAt: fmtMoment(decision.created_at),
+			createdAtLabel: fmtMoment(decision.created_at),
 			note
 		};
 	}
@@ -295,7 +295,7 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 		newLabel: domainStatusLabel(a.new_status),
 		facts: historyFacts(a.details, (id) => memName(ctx, id)),
 		authorName: a.author_name,
-		createdAt: fmtTs(a.created_at)
+		createdAtLabel: fmtTs(a.created_at)
 	}));
 
 	return {
@@ -312,9 +312,9 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 		bankNotes: t.bank_notes,
 		amountMinor: t.amount_minor,
 		amountMagnitudeMinor: bankAbs,
-		amount: fmtMoney(t.amount_minor),
+		amountLabel: fmtMoney(t.amount_minor),
 		balanceMinor: t.balance_minor,
-		balance: fmtMoney(t.balance_minor ?? 0),
+		balanceLabel: fmtMoney(t.balance_minor ?? 0),
 		bankId: t.bank_id ?? '',
 		pocketName: pocket?.name ?? '',
 		explanation: t.explanation,
@@ -332,8 +332,8 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 		splits: splits.map((s) => ({
 			label: s.label,
 			amountMinor: s.amount_minor,
-			amount: fmtMoney(s.amount_minor),
-			rupiah: rupiahInput(s.amount_minor),
+			amountLabel: fmtMoney(s.amount_minor),
+			amountInput: rupiahInput(s.amount_minor),
 			responsibleName: memName(ctx, s.responsible_membership_id),
 			responsibleMemberId: s.responsible_membership_id
 		})),
@@ -347,7 +347,7 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 		unassignedEvidence: isIncome(t.amount_minor) ? [] : evidence.filter((d) => d.purpose_id === null).map((d) => evidenceItem(d, ctx.org.slug, memName(ctx, d.uploaded_by_membership_id))),
 		comments: comments.map((c) => ({
 					id: c.id, authorId: c.author_membership_id, authorName: c.author_name,
-					body: c.body, createdAt: fmtTs(c.created_at), mine: c.author_membership_id === mine?.id
+					body: c.body, createdAt: isoAt(c.created_at), mine: c.author_membership_id === mine?.id
 				})),
 		approval,
 		reviewDecision,

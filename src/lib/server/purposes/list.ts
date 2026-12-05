@@ -15,6 +15,6 @@ export async function filteredPurposesPage(ctx: TxnCtx, selection: ListFilters, 
  const byStatus = {complete:0,needs_details:0,pending_review:0,approved:0,changes_requested:0};
  for (const p of scope) byStatus[p.status]++;
  const paged = take===undefined ? paginate(rows,selection.page) : {entries:rows.slice(0,take),total:rows.length,pageCount:Math.max(1,Math.ceil(rows.length/50)),page:1,hasNext:false};
- return {...paged,entries:paged.entries.map(p => ({...p,kindLabel:PURPOSE_KIND_LABELS[p.kind],totalMinor:p.totalAllocatedMinor,total:fmtMoney(p.totalAllocatedMinor),statusLabel:statusLabel(p.status),statusTone:statusTone(p.status),allocationCount:p.transactions.length,url:purposeUrl(ctx,p.id)})),
- summary:{totalAllocated:rows.reduce((s,p) => s+p.totalAllocatedMinor,0),byStatus,needsActionCount:scope.filter(p => needsAction(p.tone)).length},selection,filterOptions:data.filterOptions,canCreate:ctx.can('DocumentTransactions')};
+ return {...paged,entries:paged.entries.map(p => ({...p,kindLabel:PURPOSE_KIND_LABELS[p.kind],totalLabel:fmtMoney(p.totalAllocatedMinor),statusLabel:statusLabel(p.status),statusTone:statusTone(p.status),allocationCount:p.transactions.length,url:purposeUrl(ctx,p.id)})),
+ summary:{totalAllocatedMinor:rows.reduce((s,p) => s+p.totalAllocatedMinor,0),byStatus,needsActionCount:scope.filter(p => needsAction(p.tone)).length},selection,filterOptions:data.filterOptions,canCreate:ctx.can('DocumentTransactions')};
 }

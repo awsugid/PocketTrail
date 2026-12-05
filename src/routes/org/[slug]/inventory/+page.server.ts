@@ -1,4 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { isoAt } from '#lib/fmt.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 import { requireMember, shellContext, verifiedForm, type TenantContext } from '#lib/server/auth.ts';
@@ -15,6 +16,9 @@ import {
 // Inventory viewing accepts ledger viewers or independent inventory maintainers;
 // recording changes requires UpdateStock. Every mutation re-checks its own
 // permission here — there is no layout-level gate.
+
+/** Wire shape: `archivedAt` is an ISO-8601 instant or null (naming rules: AGENTS.md → Conventions). */
+const locationView = (location: { id: number; name: string; archived_at: number | null }) => ({ id: location.id, name: location.name, archivedAt: location.archived_at === null ? null : isoAt(location.archived_at) });
 
 export const load: PageServerLoad = async (event) => {
 	const ctx = await requireMember(event, event.params.slug, ['ViewTransactions', 'UpdateStock']);
@@ -47,8 +51,8 @@ export const load: PageServerLoad = async (event) => {
 			levels: byItem.get(item.id) ?? [],
 			totalQty: totals.get(item.id) ?? 0
 		})),
-		locations: locations.filter((location) => location.archived_at === null),
-		managedLocations: locations.filter((location) => (location.archived_at !== null) === showArchived),
+		locations: locations.filter((location) => location.archived_at === null).map(locationView),
+		managedLocations: locations.filter((location) => (location.archived_at !== null) === showArchived).map(locationView),
 		can: { updateStock: ctx.can('UpdateStock') }
 	};
 };

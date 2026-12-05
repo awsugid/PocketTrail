@@ -10,6 +10,7 @@ import type { D1Database, D1PreparedStatement, D1Result } from '#lib/d1.ts';
 import { assertFormCsrf, assertSameOrigin, requireLogin, type CtxEvent, type LoginState } from './auth';
 import { normalizeTarget } from './audit_rules';
 import { nowMs, qAll, qOne } from './db';
+import { isoAt } from '#lib/fmt.ts';
 import { rolesOfOrg } from './rows';
 import { validEmail } from './profile';
 import { encodeToken, hashToken, randomHex } from './tokens';
@@ -21,7 +22,8 @@ export interface PendingInvitation {
 	email: string;
 	orgName: string;
 	roleName: string;
-	expiresAt: number;
+	/** ISO-8601 UTC instant. */
+	expiresAt: string;
 }
 
 /** Still-open invitations offered to the signed-in visitor (Organizations). */
@@ -29,11 +31,12 @@ export async function pendingInvitations(
 	db: D1Database,
 	email: string
 ): Promise<PendingInvitation[]> {
-	return qAll<PendingInvitation>(
+	const rows = await qAll<Omit<PendingInvitation, 'expiresAt'> & { expiresAt: number }>(
 		db,
 		'SELECT i.id,i.email,o.name AS orgName,r.name AS roleName,i.expires_at AS expiresAt FROM invitations i JOIN organizations o ON o.id=i.org_id JOIN roles r ON r.id=i.role_id AND r.org_id=i.org_id WHERE i.email=?1 COLLATE NOCASE AND i.accepted_at IS NULL AND i.revoked_at IS NULL',
 		[email]
 	);
+	return rows.map((row) => ({ ...row, expiresAt: isoAt(row.expiresAt) }));
 }
 
 function str(form: FormData, name: string): string {
@@ -314,7 +317,8 @@ export interface InvitationDetail {
 	email: string;
 	orgName: string;
 	roleName: string;
-	expiresAt: number;
+	/** ISO-8601 UTC instant. */
+	expiresAt: string;
 }
 
 /** Still-open invitation details for display (org/role names joined). */
@@ -323,11 +327,12 @@ export async function pendingFor(
 	id: string,
 	now: number
 ): Promise<InvitationDetail | null> {
-	return qOne<InvitationDetail>(
+	const row = await qOne<Omit<InvitationDetail, 'expiresAt'> & { expiresAt: number }>(
 		db,
 		'SELECT i.email,o.name AS orgName,r.name AS roleName,i.expires_at AS expiresAt FROM invitations i JOIN organizations o ON o.id=i.org_id JOIN roles r ON r.id=i.role_id AND r.org_id=i.org_id WHERE i.id=?1 AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>?2',
 		[id, now]
 	);
+	return row ? { ...row, expiresAt: isoAt(row.expiresAt) } : null;
 }
 
 /** Emailed-link acceptance (POST on the /invitations/accept page). */

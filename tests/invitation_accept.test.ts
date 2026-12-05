@@ -78,7 +78,7 @@ describe('pendingInvitations', () => {
 		await invite(db, 'b@x.com', encodeToken());
 		const rows = await pendingInvitations(db, 'b@x.com');
 		expect(rows).toEqual([
-			{ id: 'inv1', email: 'b@x.com', orgName: 'Org', roleName: 'Approver', expiresAt: NOW + 7 * 86_400_000 }
+			{ id: 'inv1', email: 'b@x.com', orgName: 'Org', roleName: 'Approver', expiresAt: new Date(NOW + 7 * 86_400_000).toISOString() }
 		]);
 	});
 });

@@ -28,8 +28,8 @@
 	const txn = $derived(data.txn);
  const review = $derived(data.review);
  const reviewPending = $derived(isPendingReview(review.state));
- const waitingDays = $derived(Math.max(0, Math.floor((Date.now() - (review.requestedAt ?? Date.now())) / 86400000)));
- const blocker = $derived(!txn.allocations.length ? 'Allocate this expense to a purpose.' : !txn.allocationTotals?.exact ? `Allocate the remaining ${txn.allocationTotals?.remainder ?? txn.amount}.` : txn.allocations.some(a => a.effectiveInactive) ? `Choose an active owner for ${txn.allocations.find(a => a.effectiveInactive)?.purposeName}.` : txn.allocations.some(a => !a.ready) ? `Add evidence or notes to ${txn.allocations.find(a => !a.ready)?.purposeName}.` : txn.missing.join(' '));
+ const waitingDays = $derived(Math.max(0, Math.floor((Date.now() - (review.requestedAt ? Date.parse(review.requestedAt) : Date.now())) / 86400000)));
+ const blocker = $derived(!txn.allocations.length ? 'Allocate this expense to a purpose.' : !txn.allocationTotals?.exact ? `Allocate the remaining ${txn.allocationTotals?.remainderLabel ?? txn.amountLabel}.` : txn.allocations.some(a => a.effectiveInactive) ? `Choose an active owner for ${txn.allocations.find(a => a.effectiveInactive)?.purposeName}.` : txn.allocations.some(a => !a.ready) ? `Add evidence or notes to ${txn.allocations.find(a => !a.ready)?.purposeName}.` : txn.missing.join(' '));
  const exclusions = { responsible_for_purpose: 'Responsible for a purpose', formerly_responsible_for_purpose: 'Previously responsible for a purpose', responsible_for_transaction: 'Responsible for this expense', formerly_responsible_for_transaction: 'Previously responsible for this expense' };
  let requestingChanges = $state(false);
 	// Tone and label are derived once on the server (review_rules.ts), shared with the list and MCP.
@@ -44,7 +44,7 @@
 	const draftOf = () => ({
 		allocations: txn.allocations.map((allocation) => ({
 			purpose: allocation.purposeName,
-			amount: allocation.rupiah,
+			amount: allocation.amountInput,
 			member: allocation.overrideMemberId === null ? '' : String(allocation.overrideMemberId)
 		})),
 		responsible: txn.responsibleMemberId === null ? '' : String(txn.responsibleMemberId)
@@ -121,7 +121,7 @@
 		<div class="detail-main">
 	<div class="detail-header"><PageHead title={txn.counterpartyDisplay.name} back={{ href: `/org/${data.shell.org.slug}/transactions`, label: 'Ledger' }}>
 		{#snippet actions()}
-			<p class="amount-total" class:amount--in={txn.amountMinor > 0}>{txn.amount}</p><a class="btn" href={sectionHref(null, true)} data-discussion-trigger aria-label="Open discussion, {txn.comments.length} messages"><Icon name="comment" size={16} />Discussion ({txn.comments.length})</a>
+			<p class="amount-total" class:amount--in={txn.amountMinor > 0}>{txn.amountLabel}</p><a class="btn" href={sectionHref(null, true)} data-discussion-trigger aria-label="Open discussion, {txn.comments.length} messages"><Icon name="comment" size={16} />Discussion ({txn.comments.length})</a>
 		{/snippet}
 		{#snippet meta()}
 			<span class="badge badge--{tone}"><Icon name={statusIcons[tone] ?? 'info'} size={12} />{statusLabel}</span>
@@ -152,7 +152,7 @@
    {/if}
    {#if !reviewPending && review.state !== 'approved'}
     <p><Icon name={txn.allocationTotals?.exact ? 'check' : 'alert'} size={16} /> Allocated {fmtMoney(txn.allocationTotals?.allocatedMinor ?? 0)} / {fmtMoney(bankAbs)}</p>
-    <ul class="rows">{#each txn.allocations as allocation}<li><span class="rows__main"><strong>{allocation.purposeName}</strong><span class="rows__sub">{allocation.effectiveNames.join(', ') || 'No owner'} · {allocation.amount}</span></span><a href={allocation.url}>{allocation.effectiveInactive ? 'Choose owner' : allocation.ready ? 'View documentation' : 'Add evidence or notes'}</a></li>{/each}</ul>
+    <ul class="rows">{#each txn.allocations as allocation}<li><span class="rows__main"><strong>{allocation.purposeName}</strong><span class="rows__sub">{allocation.effectiveNames.join(', ') || 'No owner'} · {allocation.amountLabel}</span></span><a href={allocation.url}>{allocation.effectiveInactive ? 'Choose owner' : allocation.ready ? 'View documentation' : 'Add evidence or notes'}</a></li>{/each}</ul>
     {#if txn.can.allocate}<form method="POST" action="?/submit" use:submit><input type="hidden" name="csrf_token" value={data.shell.csrfToken} /><input type="hidden" name="revision" value={txn.revision} /><button class="btn btn--primary" disabled={!txn.can.submit} aria-describedby={txn.can.submit ? undefined : 'submit-blocker'}>Submit for review</button>{#if !txn.can.submit}<p class="hint" id="submit-blocker">{blocker || 'You cannot submit this expense.'}</p>{/if}</form>{/if}
    {/if}
   </div>
@@ -328,7 +328,7 @@
 											</span>
 										</span>
 										<span class="alloc__side">
-											<span class="cell--nowrap">{allocation.amount}</span>
+											<span class="cell--nowrap">{allocation.amountLabel}</span>
 											<span class="badge badge--{allocation.statusTone}"><Icon name={statusIcons[allocation.statusTone] ?? 'info'} size={12} />{allocation.statusLabel}</span>
 										</span>
 									</div>
@@ -351,7 +351,7 @@
 								{#if txn.allocationTotals.exact}
 									Allocated {fmtMoney(txn.allocationTotals.allocatedMinor)} / {fmtMoney(txn.allocationTotals.amountMinor)}.
 								{:else}
-									Allocated {fmtMoney(txn.allocationTotals.allocatedMinor)} / {fmtMoney(txn.allocationTotals.amountMinor)} · {txn.allocationTotals.remainder} remains.
+									Allocated {fmtMoney(txn.allocationTotals.allocatedMinor)} / {fmtMoney(txn.allocationTotals.amountMinor)} · {txn.allocationTotals.remainderLabel} remains.
 								{/if}
 							</p>
 						</div>
@@ -404,7 +404,7 @@
 								<li>
 									<p>
 										<strong>{entry.authorName}</strong>
-										<span class="muted"> · {entry.actionLabel} · {entry.createdAt}</span>
+										<span class="muted"> · {entry.actionLabel} · {entry.createdAtLabel}</span>
 									</p>
 									{#if entry.previousLabel !== entry.newLabel}
 										<p class="rows__sub">{entry.previousLabel} → {entry.newLabel}</p>
@@ -421,7 +421,7 @@
 		<div class="detail-facts" aria-labelledby="facts-heading">
 			<details class="panel" open={review.viewerCanDecide}>
 				<summary class="panel__head"><Icon name="info" size={16} /><h2 id="facts-heading">Bank details</h2></summary>
-				<dl class="panel__body facts"><dt>Bank account</dt><dd>{txn.counterpartyDisplay.bankAccount ?? '—'}</dd><dt>Jago ID</dt><dd class="mono">{txn.bankId || '—'}</dd><dt>Balance after</dt><dd>{txn.balance}</dd></dl>
+				<dl class="panel__body facts"><dt>Bank account</dt><dd>{txn.counterpartyDisplay.bankAccount ?? '—'}</dd><dt>Jago ID</dt><dd class="mono">{txn.bankId || '—'}</dd><dt>Balance after</dt><dd>{txn.balanceLabel}</dd></dl>
 				{#if txn.bankNotes.trim()}<div class="panel__body panel__body--ruled"><h3>Bank notes</h3><p class="prose-block">{txn.bankNotes}</p></div>{/if}
 			</details>
 			<section class="panel" aria-labelledby="tags-heading">

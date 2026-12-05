@@ -173,8 +173,8 @@
 						<tbody>
 							{#each data.rows as row (row.id)}
 								<tr>
-									<td class="cell--nowrap" data-label="Sent">{fmtMoment(row.created_at)}</td>
-									<td data-label="To">{row.name ? `${row.name} · ` : ''}{row.to_address}</td>
+									<td class="cell--nowrap" data-label="Sent">{fmtMoment(row.createdAt)}</td>
+									<td data-label="To">{row.name ? `${row.name} · ` : ''}{row.toAddress}</td>
 									<td data-label="Kind" class="kind">{row.kind}</td>
 									<td data-label="Subject">
 										<a class="subject-link" href={href({ id: row.id })}>{row.subject}</a>
@@ -232,8 +232,8 @@
 			</header>
 			<dl>
 				<dt>Subject</dt><dd>{email.subject}</dd>
-				<dt>To</dt><dd>{email.name ? `${email.name} · ` : ''}{email.to_address}</dd>
-				<dt>From</dt><dd>{email.from_address}</dd>
+				<dt>To</dt><dd>{email.name ? `${email.name} · ` : ''}{email.toAddress}</dd>
+				<dt>From</dt><dd>{email.fromAddress}</dd>
 				<dt>Kind</dt><dd class="kind">{email.kind}</dd>
 				<dt>Status</dt>
 				<dd>
@@ -242,21 +242,21 @@
 						{email.status === 'sent' ? 'Sent' : 'Failed'}
 					</span>
 				</dd>
-				<dt>Attempted</dt><dd>{fmtMoment(email.created_at)} (Jakarta)</dd>
-				<dt>Message-ID</dt><dd>{email.message_id ?? '—'}</dd>
+				<dt>Attempted</dt><dd>{fmtMoment(email.createdAt)} (Jakarta)</dd>
+				<dt>Message-ID</dt><dd>{email.messageId ?? '—'}</dd>
 				{#if email.error}<dt>Error</dt><dd>{email.error}</dd>{/if}
-				{#if email.outbox_ids}<dt>Outbox IDs</dt><dd>{email.outbox_ids}</dd>{/if}
+				{#if email.outboxIds}<dt>Outbox IDs</dt><dd>{email.outboxIds}</dd>{/if}
 			</dl>
 			<div class="modes" role="group" aria-label="Message format">
 				<button type="button" class="btn" aria-pressed={mode === 'html'} onclick={() => (mode = 'html')}>HTML</button>
 				<button type="button" class="btn" aria-pressed={mode === 'text'} onclick={() => (mode = 'text')}>Plain text</button>
 			</div>
-			{#if mode === 'html' && email.html_body}
-				<iframe title="HTML email" sandbox="" srcdoc={email.html_body} referrerpolicy="no-referrer"></iframe>
+			{#if mode === 'html' && email.htmlBody}
+				<iframe title="HTML email" sandbox="" srcdoc={email.htmlBody} referrerpolicy="no-referrer"></iframe>
 			{:else if mode === 'html'}
 				<p class="preview-fallback">No HTML body.</p>
 			{:else}
-				<pre>{email.text_body}</pre>
+				<pre>{email.textBody}</pre>
 			{/if}
 		</dialog>
 	{/if}

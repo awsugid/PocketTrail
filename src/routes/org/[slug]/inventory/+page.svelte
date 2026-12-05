@@ -101,8 +101,8 @@
 						<li>
 							<div class="rows__main">
 								<strong>{location.name}</strong>
-								{#if location.archived_at !== null}<span class="badge badge--muted">Archived</span>{/if}
-								{#if data.can.updateStock && location.archived_at === null}
+								{#if location.archivedAt !== null}<span class="badge badge--muted">Archived</span>{/if}
+								{#if data.can.updateStock && location.archivedAt === null}
 									<details>
 										<summary>Edit location<span class="visually-hidden"> {location.name}</span></summary>
 										<form method="POST" action="?/saveLocation" class="form" use:submit>
@@ -118,7 +118,7 @@
 								{/if}
 							</div>
 							{#if data.can.updateStock}
-								{#if location.archived_at !== null}
+								{#if location.archivedAt !== null}
 									<form method="POST" action="?/restoreLocation" use:submit>
 										<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 										<input type="hidden" name="id" value={location.id} />

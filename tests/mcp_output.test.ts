@@ -8,10 +8,10 @@ import {GET as metadata} from '../src/routes/.well-known/[metadata]/+server';
 import {GET as challenge} from '../src/routes/mcp/+server';
 
 it('masks MCP account text recursively, preserves identifiers, numeric amounts and pagination count',()=>{
- const input={total:1,page:1,selection:{page:9999,min:100,max:200},entries:[{id:123456789,bankId:'123456789012',amountMinor:-123456789,balanceMinor:200,amount:'Rp 1',counterparty:{name:'Vendor 12345678',bankAccount:'123456789012'},notes:'1234567 12345678 987654321',allocations:[{amountMinor:20}]}],filterOptions:{actors:[{pattern:'123456789'}]}};
+ const input={total:1,page:1,selection:{page:9999,minMinor:100,maxMinor:200},entries:[{id:123456789,bankId:'123456789012',amountMinor:-123456789,balanceMinor:200,amountLabel:'Rp 1',counterparty:{name:'Vendor 12345678',bankAccount:'123456789012'},notes:'1234567 12345678 987654321',allocations:[{amountMinor:20}]}],filterOptions:{actors:[{pattern:'123456789'}]}};
  const output=mcpOutput(input);
  expect(output).toMatchObject({total:1,page:1,selection:{page:1,minMinor:100,maxMinor:200},entries:[{id:123456789,bankId:'123456789012',amountMinor:123456789,direction:'out',counterparty:{name:'Vendor •••• 5678',bankAccount:'•••• 9012'},notes:'1234567 •••• 5678 •••• 4321'}],filterOptions:{actors:[{pattern:'•••• 6789'}]}});
- expect(output.entries[0]).not.toHaveProperty('amount');
+ expect(output.entries[0]).not.toHaveProperty('amountLabel');
  expect(input.entries[0]!.counterparty.bankAccount).toBe('123456789012');
 });
 
@@ -81,8 +81,8 @@ it('finance_summary pocket reports money in minor units and a human-readable as-
  expect(summary.pocket.balanceMinor).toBe(balance);
  expect(summary.pocket.balanceMinor).toBe(summary.closingBalanceMinor);
  // The as-of moment is an ISO instant naming the latest transaction, not a number that looks like money.
- expect(typeof summary.pocket.balanceAsOf).toBe('string');
- expect(new Date(summary.pocket.balanceAsOf).getTime()).toBe(Date.parse(last));
+ expect(typeof summary.pocket.balanceReportedAt).toBe('string');
+ expect(new Date(summary.pocket.balanceReportedAt).getTime()).toBe(Date.parse(last));
  expect(summary.pocket).not.toHaveProperty('balanceAfter');
  expect(summary.pocket).not.toHaveProperty('balance');
  // Filtered views: closing balance follows the latest matching row; pocket balance stays the pocket's current balance.
