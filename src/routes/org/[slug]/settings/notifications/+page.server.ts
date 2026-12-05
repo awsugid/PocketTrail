@@ -4,6 +4,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { bindings, requireMember, shellContext } from '#lib/server/auth.ts';
 import { validDate } from '#lib/fmt.ts';
 import { saveNotifications, settingsPageData } from '#lib/server/settings.ts';
+import { digestStatus } from '#lib/server/digest_status.ts';
 import { settingsForm } from '#lib/server/settings_actions.ts';
 
 // Notifications: defaults, the transaction-date cutoff, recipient preview, and
@@ -11,10 +12,14 @@ import { settingsForm } from '#lib/server/settings_actions.ts';
 // preview of the same cutoff.
 export const load: PageServerLoad = async (event) => {
 	const ctx = await requireMember(event, event.params.slug, 'ViewTransactions');
+	const env = bindings(event.platform);
+	const settings = await settingsPageData(ctx, event.url);
 	return {
 		shell: await shellContext(ctx),
-		emailDeliveryEnabled: bindings(event.platform).EMAIL_DELIVERY_ENABLED === 'true',
-		settings: await settingsPageData(ctx, event.url)
+		emailDeliveryEnabled: env.EMAIL_DELIVERY_ENABLED === 'true',
+		// Operational status (config + last cron run) is for notification managers only.
+		digestStatus: settings.can.notifications ? await digestStatus(ctx.db, env) : null,
+		settings
 	};
 };
 

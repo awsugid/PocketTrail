@@ -70,6 +70,7 @@ export interface Bindings extends SmtpEnv {
 	LOCAL_DEV?: string;
 	GOOGLE_CLIENT_ID?: string;
 	EMAIL_DELIVERY_ENABLED?: string;
+	APP_ORIGIN?: string;
 	/** Private per-org MCP credential configuration; never exposed to browser. */
 	MCP_READ_CREDENTIALS?: string;
 		/** Private allowlist: [{clientId,name,redirectUris,scopes}]. No client secrets. */

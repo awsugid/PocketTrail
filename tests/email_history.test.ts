@@ -26,7 +26,8 @@ it('queues digests then drains outbox for enabled organizations', async () => {
 	vi.mocked(membersOfOrg).mockResolvedValueOnce([]);
 	vi.mocked(queueDigest).mockResolvedValueOnce(2);
 	vi.mocked(deliverOutbox).mockResolvedValueOnce({ sent: 1, failed: 1, disabled: false });
-	const env = { DB: {} as Parameters<typeof runScheduled>[0]['DB'], APP_ORIGIN: 'https://example.test' };
+	const prepared = { bind: vi.fn(() => prepared), run: vi.fn(async () => ({ results: [] })) };
+	const env = { DB: { prepare: vi.fn(() => prepared) } as unknown as Parameters<typeof runScheduled>[0]['DB'], APP_ORIGIN: 'https://example.test', EMAIL_DELIVERY_ENABLED: 'true' };
 	await runScheduled(env);
 	expect(queueDigest).toHaveBeenCalledWith(env.DB, org, []);
 	expect(deliverOutbox).toHaveBeenCalledWith(env, env.DB, org.id, env.APP_ORIGIN);

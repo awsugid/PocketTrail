@@ -35,7 +35,10 @@ branch's commands in the Worker's **Settings → Build**:
 - Build command: `npm ci && npm run check && npm run test:unit && npm run build`
 - Deploy command: `npm run deploy`
 
-The deploy script runs `wrangler d1 migrations apply DB --remote` before
+The deploy script (`npm run deploy`) builds, runs
+`scripts/check-worker-build.mjs` (fails unless the built worker exports both
+`fetch` and `scheduled` and the build carries the cron trigger and required
+vars), then runs `wrangler d1 migrations apply DB --remote` before
 `wrangler deploy`. Wrangler records applied migrations and skips them on later
 builds; `&&` prevents deploying the Worker if a migration fails. Do not use bare
 `npx wrangler deploy`, which does not apply D1 migrations. Never run this
@@ -60,6 +63,42 @@ printf 'n\n' | CI=1 npx wrangler deploy --dry-run --outdir /tmp/pt-dry
 A dry run proves bundling and binding resolution only. It does not prove remote
 bindings, quotas, Google login, secrets, or delivery readiness.
 
+## Configuration: where each value lives
+
+**All non-secret configuration lives in `wrangler.toml` `[vars]`** (and the
+cron in `[triggers]`), so Git is the source of truth and a dashboard edit cannot
+silently drift or go missing:
+
+| Variable | Value | Purpose |
+| --- | --- | --- |
+| `APP_ORIGIN` | public origin, no trailing slash (`https://pocket.awscommunity.id`) | links in scheduled digest emails |
+| `EMAIL_DELIVERY_ENABLED` | `"true"` or `"false"` | gates all SMTP delivery |
+
+**The Cloudflare dashboard (Settings → Variables and Secrets, or
+`wrangler secret put NAME`) is only for secrets**, never committed:
+
+- `SECRET_SESSION_KEY` (32+ characters), `GOOGLE_CLIENT_ID`
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`
+  (required while `EMAIL_DELIVERY_ENABLED="true"`)
+- optional AI/MCP access: `MCP_READ_CREDENTIALS`, `MCP_OAUTH_CLIENTS`
+
+`keep_vars = true` stays on so dashboard-managed values are not wiped by a
+deploy, but do not add plain-text variables there. `LOCAL_DEV` is for
+`.dev.vars` only and must never be set on a deployed Worker.
+
+`src/lib/server/env.ts` validates this contract (names only, never values) on
+both the request and the scheduled paths. A missing or invalid value is logged
+with `CONFIGURATION ERROR`, never crashes an ordinary page load, makes the
+scheduled digest record a `skipped` run with the reason, and appears as a
+"Configuration problem" banner in Settings → Notifications → Scheduled digest.
+That block also shows the last cron run (time, status, counts, reason) and the
+next scheduled run; runs are stored in `scheduled_runs` (migration
+`0025_scheduled_runs.sql`, pruned after ~90 days).
+
+Local development: copy `.dev.vars.example` to `.dev.vars`. It overrides the
+`[vars]` values, notably `EMAIL_DELIVERY_ENABLED=false`, so no local run or test
+contacts a mail server.
+
 ## Read-only preflight — before asking to create or deploy
 
 1. Install Node.js 22+ and run `npm ci`.
@@ -76,8 +115,9 @@ Only after the owning organization authorizes a specific deployment:
 
 1. Verify the D1 database id and R2 bucket in `wrangler.toml` belong to the
    intended Cloudflare account and environment.
-2. Provide secrets out of band: `SECRET_SESSION_KEY` (32+ chars) and, if Google
-   sign-in is enabled, `GOOGLE_CLIENT_ID`. Never commit them.
+2. Provide secrets out of band (see *Configuration* above): `SECRET_SESSION_KEY`
+   (32+ chars), `GOOGLE_CLIENT_ID` and the SMTP secrets. Never commit them.
+   Non-secret variables come from `wrangler.toml`.
 3. Use the Cloudflare Builds commands above so pending migrations run before
    deployment. For an approved manual deployment, build first with
    `npm ci && npm run build`, then run `npm run deploy`.
@@ -86,11 +126,10 @@ Only after the owning organization authorizes a specific deployment:
    logs; do **not** run `db:seed:local` against remote data.
 5. Enable Google OAuth authorized origins for the deployed hostname before
    relying on Google sign-in.
-6. Invitation SMTP uses the existing Worker settings `SMTP_HOST`, `SMTP_PORT`,
+6. Invitation SMTP uses the Worker secrets `SMTP_HOST`, `SMTP_PORT`,
    `SMTP_USERNAME`, `SMTP_PASSWORD`, and `SMTP_FROM`, gated by
-   `EMAIL_DELIVERY_ENABLED=true`. Preserve existing production settings;
-   `keep_vars = true` in `wrangler.toml` retains dashboard-managed variables
-   during deployment. Keep local delivery disabled. Use port 465 (implicit TLS) or 587 (mandatory
+   `EMAIL_DELIVERY_ENABLED="true"` in `wrangler.toml` `[vars]`. Keep local
+   delivery disabled (`.dev.vars`). Use port 465 (implicit TLS) or 587 (mandatory
    STARTTLS), not port 25 (blocked by Workers). The host must resolve to a
    reachable mail server, not a Cloudflare-proxied or private address.
    Set credentials as Worker secrets, never in committed files. See
@@ -104,9 +143,11 @@ Only after the owning organization authorizes a specific deployment:
    (at most 3) and `last_error`; unsent rows are retried on the organization's
    next delivery. With delivery disabled, rows stay queued and unsent. Rows
    older than 7 days are never emailed. After applying `0022_email_log.sql`,
-      `APP_ORIGIN` (public origin, no trailing slash) must be set; production
-      sets it under `[vars]` in `wrangler.toml`. Cron
-      runs daily at 08:00 Asia/Jakarta; weekly digest eligibility is unchanged.
+      `APP_ORIGIN` (public origin, no trailing slash) must be set under `[vars]`
+      in `wrangler.toml`. Cron runs daily at 08:00 Asia/Jakarta (`0 1 * * *`
+      UTC); weekly digest eligibility is unchanged. Every run, including a
+      skipped or failed one, is recorded in `scheduled_runs` and shown in
+      Settings → Notifications.
 
 Rollback: redeploy the previous commit's build. D1 migrations are append-only
 history; this repository does not ship a down-migration.
