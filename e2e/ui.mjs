@@ -5,10 +5,11 @@
 // records keyboard focus order, and respects reduced motion. Screenshots are
 // written to .wrangler/ui/ for a human to look at.
 
+import { createHmac } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 
-import { ORIGIN, ROOT, withWorker } from './harness.mjs';
+import { ORIGIN, ROOT, SECRET, withWorker } from './harness.mjs';
 import { printSummary } from './report.mjs';
 
 const results = [];
@@ -38,6 +39,20 @@ async function signIn(page, identity) {
 		await page.goto(`${ORIGIN}/orgs`);
 }
 
+
+/** A session cookie minted with the codec in src/lib/server/session.ts. */
+function mintSession(uid, expSecs = Math.floor(Date.now() / 1000) + 3600) {
+	const csrf = createHmac('sha256', SECRET).update(`csrf:${uid}:${expSecs}`).digest('hex').slice(0, 32);
+	const payload = Buffer.from(JSON.stringify({ uid, csrf, exp: expSecs }), 'utf8').toString('base64url');
+	return { name: 'pt_session', value: `${payload}.${createHmac('sha256', SECRET).update(payload).digest('hex')}`, url: ORIGIN };
+}
+
+/** Stands in for Google Identity Services so screenshots never depend on the
+ * network: it draws a plain button with the requested text and width. */
+const GIS_STUB = `window.google={accounts:{id:{initialize(){},renderButton(h,o){const b=document.createElement('div');b.setAttribute('role','button');b.className='gis-stub';b.style.cssText='width:'+o.width+'px;height:40px;box-sizing:border-box;border:1px solid #dadce0;border-radius:4px;display:flex;align-items:center;justify-content:center;font:500 14px Arial,sans-serif;color:#3c4043;background:#fff';b.textContent=(o.text==='signin_with'?'Sign in with Google':'Continue with Google')+(o.locale==='en'?'':' ['+o.locale+']');h.appendChild(b);}}}};`;
+
+const INVITE_TOKEN = 'ui-brand-invite-token-0000000000000';
+
 async function overflow(page) {
 	return page.evaluate(() => ({
 		scrollWidth: document.documentElement.scrollWidth,
@@ -50,13 +65,148 @@ await withWorker(async () => {
 	const browser = await chromium.launch(launchOptions());
 
 	try {
+		// ------------------------------------------- brand, sign-in and auth states
+		for (const width of [390, 1440]) {
+			const fresh = async ({ blockGoogle = false, uid = null, expired = false } = {}) => {
+				const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 } });
+				await context.route('https://accounts.google.com/**', (route) =>
+					blockGoogle ? route.abort() : route.fulfill({ contentType: 'text/javascript', body: GIS_STUB })
+				);
+				if (uid) await context.addCookies([mintSession(uid, expired ? Math.floor(Date.now() / 1000) - 60 : undefined)]);
+				return { context, page: await context.newPage() };
+			};
+			const shot = async (page, name) => {
+				const box = await overflow(page);
+				check(`${name} does not overflow horizontally at ${width}px`, box.scrollWidth <= box.clientWidth, JSON.stringify(box));
+				const file = `brand-${name}-${width}.png`;
+				await page.screenshot({ path: `${ROOT}/.wrangler/ui/${file}`, fullPage: true });
+				shots.push(file);
+			};
+			const brandVisible = async (page, name) =>
+				check(`${name} shows the PocketTrail lockup at ${width}px`, (await page.locator('.auth .lockup').isVisible()) && (await page.locator('.auth .lockup').innerText()).includes('PocketTrail'));
+			const bodyText = (page) => page.locator('body').innerText();
+
+			// Login never names an organization before sign-in, whatever ?org= says.
+			{
+				const { context, page } = await fresh();
+				await page.goto(`${ORIGIN}/login?org=demo-indonesia`);
+				await page.locator('.gis-stub').waitFor({ timeout: 10_000 });
+				await brandVisible(page, 'login');
+				const text = await bodyText(page);
+				check(`/login?org=… names no organization at ${width}px`, !/indonesia|jakarta|synthetic demo/i.test(text), text.slice(0, 200));
+				check(`login welcomes with the trust points at ${width}px`, text.includes('Welcome to PocketTrail') && text.includes('Bank-backed ledger') && text.includes('Independent approval'));
+				check(`the Google button is English and fills the column at ${width}px`, !(await page.locator('.gis-stub').innerText()).includes('[') && (await page.locator('.gis-stub').boundingBox()).width >= Math.min(320, width - 48));
+				await shot(page, 'login');
+				await context.close();
+			}
+			// Google blocked: an explanation and a reload, never an empty box.
+			{
+				const { context, page } = await fresh({ blockGoogle: true });
+				await page.goto(`${ORIGIN}/login`);
+				await page.locator('.gis-fallback').first().waitFor({ timeout: 15_000 });
+				check(`blocked Google sign-in explains itself at ${width}px`, (await page.getByRole('button', { name: 'Reload page' }).count()) === 1);
+				await shot(page, 'google-failed');
+				await context.close();
+			}
+			// Session expired on a deep link: say so, name the page only, and go back there.
+			{
+				const { context, page } = await fresh({ uid: 'alice', expired: true });
+				await page.goto(`${ORIGIN}/org/demo-jakarta/transactions/1`);
+				check(`an expired session lands on /login?notice=expired at ${width}px`, new URL(page.url()).pathname === '/login' && new URL(page.url()).searchParams.get('notice') === 'expired', page.url());
+				const text = await bodyText(page);
+				check(`the expiry notice names the page and nothing else at ${width}px`, text.includes('Your session expired') && text.includes('Sign in again to return to the transaction') && !/jakarta|synthetic demo/i.test(text), text.slice(0, 240));
+				await shot(page, 'session-expired');
+				await page.getByRole('button', { name: /Alice/ }).click();
+				await page.waitForURL((url) => url.pathname !== '/login');
+				check(`signing in again returns to the deep link at ${width}px`, new URL(page.url()).pathname === '/org/demo-jakarta/transactions/1', page.url());
+				// Sign out: a confirmation, on the login page.
+				await page.evaluate(() => document.querySelector('form[action="/logout"]')?.requestSubmit());
+				await page.waitForURL((url) => url.pathname === '/login');
+				check(`signing out confirms it at ${width}px`, (await bodyText(page)).includes("You've signed out of PocketTrail"), page.url());
+				await shot(page, 'signed-out');
+				await context.close();
+			}
+			// Invitation, signed out: details and Google sign-in inline; the link survives sign-in.
+			{
+				const { context, page } = await fresh();
+				await page.goto(`${ORIGIN}/invitations/accept?token=${INVITE_TOKEN}`);
+				await page.locator('.gis-stub').waitFor({ timeout: 10_000 });
+				await brandVisible(page, 'invitation');
+				const text = await bodyText(page);
+				check(`a signed-out invitation shows organization, inviter and role at ${width}px`, text.includes('Jakarta — synthetic demo') && text.includes('Alice (fixture)') && text.includes('Viewer') && text.includes('newmember@example.test'));
+				check(`a signed-out invitation offers Google sign-in inline at ${width}px`, (await page.locator('.gis-stub').innerText()).startsWith('Sign in with Google'));
+				await shot(page, 'invite-signed-out');
+				await page.goto(`${ORIGIN}/login`);
+				await page.getByRole('button', { name: /Alice/ }).click();
+				await page.waitForURL((url) => url.pathname !== '/login');
+				check(`signing in returns to the invitation, token kept out of the URL, at ${width}px`, page.url() === `${ORIGIN}/invitations/accept` && (await bodyText(page)).includes('Jakarta — synthetic demo'), page.url());
+				await context.close();
+			}
+			// Invitation, wrong account: show who is signed in; switching keeps the invitation.
+			{
+				const { context, page } = await fresh({ uid: 'g:ui-rina' });
+				await page.goto(`${ORIGIN}/invitations/accept?token=${INVITE_TOKEN}`);
+				const text = await bodyText(page);
+				check(`a wrong-account invitation names the signed-in email at ${width}px`, text.includes("You're signed in as rina@example.test") && text.includes('This invitation is for newmember@example.test'));
+				await shot(page, 'invite-wrong-account');
+				await page.getByRole('button', { name: 'Switch account' }).click();
+				await page.waitForURL((url) => url.pathname === '/invitations/accept' && !url.search);
+				await page.locator('.gis-stub').waitFor({ timeout: 10_000 });
+				check(`switching account keeps the invitation open at ${width}px`, (await bodyText(page)).includes('Jakarta — synthetic demo'), page.url());
+				// Signed in, not a member: no organization name, the email, a way out.
+				await context.addCookies([mintSession('g:ui-rina')]);
+				const denied = await page.goto(`${ORIGIN}/org/demo-jakarta/transactions`);
+				const deniedText = await bodyText(page);
+				check(`a non-member gets a 403 that never names the organization at ${width}px`, denied?.status() === 403 && deniedText.includes("You don't have access to this organization") && deniedText.includes('rina@example.test') && !/jakarta|synthetic demo/i.test(deniedText), deniedText.slice(0, 240));
+				check(`the no-access page offers switch account and my organizations at ${width}px`, (await page.getByRole('button', { name: 'Switch account' }).count()) === 1 && (await page.getByRole('link', { name: 'My organizations' }).count()) === 1);
+				await shot(page, 'no-access');
+				await context.close();
+			}
+			// Invitation invalid, and a branded 404.
+			{
+				const { context, page } = await fresh();
+				const invalid = await page.goto(`${ORIGIN}/invitations/accept?token=not-a-real-token`);
+				const text = await bodyText(page);
+				check(`an invalid invitation explains itself, not "Page not found", at ${width}px`, invalid?.status() === 404 && text.includes('This invitation link no longer works') && !text.includes('Page not found'));
+				await shot(page, 'invite-invalid');
+				const missing = await page.goto(`${ORIGIN}/no-such-page`);
+				check(`an unknown page renders the branded 404 at ${width}px`, missing?.status() === 404 && (await bodyText(page)).includes('Page not found'));
+				await brandVisible(page, '404');
+				await shot(page, 'error-404');
+				await context.close();
+			}
+			// AI-client consent and the cross-organization My work page.
+			{
+				const { context, page } = await fresh({ uid: 'alice' });
+				const consent = new URL(`${ORIGIN}/oauth/authorize`);
+				for (const [key, value] of Object.entries({ client_id: 'fixture-ai', redirect_uri: 'https://client.example.test/callback', response_type: 'code', resource: `${ORIGIN}/mcp`, scope: 'finance:read income:write tags:write', state: 's'.repeat(24), code_challenge: 'c'.repeat(43), code_challenge_method: 'S256' })) consent.searchParams.set(key, value);
+				await page.goto(consent.href);
+				await brandVisible(page, 'consent');
+				const text = await bodyText(page);
+				check(`consent says it covers every organization, now and in future, at ${width}px`, text.includes('Covers every organization you belong to, now and in future') && text.includes('It will be able to') && text.includes("It won't be able to"));
+				check(`consent's main landmark is the skip-link target at ${width}px`, (await page.locator('main#main').count()) === 1);
+				const allow = await page.getByRole('button', { name: 'Allow access' }).boundingBox();
+				const cancel = await page.getByRole('button', { name: 'Cancel' }).boundingBox();
+				check(
+					width < 768 ? `consent decision buttons are full width and Allow comes first at ${width}px` : `consent puts Allow to the right of Cancel at ${width}px`,
+					width < 768 ? allow.width >= width - 48 && allow.y < cancel.y : allow.x > cancel.x,
+					JSON.stringify({ allow, cancel })
+				);
+				await shot(page, 'oauth-consent');
+				await page.goto(`${ORIGIN}/work`);
+				check(`My work across organizations uses the app shell at ${width}px`, (await page.locator('.topbar').count()) === 1 && (await page.getByRole('heading', { name: 'Jakarta — synthetic demo' }).count()) === 1);
+				await shot(page, 'work');
+				await context.close();
+			}
+		}
+
 		// ------------------------------------------- pre-auth brand and Google fallback
 		for (const width of [320, 390]) {
 			const preAuth = await browser.newContext({ viewport: { width, height: 800 } });
 			await preAuth.route('https://accounts.google.com/**', (route) => route.abort());
 			const preAuthPage = await preAuth.newPage();
 			await preAuthPage.goto(`${ORIGIN}/login`);
-			const brand = preAuthPage.locator('.auth .brand');
+			const brand = preAuthPage.locator('.auth .lockup');
 			check(`the brand is visible on /login at ${width}px`, await brand.isVisible(), 'hidden');
 			check(
 				`the brand shows the PocketTrail name on /login at ${width}px`,
@@ -66,7 +216,7 @@ await withWorker(async () => {
 			const fallback = await preAuthPage.locator('.gis-fallback').allInnerTexts();
 			check(
 				`a blocked Google script shows the fallback message at ${width}px`,
-				fallback.some((text) => text.includes("Google sign-in couldn't load. Check your connection or content blocker, then reload.")),
+				fallback.some((text) => text.includes("Google sign-in couldn't load") && text.includes('Your browser or a content blocker stopped accounts.google.com')),
 				JSON.stringify(fallback)
 			);
 			const widths = await overflow(preAuthPage);
@@ -82,7 +232,7 @@ await withWorker(async () => {
 			const noscriptText = await noJsLoginPage.locator('noscript').first().innerText();
 			check(
 				'the no-JavaScript login page explains the Google fallback',
-				noscriptText.includes("Google sign-in couldn't load. Check your connection or content blocker, then reload."),
+				noscriptText.includes('Your browser or a content blocker stopped accounts.google.com'),
 				noscriptText
 			);
 			await noJsLogin.close();
@@ -307,7 +457,7 @@ await withWorker(async () => {
 		const forbidden = await page.goto(`${ORIGIN}/org/demo-indonesia/transactions`);
 		check(
 			'a foreign organization renders a readable denial page',
-			forbidden?.status() === 403 && (await page.getByText(/Not allowed/).count()) === 1,
+			forbidden?.status() === 403 && (await page.getByText("You don't have access to this organization").count()) === 1,
 			String(forbidden?.status())
 		);
 		await page.screenshot({ path: `${ROOT}/.wrangler/ui/forbidden-1440.png`, fullPage: true });
@@ -764,7 +914,7 @@ await withWorker(async () => {
 	} finally {
 		await browser.close();
 	}
-});
+}, { seeds: ['e2e/fixtures/brand.sql'] });
 
 process.stdout.write(`${results.join('\n')}\n`);
 process.stdout.write(`\nScreenshots in ${ROOT}/.wrangler/ui/:\n${shots.map((name) => `  ${name}`).join('\n')}\n`);
