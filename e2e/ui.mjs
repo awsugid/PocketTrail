@@ -49,6 +49,44 @@ await withWorker(async () => {
 	const browser = await chromium.launch(launchOptions());
 
 	try {
+		// ------------------------------------------- pre-auth brand and Google fallback
+		for (const width of [320, 390]) {
+			const preAuth = await browser.newContext({ viewport: { width, height: 800 } });
+			await preAuth.route('https://accounts.google.com/**', (route) => route.abort());
+			const preAuthPage = await preAuth.newPage();
+			await preAuthPage.goto(`${ORIGIN}/login`);
+			const brand = preAuthPage.locator('.auth .brand');
+			check(`the brand is visible on /login at ${width}px`, await brand.isVisible(), 'hidden');
+			check(
+				`the brand shows the PocketTrail name on /login at ${width}px`,
+				(await brand.innerText()).includes('PocketTrail')
+			);
+			await preAuthPage.locator('.gis-fallback').first().waitFor({ timeout: 15_000 }).catch(() => {});
+			const fallback = await preAuthPage.locator('.gis-fallback').allInnerTexts();
+			check(
+				`a blocked Google script shows the fallback message at ${width}px`,
+				fallback.some((text) => text.includes("Google sign-in couldn't load. Check your connection or content blocker, then reload.")),
+				JSON.stringify(fallback)
+			);
+			const widths = await overflow(preAuthPage);
+			check(`/login does not overflow horizontally at ${width}px`, widths.scrollWidth <= widths.clientWidth, JSON.stringify(widths));
+			await preAuthPage.screenshot({ path: `${ROOT}/.wrangler/ui/login-${width}.png`, fullPage: true });
+			shots.push(`login-${width}.png`);
+			await preAuth.close();
+		}
+		{
+			const noJsLogin = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 800 } });
+			const noJsLoginPage = await noJsLogin.newPage();
+			await noJsLoginPage.goto(`${ORIGIN}/login`);
+			const noscriptText = await noJsLoginPage.locator('noscript').first().innerText();
+			check(
+				'the no-JavaScript login page explains the Google fallback',
+				noscriptText.includes("Google sign-in couldn't load. Check your connection or content blocker, then reload."),
+				noscriptText
+			);
+			await noJsLogin.close();
+		}
+
 		// ------------------------------------------- progressive enhancement
 		const noJs = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1440, height: 900 } });
 		const noJsPage = await noJs.newPage();
