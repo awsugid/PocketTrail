@@ -51,7 +51,7 @@ describe('filtered list database contract', () => {
  expect(pendingIncome.total).toBe(0);
  const income = await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams('dir=in&status=complete')),{membershipIds:[2],reviewer:true});
  expect(income.entries[0]).toMatchObject({bankId:'B2',status:'complete',tone:'none'});
- expect(income.summary).toMatchObject({counts:{all:1,complete:1,inReview:0},pocket:{id:1,name:'Main',balance:null,balanceAfter:Date.parse('2026-01-02T12:00:00+07:00')}});
+ expect(income.summary).toMatchObject({counts:{all:1,complete:1,inReview:0},pocket:{id:1,name:'Main',balanceMinor:null,balanceAsOf:new Date('2026-01-02T12:00:00+07:00').toISOString()}});
  expect(pendingIncome.summary.counts).toEqual(income.summary.counts);
  expect(income.summary.closingBalance).toBeNull();
  const ctx = {db,org:{id:1,slug:'one'},user:{id:'v'},memberRows:[{id:2,user_id:'v',removed_at:null,invited:0}],can:() => true} as unknown as TxnCtx;

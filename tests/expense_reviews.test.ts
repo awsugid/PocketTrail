@@ -166,7 +166,7 @@ describe('whole expense reviews',()=>{
   const {db,sqlite}=world();
   sqlite.exec("UPDATE transactions SET balance_minor=1000 WHERE id=1; UPDATE transactions SET balance_minor=1100,explanation='Sponsor donation',txn_time='12:00:00' WHERE id=2");
   const page=async(q='')=>filteredLedgerPage(db,1,parseListFilters(new URLSearchParams(q)),{membershipIds:[],reviewer:false});
-  expect((await page('to=2026-01-01')).summary.pocket).toEqual({id:1,name:'Main',balance:1100,balanceAfter:Date.parse('2026-01-02T12:00:00+07:00')});
+  expect((await page('to=2026-01-01')).summary.pocket).toEqual({id:1,name:'Main',balanceMinor:1100,balanceAsOf:new Date('2026-01-02T12:00:00+07:00').toISOString()});
   expect((await page('status=complete')).summary.counts).toMatchObject({all:2,complete:1,needsDetails:1});
   sqlite.exec("INSERT INTO pockets(id,org_id,name,owner_membership_id) VALUES(2,1,'Other',1); INSERT INTO transactions(id,org_id,pocket_id,txn_date,amount_minor,balance_minor,created_at,updated_at) VALUES(3,1,2,'2026-01-03',100,500,0,0)");
   expect((await page()).summary.pocket).toBeNull();

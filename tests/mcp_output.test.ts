@@ -54,3 +54,39 @@ it('advertises all scopes in metadata and initial challenge',async()=>{
  expect(response.status).toBe(401);
  expect(response.headers.get('www-authenticate')).toContain('scope="finance:read purposes:read income:write tags:write purposes:write"');
 });
+
+it('finance_summary pocket reports money in minor units and a human-readable as-of timestamp, never an epoch number in a money field',async()=>{
+ const {db,sqlite}=testDatabase();
+ sqlite.exec(`INSERT INTO users(id,email,name,created_at) VALUES('u','u@test','User',0);
+ INSERT INTO organizations(id,slug,name,created_at) VALUES(1,'one','One',0);
+ INSERT INTO roles(id,org_id,name,permissions) VALUES(1,1,'Member','[]');
+ INSERT INTO memberships(id,org_id,user_id,role_id,handle,created_at) VALUES(1,1,'u',1,'user',0);
+ INSERT INTO pockets(id,org_id,name,opening_balance_minor,owner_membership_id) VALUES(1,1,'Main',1000000,1);`);
+ // 120 realistic bank rows over several months with a running balance in the large Rupiah range.
+ let balance=1000000,income=0,expense=0;
+ const stmt=sqlite.prepare("INSERT INTO transactions(id,org_id,pocket_id,txn_date,txn_time,counterparty,bank_id,amount_minor,balance_minor,explanation,status,responsible_membership_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+ let last='';
+ for(let i=1;i<=120;i++){
+  const amount=i%4===0?250000000+i*100:-(1500000+i*7300);
+  balance+=amount;if(amount>0)income+=amount;else expense+=-amount;
+  const day=String(1+Math.floor((i-1)/4)).padStart(2,'0'),month=String(1+Math.floor((i-1)/120*4)).padStart(2,'0');
+  last=`2026-${month}-${day}T${String(8+(i-1)%4).padStart(2,'0')}:00:00+07:00`;
+  stmt.run(i,1,1,`2026-${month}-${day}`,`${String(8+(i-1)%4).padStart(2,'0')}:00:00`,'Vendor '+i,'B'+i,amount,balance,'x','pending',1,0,0);
+ }
+ const credential:Credential={orgSlug:'one',clientId:'test',tokenHash:'',expiresAt:Date.now()+60000,audience:'https://test/mcp'};
+ const call=async(name:string,args={})=>(await mcpMessage(db,credential,{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}}) as any).result;
+ const summary=JSON.parse((await call('finance_summary')).content[0].text).data;
+ // Money fields are plain integers in minor units and agree with each other.
+ expect(summary).toMatchObject({incomeMinor:income,expenseMinor:expense,netMinor:income-expense,closingBalanceMinor:balance});
+ expect(summary.pocket.balanceMinor).toBe(balance);
+ expect(summary.pocket.balanceMinor).toBe(summary.closingBalanceMinor);
+ // The as-of moment is an ISO instant naming the latest transaction, not a number that looks like money.
+ expect(typeof summary.pocket.balanceAsOf).toBe('string');
+ expect(new Date(summary.pocket.balanceAsOf).getTime()).toBe(Date.parse(last));
+ expect(summary.pocket).not.toHaveProperty('balanceAfter');
+ expect(summary.pocket).not.toHaveProperty('balance');
+ // Filtered views: closing balance follows the latest matching row; pocket balance stays the pocket's current balance.
+ const outOnly=mcpOutput((await filteredLedgerPage(db,1,parseListFilters(new URLSearchParams('dir=out')),{membershipIds:[],reviewer:false})).summary);
+ expect(outOnly).toMatchObject({incomeMinor:0,expenseMinor:expense,netMinor:-expense,closingBalanceMinor:balance-(250000000+120*100)});
+ expect(outOnly.pocket.balanceMinor).toBe(balance);
+});

@@ -262,11 +262,12 @@ export async function filteredLedgerPage(db: D1Database, orgId: number, selectio
  const pockets=await qAll<{id:number;name:string;opening_balance_minor:number}>(db,'SELECT id,name,opening_balance_minor FROM pockets WHERE org_id=?1 ORDER BY id',[orgId]);
  const scopedIds=[...new Set(scopeRows.map(t=>t.pocketId))];
  const selectedPocket=scopedIds.length===1?pockets.find(p=>p.id===scopedIds[0]):scopedIds.length===0 && pockets.length===1?pockets[0]:undefined;
- let pocket:{id:number;name:string;balance:number|null;balanceAfter:number|null}|null=null;
+ /** balanceMinor: pocket's current balance (minor units). balanceAsOf: ISO instant of the latest transaction it was reported on. NOT a money value. */
+ let pocket:{id:number;name:string;balanceMinor:number|null;balanceAsOf:string|null}|null=null;
  if(selectedPocket) {
   const latest=await qOne<{balance_minor:number|null;txn_date:string;txn_time:string|null}>(db,`SELECT balance_minor,txn_date,txn_time FROM transactions WHERE org_id=?1 AND pocket_id=?2 ORDER BY txn_date DESC,COALESCE(txn_time,'') DESC,id DESC LIMIT 1`,[orgId,selectedPocket.id]);
   const parsed=latest?Date.parse(`${latest.txn_date}T${latest.txn_time || '00:00:00'}+07:00`):NaN;
-  pocket={id:selectedPocket.id,name:selectedPocket.name,balance:latest?latest.balance_minor:selectedPocket.opening_balance_minor,balanceAfter:Number.isFinite(parsed)?parsed:null};
+  pocket={id:selectedPocket.id,name:selectedPocket.name,balanceMinor:latest?latest.balance_minor:selectedPocket.opening_balance_minor,balanceAsOf:Number.isFinite(parsed)?new Date(parsed).toISOString():null};
  }
  const counts={needsMyAction:scopeRows.filter(t=>t.tone==='action'||t.tone==='review').length,all:scopeRows.length,needsDetails:scopeRows.filter(t=>t.status==='needs_details').length,inReview:scopeRows.filter(t=>t.status==='pending_review').length,approved:scopeRows.filter(t=>t.status==='approved').length,changesRequested:scopeRows.filter(t=>t.status==='changes_requested').length,complete:scopeRows.filter(t=>t.status==='complete').length};
  const income = rows.reduce((s,t) => s+Math.max(0,t.amountMinor),0), expense = rows.reduce((s,t) => s+Math.max(0,-t.amountMinor),0);
