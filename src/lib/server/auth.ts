@@ -27,6 +27,7 @@ import {
 	type Session
 } from './session';
 import { googlePicture } from './profile';
+import { rememberReturn } from './sign_in';
 
 /** The parts of a request event the guards need. */
 export type CtxEvent = Pick<RequestEvent, 'cookies' | 'platform' | 'request' | 'url'>;
@@ -139,15 +140,27 @@ const USER_SQL =
 export async function requireLogin(event: CtxEvent): Promise<LoginState> {
 	const config = appConfig(event.platform);
 	if (!config.secret) {
-		throw error(503, 'SECRET_SESSION_KEY is not configured; authentication fails closed.');
+		console.error('SECRET_SESSION_KEY is not configured; authentication fails closed.');
+		throw error(503, UNAVAILABLE);
 	}
 	const session = await sessionOf(event, config);
-	if (!session) throw redirect(303, '/login');
+	if (!session) {
+		// A cookie that no longer verifies is an ended session: say so on the
+		// login page. Either way the page asked for is remembered for after.
+		rememberReturn(event);
+		throw redirect(303, event.cookies.get(SESSION_COOKIE) ? '/login?notice=expired' : '/login');
+	}
 	const db = bindings(event.platform).DB;
 	const user = await qOne<UserRow>(db, USER_SQL, [session.uid]);
-	if (!user) throw redirect(303, '/login');
+	if (!user) {
+		rememberReturn(event);
+		throw redirect(303, '/login');
+	}
 	return { config, session, user, db };
 }
+
+/** Public wording for a missing signing key; the detail goes to the logs only. */
+export const UNAVAILABLE = 'PocketTrail is temporarily unavailable. Try again later.';
 
 export interface TenantContext {
 	config: AppConfig;
@@ -257,7 +270,13 @@ export async function requireMember(
 	}
 	const roles: RoleRef[] = roleRows.map((row) => ({ id: row.id, permissions: row.permissions }));
 	if (!memberIsActive(members, login.user.id)) {
-		throw error(403, 'Active organization membership required.');
+		// Never name the organization to someone who is not in it.
+		throw error(403, {
+			message: 'Active organization membership required.',
+			kind: 'no-access',
+			email: login.user.email,
+			csrf: login.session.csrf
+		});
 	}
 	const failure = authorize(members, roles, login.user.id, permission);
 	if (failure) throw error(403, `Access denied: ${authzMessage(failure)}.`);

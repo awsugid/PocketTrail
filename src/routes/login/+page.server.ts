@@ -8,7 +8,8 @@ import {
 	isHttps,
 	sessionCookie,
 	sessionOf,
-	type UserRow
+	type UserRow,
+	UNAVAILABLE
 } from '#lib/server/auth.ts';
 import { auditEvent } from '#lib/server/audit.ts';
 import { nowMs, nowSecs, qAll, qOne } from '#lib/server/db.ts';
@@ -19,13 +20,9 @@ import {
 	newSession,
 	type Session
 } from '#lib/server/session.ts';
+import { loginNotice, pendingReturn, rememberPath, startChallenge, takeReturn } from '#lib/server/sign_in.ts';
+import { returnPageName } from '#lib/return_path.ts';
 import type { PageServerLoad } from './$types';
-
-function randomHex(bytes: number): string {
-	const buffer = new Uint8Array(bytes);
-	crypto.getRandomValues(buffer);
-	return Array.from(buffer, (value) => value.toString(16).padStart(2, '0')).join('');
-}
 
 /** Fixture identities are the seeded local users with no Google subject. */
 async function fixtureIdentities(db: App.Platform['env']['DB']): Promise<UserRow[]> {
@@ -36,27 +33,30 @@ async function fixtureIdentities(db: App.Platform['env']['DB']): Promise<UserRow
 	);
 }
 
+function unavailable(): never {
+	console.error('SECRET_SESSION_KEY is not configured; authentication fails closed.');
+	throw error(503, UNAVAILABLE);
+}
+
+// The login page is public: it never names an organization, whatever the
+// query string says (`?org=` is ignored), and the return notice names only
+// a fixed page label (src/lib/return_path.ts).
 export const load: PageServerLoad = async (event) => {
 	const config = appConfig(event.platform);
-	if (!config.secret) {
-		throw error(503, 'SECRET_SESSION_KEY is not configured; authentication fails closed.');
-	}
+	if (!config.secret) unavailable();
 	const existing = await sessionOf(event, config);
 	if (existing && !existing.uid.startsWith('preauth:')) throw redirect(303, '/');
 
 	// A short-lived challenge session carries the CSRF token the sign-in form
 	// must return, exactly as the Rust login page does.
-	const challenge = await newSession(config.secret, `preauth:${randomHex(32)}`, nowSecs());
-	event.cookies.set(
-		SESSION_COOKIE,
-		await encodeCookie(config.secret, challenge),
-		sessionCookie(isHttps(event.url))
-	);
+	const csrfToken = await startChallenge(event, config.secret);
 
 	const allowed = devLoginAllowed(config, event.url);
 	const users = allowed ? await fixtureIdentities(bindings(event.platform).DB) : [];
 	return {
-		csrfToken: challenge.csrf,
+		csrfToken,
+		notice: loginNotice(event.url.searchParams.get('notice')),
+		returnPageName: returnPageName(pendingReturn(event.cookies)),
 		devLoginEnabled: allowed && users.length > 0,
 		googleConfigured: config.googleClientId !== null,
 		googleClientId: config.googleClientId ?? '',
@@ -72,7 +72,7 @@ function requireLocalFixtureLogin(
 	platform: App.Platform | undefined
 ): { env: App.Platform['env']; secret: string } {
 	if (!platform) throw error(500, 'Platform bindings are unavailable.');
-	if (!config.secret) throw error(503, 'SECRET_SESSION_KEY not configured; fails closed.');
+	if (!config.secret) unavailable();
 	if (!config.localDev) throw error(403, 'Local fixture sign-in is disabled (LOCAL_DEV is not set).');
 	if (!devLoginAllowed(config, url)) {
 		throw error(403, 'Local fixture sign-in is restricted to loopback hostnames.');
@@ -107,8 +107,7 @@ export const actions: Actions = {
 		// First authenticated login: recorded with the actor, not just the
 		// HTTP status the request layer sees.
 		await auditEvent(env.DB, user.id, null, 'auth.login', 'session');
-		const resume=event.cookies.get('pt_oauth_return');event.cookies.delete('pt_oauth_return',{path:'/'});
-		throw redirect(303,resume?.startsWith('/oauth/authorize?')?resume:'/');
+		throw redirect(303, takeReturn(event, form.get('next')));
 	},
 
 	/** Google GIS ID-token exchange: verify the credential against Google's
@@ -121,13 +120,12 @@ export const actions: Actions = {
 			throw error(503, 'Google sign-in is not configured.');
 		}
 		const secret = config.secret;
-		if (!secret) throw error(503, 'SECRET_SESSION_KEY not configured; fails closed.');
+		if (!secret) unavailable();
 		assertSameOrigin(event.request, event.url);
 		const form = await event.request.formData();
 		const challenge: Session | null = await sessionOf(event, config);
-		if (!challenge || !challenge.uid.startsWith('preauth:')) {
-			throw error(403, 'Sign-in session expired. Reload the sign-in page.');
-		}
+		// The sign-in page was left open too long: start again, keeping the destination.
+		if (!challenge || !challenge.uid.startsWith('preauth:')) throw redirect(303, '/login?notice=retry');
 		assertFormCsrf(form.get('csrf_token'), challenge);
 		const credential = typeof form.get('credential') === 'string' ? String(form.get('credential')) : '';
 		if (credential === '') throw error(400, 'Missing Google credential.');
@@ -135,7 +133,8 @@ export const actions: Actions = {
 		const verified = await verifyIdToken(credential, config.googleClientId, nonce);
 		if (!verified.ok) {
 			console.error(`google id-token rejected: ${verified.error}`);
-			throw error(403, 'Google sign-in failed: invalid ID token.');
+			rememberPath(event, form.get('next'));
+			throw redirect(303, '/login?notice=google-failed');
 		}
 		const claims = verified.claims;
 		const db = bindings(event.platform).DB;
@@ -179,7 +178,6 @@ export const actions: Actions = {
 			await encodeCookie(secret, session),
 			sessionCookie(isHttps(event.url))
 		);
-		const resume=event.cookies.get('pt_oauth_return');event.cookies.delete('pt_oauth_return',{path:'/'});
-		throw redirect(303,resume?.startsWith('/oauth/authorize?')?resume:'/');
+		throw redirect(303, takeReturn(event, form.get('next')));
 	}
 };
