@@ -25,12 +25,13 @@
 	const base = $derived(`/org/${data.shell.org.slug}/purposes`);
 	const statusIcons: Record<string, IconName> = { needs: 'alert', review: 'history', approved: 'check', changes: 'close' };
 
-	let responsible = $state<string[]>([]);
+	const initialResponsibles = () => purpose.responsibles.map(member => String(member.id));
+	let responsible = $state<string[]>(initialResponsibles());
 	let seeded: number | undefined;
-	let editingNotes = $state(false), uploading = $state(false), assigning = $state(false);
-	let review = $state<'approve' | 'requestChanges' | null>(null);
-	const tabs = ['evidence', 'transactions', 'notes', 'history'] as const;
-	const tab = $derived(tabs.find((item) => item === page.url.searchParams.get('tab')) ?? 'evidence');
+	let assigning = $state(false);
+	const returnTxn = $derived(purpose.allocations[0]);
+	const tabs = ['documentation', 'transactions', 'history'] as const;
+	const tab = $derived(tabs.find((item) => item === page.url.searchParams.get('tab')) ?? 'documentation');
 	// Seed the picker from the loaded purpose, and re-seed when an
 	// action reload hands back a fresh revision.
 	$effect(() => {
@@ -60,7 +61,7 @@
 		<div class="purpose-main">
 	<div class="purpose-header"><PageHead title={purpose.name} back={{ href: base, label: 'Purposes' }}>
 		{#snippet actions()}
-			<p class="amount-total" class:amount--in={purpose.kind === 'income'}>{purpose.total}</p>
+			<p class="amount-total" class:amount--in={purpose.kind === 'income'}>{purpose.total}</p><a class="btn" href={sectionHref(null, true)} data-discussion-trigger aria-label="Open discussion, {purpose.messages.length} messages"><Icon name="comment" size={16} />Discussion ({purpose.messages.length})</a>
 		{/snippet}
 		{#snippet meta()}
 			<span class="badge badge--muted">{purpose.kindLabel}</span>
@@ -71,19 +72,21 @@
 				<span>{purpose.responsibles.map((member) => member.name).join(', ')}</span>
 			{/if}
 		{/snippet}
-	</PageHead>
+	</PageHead></div>
+ <p class="linked-transactions">Linked transaction{purpose.allocations.length === 1 ? '' : 's'}: {#each purpose.allocations as allocation, index}{#if index > 0} · {/if}<a href={allocation.url}>{allocation.counterparty}</a>{:else}<span class="muted">None yet</span>{/each}</p>
+ <div>
 
 		<div class="header-actions">
-		{#if purpose.can.assign}<button class="btn" type="button" aria-expanded={assigning} onclick={() => assigning = !assigning}>Change responsible members</button>{/if}
-		{#if purpose.approval.eligible && purpose.can.approve}<button class="btn" type="button" aria-expanded={review === 'approve'} onclick={() => review = review === 'approve' ? null : 'approve'}>Approve</button>{/if}
-		{#if purpose.approval.eligible && purpose.can.requestChanges}<button class="btn" type="button" aria-expanded={review === 'requestChanges'} onclick={() => review = review === 'requestChanges' ? null : 'requestChanges'}>Request changes</button>{/if}</div>
+		{#if purpose.can.assign}<a class="btn" href="?assign=1" aria-expanded={assigning || page.url.searchParams.get('assign') === '1'} onclick={event => { event.preventDefault(); assigning = !assigning; }}>Change responsible members</a>{/if}
+
+</div>
 		{#if !purpose.ready}<Notice tone="warning">Needed before review: {purpose.kind === 'expense' ? 'evidence or Notes' : 'Notes'} recording this purpose.</Notice>{/if}
 
 	{#if data.msg}
 		<Notice tone="success">{data.msg}</Notice>
 	{/if}
 
-		{#if assigning && purpose.can.assign}<div class="panel assignment"><form method="POST" action="?/responsibles" class="form" use:submit use:unsavedGuard>
+		{#if (assigning || page.url.searchParams.get('assign') === '1') && purpose.can.assign}<div class="panel assignment"><form method="POST" action="?/responsibles" class="form" use:submit use:unsavedGuard>
 							<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 							<input type="hidden" name="revision" value={purpose.revision} />
 							<div class="field">
@@ -111,14 +114,10 @@
 								<Button class="" type="submit" variant="default"><Icon name="check" size={16} />Save responsibility</Button>
 							</div>
 						</form></div>{/if}
-		<div class="review-area">{#if purpose.kind === 'expense'}
-				<section class="panel" aria-labelledby="review-heading">
-					<div class="panel__head">
-						<Icon name="check" size={16} />
-						<h2 id="review-heading">Review</h2>
-					</div>
-					<div class="panel__body stack">
-						{#if data.exemption}
+		{#if purpose.kind === 'expense'}<div class="review-area">
+ <p class="muted">Expense review · decisions happen on the transaction</p>
+ <ul class="rows">{#each purpose.expenseReviews as entry}<li><a href="/org/{data.shell.org.slug}/transactions/{entry.transactionId}">{purpose.allocations.find(a => a.txnId === entry.transactionId)?.counterparty ?? 'Transaction'} · {entry.review.state === 'pending_review' ? 'In review' : entry.review.state === 'no_eligible_reviewer' ? 'No eligible reviewer' : entry.review.state === 'approved' ? 'Approved' : entry.review.state === 'changes_requested' ? 'Changes requested' : entry.review.state === 'unknown' ? 'Review status unknown' : purpose.ready ? 'Ready to submit' : 'Needs details'}</a></li>{/each}</ul>
+ {#if data.exemption}
 							<div class="stack">
 								<p><span class="badge badge--muted"><Icon name="history" size={12} />Historical exemption</span></p>
 								<p class="muted">Excluded from the approval queue, not marked approved.</p>
@@ -126,44 +125,11 @@
 								{#if data.historicalAdmin}<form method="POST" action="?/revokeExemption" use:submit={{ confirm: 'Remove this historical exemption? This purpose returns to normal approval rules.', confirmLabel: 'Remove exemption' }}><input type="hidden" name="csrf_token" value={data.shell.csrfToken} /><Button class="" type="submit" variant="outline" size="sm">Remove exemption</Button></form>{/if}
 							</div>
 						{/if}
-						{#if purpose.status === 'approved'}
-							<p><strong>Approved</strong>{purpose.approvedByName ? ` by ${purpose.approvedByName}` : ''}{purpose.approvedAt ? ` · ${purpose.approvedAt}` : ''}</p>
-							{#if purpose.approvalNote.trim() !== ''}
-								<p class="prose-block">{purpose.approvalNote}</p>
-							{/if}
-						{:else if purpose.status === 'changes_requested'}
-							<p><strong>Changes requested</strong></p>
-						{:else if purpose.status === 'submitted'}
-							<p class="muted">Awaiting review.</p>
-						{:else}
-							<p class="muted">Documentation is completed from the transaction before review.</p>
-						{/if}
-						{#if purpose.can.approve || purpose.can.requestChanges}
-							{#if purpose.approval.eligible}
-								{#if review === 'approve'}<form method="POST" action="?/approve" class="form form--inline" use:submit>
-									<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
-									<input type="hidden" name="revision" value={purpose.revision} />
-									<div class="field">
-										<Label for="approve-note">Note</Label>
-										<Input class="" id="approve-note" name="note" />
-									</div>
-									<Button class="" type="submit" variant="default"><Icon name="check" size={16} />Approve</Button>
-								</form>{/if}
-								{#if review === 'requestChanges'}<form method="POST" action="?/requestChanges" class="form form--inline" use:submit>
-									<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
-									<input type="hidden" name="revision" value={purpose.revision} />
-									<div class="field">
-										<Label for="changes-note">What changes <span class="req" aria-hidden="true">*</span></Label>
-										<Input class="" id="changes-note" name="note" required />
-									</div>
-									<Button class="" type="submit" variant="outline"><Icon name="alert" size={16} />Request changes</Button>
-								</form>{/if}
-							{/if}
-						{/if}
-						{#if data.historicalAdmin && !data.exemption}
+						
+ {#if data.historicalAdmin && !data.exemption}
 							<details class="fold historical" open={!!form?.historicalError}>
 								<summary>Mark as historical</summary>
-								<form method="POST" action="?/exempt" class="form historical-form">
+								<form method="POST" action="?/exempt" class="form historical-form" use:submit>
 									<p class="hint">Skip approval for this purpose only after verifying its historical Sheet record. Notes and unconfirmed mappings stay unchanged.</p>
 									{#if form?.historicalError}<div role="alert"><Notice tone="warning">{form.historicalError}</Notice></div>{/if}
 									<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
@@ -175,14 +141,10 @@
 								</form>
 							</details>
 						{/if}
-					</div>
-				</section>
-			{/if}
-
-	</div>
+ </div>{/if}
 	</div>
 	<div class="stack detail-content">
-		<nav class="purpose-tabs" aria-label="Purpose sections">{#each tabs as item}<a href={sectionHref(item)} data-sveltekit-noscroll data-sveltekit-replacestate aria-current={tab === item ? 'page' : undefined}>{item.charAt(0).toUpperCase() + item.slice(1)}{item === 'evidence' ? ` (${purpose.evidence.length})` : item === 'transactions' ? ` (${purpose.allocations.length})` : item === 'history' ? ` (${purpose.audit.length})` : ''}</a>{/each}</nav>
+		<nav class="purpose-tabs" aria-label="Purpose sections">{#each tabs as item}<a href={sectionHref(item)} data-sveltekit-noscroll data-sveltekit-replacestate aria-current={tab === item ? 'page' : undefined}>{item.charAt(0).toUpperCase() + item.slice(1)}{item === 'transactions' ? ` (${purpose.allocations.length})` : item === 'history' ? ` (${purpose.audit.length})` : ''}</a>{/each}</nav>
 
 			{#if tab === 'transactions'}<section class="panel" aria-labelledby="allocations-heading">
 				<div class="panel__head">
@@ -221,24 +183,24 @@
 				{/if}
 			</section>
 
-			{/if}{#if tab === 'notes'}<section class="panel" aria-labelledby="notes-heading">
+			{/if}{#if tab === 'documentation'}<section class="panel" aria-labelledby="notes-heading">
 				<div class="panel__head">
 					<Icon name="comment" size={16} />
-					<h2 id="notes-heading">Notes</h2>
+					<h2 id="notes-heading">Documentation</h2>
 					{#if purpose.status === 'approved' && purpose.can.editNotes}
 						<span class="badge badge--changes">Editing reopens review</span>
 					{/if}
 				</div>
-				<div class="panel__body stack">
+				<div class="panel__body stack"><h3>Evidence</h3><EvidenceGallery items={purpose.evidence} emptyText="No documents. Record why evidence is unavailable in Notes." />{#if purpose.can.upload}<details><summary class="btn">Upload document</summary><form method="POST" action="?/evidence" enctype="multipart/form-data" class="form gap-top" use:submit={{ reset: true }}><input type="hidden" name="csrf_token" value={data.shell.csrfToken} /><input type="hidden" name="revision" value={purpose.revision} /><label for="evidence-file">Document (PDF, PNG, JPEG)</label><input class="input" id="evidence-file" name="file" type="file" accept="application/pdf,image/png,image/jpeg" required /><label for="evidence-note">Note</label><input class="input" id="evidence-note" name="note" /><button class="btn" type="submit">Attach</button></form></details>{/if}<h3>Notes</h3>
 					{#if purpose.notes.trim() !== ''}
 						<MarkdownView source={purpose.notes} mentionNames={mentionNameMap(purpose.members)} />
 					{:else}
 						<p class="muted">No Notes yet.{#if purpose.kind === 'expense'} Evidence or Notes must record the missing-evidence outcome when no document exists.{/if}</p>
 					{/if}
 					{#if purpose.can.editNotes}
-						<button class="btn" type="button" aria-expanded={editingNotes} onclick={() => editingNotes = !editingNotes}>{editingNotes ? 'Cancel' : 'Edit'}</button>{#if editingNotes}<form method="POST" action="?/notes" class="form" use:submit use:unsavedGuard>
+						<details open={page.url.searchParams.get('edit') === 'notes'}><summary class="btn">Edit Notes</summary><form method="POST" action="?/notes" class="form" use:submit use:unsavedGuard>
 							<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
-							<input type="hidden" name="revision" value={purpose.revision} />
+							<input type="hidden" name="revision" value={purpose.revision} />{#if returnTxn}<input type="hidden" name="return_transaction_id" value={returnTxn.txnId} />{/if}
 							<RichComposer
 								id="purpose-notes"
 								name="notes"
@@ -250,37 +212,14 @@
 								hint="Markdown: **bold**, *italic*, lists, quotes, code, links. @handle mentions."
 							/>
 							<div class="form-actions">
-								<Button class="" type="submit" variant="default"><Icon name="check" size={16} />Save Notes</Button>
+								<Button class="" type="submit" variant="default"><Icon name="check" size={16} />{returnTxn ? `Save and return to ${returnTxn.counterparty}` : 'Save Notes'}</Button>
 							</div>
-						</form>{/if}
+						</form></details>
 					{/if}
 				</div>
 			</section>
 
-			{/if}{#if tab === 'evidence'}<section class="panel" aria-labelledby="evidence-heading">
-				<div class="panel__head">
-					<Icon name="file" size={16} />
-					<h2 id="evidence-heading">Evidence</h2>
-					{#if purpose.can.upload}<button class="btn" type="button" aria-expanded={uploading} onclick={() => uploading = !uploading}>{uploading ? 'Cancel' : '+ Upload'}</button>{/if}</div>
-<div class="panel__body"><EvidenceGallery items={purpose.evidence} emptyText="No documents. Notes can record why evidence is unavailable." /></div>
-{#if purpose.can.upload && uploading}
-					<div class="panel__body {purpose.evidence.length > 0 ? 'panel__body--ruled' : ''}">
-						<form method="POST" action="?/evidence" enctype="multipart/form-data" class="form form--inline" use:submit={{ reset: true }}>
-							<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
-							<input type="hidden" name="revision" value={purpose.revision} />
-							<div class="field">
-								<Label for="evidence-file">Document <span class="muted">(PDF, PNG, JPEG)</span></Label>
-								<Input class="" id="evidence-file" name="file" type="file" accept="application/pdf,image/png,image/jpeg" required />
-							</div>
-							<div class="field">
-								<Label for="evidence-note">Note</Label>
-								<Input class="" id="evidence-note" name="note" />
-							</div>
-							<Button class="" type="submit" variant="outline"><Icon name="upload" size={16} />Attach</Button>
-						</form>
-					</div>
-				{/if}
-			</section>{/if}
+			{/if}
 
 			{#if tab === 'history' && purpose.audit.length > 0}
 				<section class="panel" aria-labelledby="history-heading">
@@ -308,7 +247,7 @@
 			{/if}
 		<section class="purpose-info panel" aria-label="Purpose information"><h2>Info</h2><dl><dt>Created</dt><dd>{purpose.createdAt} by {purpose.creatorName}</dd><dt>Updated</dt><dd>{purpose.updatedAt}</dd>{#if purpose.sourceSplit}<dt>Source split</dt><dd><a href={purpose.sourceSplit.url}>{purpose.sourceSplit.label} (#{purpose.sourceSplit.id})</a></dd>{/if}{#if purpose.suppressed}<dt>Suppression</dt><dd>By {purpose.suppressedByName ?? 'Unknown'} · {purpose.suppressedAt ?? 'Unknown date'}<br />{purpose.suppressedReason}</dd>{/if}</dl></section></div>
 		</div>
-		<DiscussionPanel members={purpose.members} open={chatOpen} openHref={sectionHref(null, true)} closeHref={sectionHref(null, false)} messages={purpose.messages.map(m => ({ ...m, author: m.authorHandle, body: m.bodyMd }))}>
+		<DiscussionPanel showTrigger={false} members={purpose.members} open={chatOpen} openHref={sectionHref(null, true)} closeHref={sectionHref(null, false)} messages={purpose.messages.map(m => ({ ...m, author: m.authorHandle, body: m.bodyMd }))}>
 			{#snippet composer()}
 				{#if purpose.can.comment}
 					<form method="POST" action="?/message" use:submit={{ reset: true }}>
@@ -341,7 +280,7 @@
 	.purpose-info { padding: 16px; overflow-wrap: anywhere; }
 	.purpose-info h2 { font-size: 16px; margin: 0 0 12px; }
 	.purpose-info dl { margin: 0; }
-	.purpose-info dt { color: var(--muted); margin-top: 12px; }
+	.purpose-info dt { color: var(--text-secondary); margin-top: 12px; }
 	.purpose-info dd { margin: 2px 0 0; }
 
 	.purpose-main { min-width: 0; }

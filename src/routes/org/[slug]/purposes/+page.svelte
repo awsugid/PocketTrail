@@ -10,7 +10,9 @@
 	import Select from '#lib/components/ui/FormSelect.svelte';
 	import AvatarStack from '#lib/components/list/AvatarStack.svelte';
 	import FilterBar from '#lib/components/list/FilterBar.svelte';
-	import SummaryCards from '#lib/components/list/SummaryCards.svelte';
+	import SummaryStrip from '#lib/components/list/SummaryStrip.svelte';
+ import OwnerChip from '#lib/components/list/OwnerChip.svelte';
+ import { stack } from '#lib/table.ts';
 	import Pagination from '#lib/components/list/Pagination.svelte';
 	import StatusBadge from '#lib/components/list/StatusBadge.svelte';
 	import { statuses, type Status } from '#lib/components/list/helpers.ts';
@@ -24,36 +26,34 @@
 	let expanded = $state<number[]>([]);
 	const filtered = $derived(Object.entries(data.selection).some(([key, value]) => key !== 'page' && (Array.isArray(value) ? value.length > 0 : value !== null && value !== '')));
 	const cards = $derived([
-		{ label: 'Allocated', icon: 'pocket' as const, value: fmtMoney(data.summary.totalAllocated) },
-		{ label: 'Your action', icon: 'alert' as const, tone: 'action', value: data.summary.needsActionCount },
-		{ label: 'Needs details', icon: 'file' as const, tone: 'waiting', value: data.summary.byStatus.needs_details },
-		{ label: 'In review', icon: 'history' as const, tone: 'review', value: data.summary.byStatus.pending_review },
-		{ label: 'Approved', icon: 'check' as const, tone: 'income', value: data.summary.byStatus.approved },
-		{ label: 'Changes', icon: 'history' as const, tone: 'action', value: data.summary.byStatus.changes_requested, title: 'Changes requested' }
-	]);
+ { label: 'Total allocated', value: fmtMoney(data.summary.totalAllocated) },
+ { label: 'Needs details', value: data.summary.byStatus.needs_details },
+ { label: 'In review', value: data.summary.byStatus.pending_review }
+ ]);
+ const counts = $derived({ needsMyAction: data.summary.needsActionCount, all: Object.values(data.summary.byStatus).reduce((sum,n) => sum+n,0), needsDetails: data.summary.byStatus.needs_details, inReview: data.summary.byStatus.pending_review, approved: data.summary.byStatus.approved, changesRequested: data.summary.byStatus.changes_requested, complete: data.summary.byStatus.complete });
 </script>
 
 <svelte:head><title>Purposes · {data.shell.org.name}</title></svelte:head>
 
 <OrgShell {...data.shell} active="purposes">
 	<PageHead title="Purposes" icon="tag" />
-	<SummaryCards items={cards} />
-	<FilterBar selection={data.selection} options={data.filterOptions} needsActionCount={data.summary.needsActionCount} purposes />
+	<SummaryStrip title="Matching purposes" items={cards} />
+	<FilterBar selection={data.selection} options={data.filterOptions} needsActionCount={data.summary.needsActionCount} {counts} purposes />
 	{#if data.entries.length > 0}
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable table needs keyboard access.) -->
 		<div class="panel"><div class="table-scroll" tabindex="0" role="region" aria-label="Purposes table">
-			<table class="ledger list-table">
+			<table class="ledger list-table stack" use:stack>
 				<caption class="visually-hidden">Purposes with total allocated, transactions, responsible members, and status</caption>
 				<thead><tr><th scope="col"><span class="visually-hidden">Allocated transactions</span></th><th scope="col">Purpose</th><th scope="col" class="cell--num">Total allocated</th><th scope="col" class="cell--num">Transactions</th><th scope="col">Responsible</th><th scope="col">Status</th></tr></thead>
 				<tbody>
 					{#each data.entries as entry (entry.id)}
 						<tr data-tone={entry.tone}>
-							<td><Button class="row-expand" aria-label={`Transactions for ${entry.name}`} aria-expanded={expanded.includes(entry.id)} aria-controls={`transactions-${entry.id}`} onclick={() => expanded = expanded.includes(entry.id) ? expanded.filter(id => id !== entry.id) : [...expanded, entry.id]}><Icon name="chevron" size={16} /></Button></td>
-							<td class="row-identity"><a href={entry.url}>{entry.name}</a><span class="cell__sub">{entry.kindLabel}</span></td>
-							<td class="cell--num">{fmtMoney(entry.totalAllocatedMinor)}</td>
-							<td class="cell--num">{entry.allocationCount}</td>
-							<td><AvatarStack members={entry.responsibles} /></td>
-							<td><StatusBadge status={entry.status} /></td>
+							<td><Button variant="ghost" size="icon-sm" class="row-expand" aria-label={`Transactions for ${entry.name}`} aria-expanded={expanded.includes(entry.id)} aria-controls={`transactions-${entry.id}`} onclick={() => expanded = expanded.includes(entry.id) ? expanded.filter(id => id !== entry.id) : [...expanded, entry.id]}><Icon name="chevron" size={16} /></Button></td>
+							<td data-label="Purpose" class="row-identity"><a href={entry.url}>{entry.name}</a><span class="cell__sub">{entry.kindLabel}</span></td>
+							<td data-label="Total allocated" class="cell--num">{fmtMoney(entry.totalAllocatedMinor)}</td>
+							<td data-label="Transactions" class="cell--num">{entry.allocationCount}</td>
+							<td data-label="Owner"><OwnerChip members={entry.responsibles} /></td>
+							<td data-label="Status"><StatusBadge status={entry.status} /></td>
 						</tr>
 						{#if expanded.includes(entry.id)}
 							<tr class="list-detail" id={`transactions-${entry.id}`}><td colspan="6">

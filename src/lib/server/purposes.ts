@@ -285,13 +285,14 @@ export interface PurposesListEntry {
 
 export async function filteredPurposesPage(ctx: TxnCtx, selection: ListFilters) {
  const data = await readListData(ctx.db,ctx.org.id,{membershipIds:ctx.memberRows.filter(m => m.user_id === ctx.user.id && m.removed_at === null && !m.invited).map(m => m.id),reviewer:ctx.can('ApproveTransactions')});
- const rows = data.purposeEntries.filter(p => matchesCommon(selection,p,p.totalAllocatedMinor,p.transactions.flatMap(t => data.tagIds.get(t.id) ?? []))
+ const scope = data.purposeEntries.filter(p => matchesCommon({...selection,status:null},p,p.totalAllocatedMinor,p.transactions.flatMap(t => data.tagIds.get(t.id) ?? []))
  && (!selection.kind || p.kind === selection.kind) && (!selection.q || p.name.toLowerCase().includes(selection.q.toLowerCase())));
+ const rows = scope.filter(p => matchesCommon(selection,p,p.totalAllocatedMinor,p.transactions.flatMap(t => data.tagIds.get(t.id) ?? [])));
  const byStatus = {complete:0,needs_details:0,pending_review:0,approved:0,changes_requested:0};
- for (const p of rows) byStatus[p.status]++;
+ for (const p of scope) byStatus[p.status]++;
  const paged = paginate(rows,selection.page);
  return {...paged,entries:paged.entries.map(p => ({...p,kindLabel:PURPOSE_KIND_LABELS[p.kind],totalMinor:p.totalAllocatedMinor,total:fmtMoney(p.totalAllocatedMinor),statusLabel:p.status==='complete'?'Complete':purposeStatusLabel(p.status === 'pending_review' ? 'submitted' : p.status,false),statusTone:(p.status === 'approved' ? 'approved' : p.status === 'changes_requested' ? 'changes' : p.status === 'pending_review' ? 'review' : 'needs') as 'approved' | 'changes' | 'review' | 'needs',allocationCount:p.transactions.length,url:purposeUrl(ctx,p.id)})),
- summary:{totalAllocated:rows.reduce((s,p) => s+p.totalAllocatedMinor,0),byStatus,needsActionCount:rows.filter(p => p.tone === 'action' || p.tone === 'review').length},selection,filterOptions:data.filterOptions,canCreate:ctx.can('DocumentTransactions')};
+ summary:{totalAllocated:rows.reduce((s,p) => s+p.totalAllocatedMinor,0),byStatus,needsActionCount:scope.filter(p => p.tone === 'action' || p.tone === 'review').length},selection,filterOptions:data.filterOptions,canCreate:ctx.can('DocumentTransactions')};
 }
 
 export async function purposesPage(ctx: TxnCtx, kindFilter: PurposeKind | null): Promise<{ entries: PurposesListEntry[]; canCreate: boolean }> {
@@ -803,9 +804,15 @@ export async function savePurposeNotes(ctx: TxnCtx, purposeId: number, form: For
 	if (!ctx.can('DocumentTransactions') && !responsibleIds.includes(mine.id)) {
 		throw error(403, 'Only a responsible member or a documentation role can edit these Notes.');
 	}
-	const notes = formStr(form, 'notes').trim();
+	const returnId = Number(formStr(form, 'return_transaction_id'));
+ const returnToTransaction = Number.isSafeInteger(returnId) && returnId > 0 && await qOne(ctx.db, 'SELECT 1 FROM allocations WHERE org_id=?1 AND purpose_id=?2 AND transaction_id=?3', [ctx.org.id, purposeId, returnId]);
+ const saved = (message: string): never => {
+  if (returnToTransaction) redirect(303, `/org/${ctx.org.slug}/transactions/${returnId}?msg=${encodeURIComponent(message)}`);
+  return destination(ctx, purposeId, message);
+ };
+ const notes = formStr(form, 'notes').trim();
 	if (byteLen(notes) > 16000) throw error(400, 'Notes are limited to 16,000 characters.');
-	if (notes === p.notes.trim()) return destination(ctx, purposeId, 'Notes unchanged');
+	if (notes === p.notes.trim()) return saved('Notes unchanged');
 	const token = randomHex(24);
 	const reopen = p.kind === 'expense' && p.status !== 'pending';
 	const statements: D1PreparedStatement[] = [
@@ -818,7 +825,7 @@ export async function savePurposeNotes(ctx: TxnCtx, purposeId: number, form: For
 	];
 	const won = await commitPurposeMutation(ctx, purposeId, token, statements);
 	if (!won) throw error(409, 'This purpose changed while you were editing. Reload and review the latest Notes.');
-	return destination(ctx, purposeId, reopen ? 'Notes saved; the purpose requires review again' : 'Notes saved');
+	return saved(reopen ? 'Notes saved; the expense requires review again' : 'Notes saved');
 }
 
 const PDF_SIG = [0x25, 0x50, 0x44, 0x46, 0x2d];
