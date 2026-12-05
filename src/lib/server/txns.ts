@@ -1652,32 +1652,44 @@ export async function createTransaction(ctx: TxnCtx, form: FormData): Promise<ne
 	if (responsible !== null && activeMem(ctx.memberRows, responsible) === null) {
 		throw error(400, 'Responsible member must be an active member of this organization.');
 	}
+	const bankId = formStr(form, 'bank_id').trim();
+	if (bankId.length > 200) throw error(400, 'Bank ID must be 200 characters or fewer.');
 	const now = nowMs();
-	await exec(
-		ctx.db,
-		"INSERT INTO transactions (org_id, pocket_id, bank_id, txn_date, txn_time, counterparty, transaction_type, bank_notes, amount_minor, balance_minor, explanation, responsible_membership_id, status, created_at, updated_at) VALUES (?1, ?2, NULL, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'pending', ?12, ?12)",
-		[
-			ctx.org.id,
-			pocketId,
-			date,
-			time,
-			counterparty,
-			formStr(form, 'transaction_type'),
-			formStr(form, 'notes'),
-			amount,
-			balance,
-			formStr(form, 'explanation'),
-			responsible,
-			now
-		]
-	);
-	const created = await qOne<TxnRow>(ctx.db, 'SELECT * FROM transactions WHERE org_id = ?1 ORDER BY id DESC LIMIT 1', [ctx.org.id]);
-	if (created && responsible !== null) {
-		await exec(
-			ctx.db,
-			'INSERT OR IGNORE INTO responsible_history (transaction_id, membership_id, since) VALUES (?1, ?2, ?3)',
-			[created.id, responsible, now]
+	// One atomic batch: the row (with its bank ID), its id and the responsible
+	// history. A concurrent duplicate bank ID fails the UNIQUE index here and
+	// rolls everything back, so there is never a row without its bank ID.
+	const statements = [
+		ctx.db
+			.prepare(
+				"INSERT INTO transactions (org_id, pocket_id, bank_id, txn_date, txn_time, counterparty, transaction_type, bank_notes, amount_minor, balance_minor, explanation, responsible_membership_id, status, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 'pending', ?13, ?13)"
+			)
+			.bind(ctx.org.id, pocketId, bankId === '' ? null : bankId, date, time, counterparty, formStr(form, 'transaction_type'), formStr(form, 'notes'), amount, balance, formStr(form, 'explanation'), responsible, now),
+		ctx.db.prepare('SELECT last_insert_rowid() AS id')
+	];
+	if (responsible !== null) {
+		statements.push(
+			ctx.db
+				.prepare('INSERT OR IGNORE INTO responsible_history (transaction_id, membership_id, since) VALUES (last_insert_rowid(), ?1, ?2)')
+				.bind(responsible, now)
 		);
 	}
-	redirect(303, `/org/${ctx.org.slug}/transactions/${created?.id ?? 0}?msg=${encodeURIComponent('Created')}`);
+	let results;
+	try {
+		results = await ctx.db.batch<{ id: number }>(statements);
+	} catch (cause) {
+		if (bankId !== '' && /UNIQUE constraint failed/i.test(String((cause as Error)?.message ?? cause))) {
+			throw new DuplicateBankIdError();
+		}
+		throw cause;
+	}
+	const createdId = results[1]?.results[0]?.id ?? 0;
+	const query = direction === 'out' ? `?tab=allocations&msg=${encodeURIComponent('Manual entry')}` : `?msg=${encodeURIComponent('Created')}`;
+	redirect(303, `/org/${ctx.org.slug}/transactions/${createdId}${query}`);
+}
+
+/** A manual entry reused a bank ID already recorded in its pocket. */
+export class DuplicateBankIdError extends Error {
+	constructor() {
+		super('A transaction with that bank ID already exists in this pocket.');
+	}
 }

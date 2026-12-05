@@ -13,6 +13,7 @@
 	import Pagination from '#lib/components/list/Pagination.svelte';
 	import StatusBadge from '#lib/components/list/StatusBadge.svelte';
 	import { ledgerDate } from '#lib/components/list/helpers.ts';
+	import { stack } from '#lib/table.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -22,8 +23,8 @@
 	const filtered = $derived(Object.entries(data.selection).some(([key, value]) => key !== 'page' && (Array.isArray(value) ? value.length > 0 : value !== null && value !== '')));
 	const cards = $derived([
 		{ label: 'Money in', value: `+${fmtMoney(data.summary.income)}`, tone: 'income' },
-		{ label: 'Money out', value: `−${fmtMoney(data.summary.expense)}`, tone: 'action' },
-		{ label: 'Net movement', value: fmtMoney(data.summary.net) }
+		{ label: 'Money out', value: data.summary.expense === 0 ? fmtMoney(0) : `−${fmtMoney(data.summary.expense)}`, tone: 'action' },
+		{ label: 'Net movement', value: `${data.summary.net > 0 ? '+' : ''}${fmtMoney(data.summary.net)}` }
 	]);
 </script>
 
@@ -43,21 +44,21 @@
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable table needs keyboard access.) -->
 		<div class="panel"><div class="table-scroll" tabindex="0" role="region" aria-label="Ledger table">
 			<!-- svelte-ignore a11y_no_redundant_roles (Mobile CSS changes table display.) -->
-			<table class="ledger list-table ledger-responsive" role="table">
+			<table class="ledger list-table ledger-responsive" role="table" use:stack>
 				<caption class="visually-hidden">Bank movements with amounts, balances, status, and responsible members</caption>
 				<!-- svelte-ignore a11y_no_redundant_roles (Mobile CSS changes table display.) -->
-				<thead role="rowgroup"><tr role="row"><th scope="col"><span class="visually-hidden">Allocations</span></th><th scope="col">Date</th><th scope="col">Counterparty</th><th scope="col" class="cell--num">Amount</th><th scope="col" class="cell--num">Balance</th><th scope="col">Responsible</th><th scope="col">Status</th></tr></thead>
+				<thead role="rowgroup"><tr role="row"><th scope="col">Date</th><th scope="col">Counterparty</th><th scope="col" class="cell--num">Amount</th><th scope="col" class="cell--num">Balance</th><th scope="col">Responsible</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Allocations</span></th></tr></thead>
 				<!-- svelte-ignore a11y_no_redundant_roles (Mobile CSS changes table display.) -->
 				<tbody role="rowgroup">
 					{#each data.entries as entry (entry.id)}
 						<MobileRow tone={entry.tone}>
-							<td class="entry-expand"><Button variant="ghost" size="icon-sm" class="row-expand" aria-label={`Allocations for ${entry.counterparty.name}`} aria-expanded={expanded.includes(entry.id)} aria-controls={`allocations-${entry.id}`} onclick={() => expanded = expanded.includes(entry.id) ? expanded.filter(id => id !== entry.id) : [...expanded, entry.id]}><Icon name="chevron" size={16} /></Button></td>
 							<td class="cell--nowrap entry-date">{ledgerDate(entry.date)}<span class="cell__sub">{entry.pocketName}</span>{#if entry.time}<span class="cell__sub">{entry.time}</span>{/if}</td>
 							<td class="row-identity entry-name"><a href="{base}/{entry.id}">{entry.counterparty.name}</a>{#if entry.bankId}<span class="cell__sub">{entry.bankId}</span>{/if}</td>
 							<td class="cell--num entry-amount" class:amount--in={entry.amountMinor > 0} class:amount--out={entry.amountMinor < 0}>{entry.amountMinor > 0 ? '+' : ''}{fmtMoney(entry.amountMinor)}</td>
 							<td class="cell--num entry-balance">{entry.balanceMinor === null ? '—' : fmtMoney(entry.balanceMinor)}</td>
 							<td class="entry-owner"><OwnerChip members={entry.responsibles} /></td>
 							<td class="entry-status"><StatusBadge status={entry.status} />{#if entry.review.state === 'pending_review' && entry.review.firstReviewerName}<span class="cell__sub">Waiting on {entry.review.firstReviewerName}{entry.review.eligibleReviewerCount > 1 ? ` +${entry.review.eligibleReviewerCount - 1}` : ''}</span>{:else if entry.review.state === 'no_eligible_reviewer'}<span class="cell__sub">No eligible reviewer</span>{/if}{#if entry.suppressed}<span class="cell__sub">Notifications suppressed</span>{/if}</td>
+							<td class="entry-expand"><Button variant="ghost" size="icon-sm" class="row-expand" aria-label={`Allocations for ${entry.counterparty.name}`} aria-expanded={expanded.includes(entry.id)} aria-controls={`allocations-${entry.id}`} onclick={() => expanded = expanded.includes(entry.id) ? expanded.filter(id => id !== entry.id) : [...expanded, entry.id]}><Icon name="chevron" size={16} /></Button></td>
 						</MobileRow>
 						{#if expanded.includes(entry.id)}
 							<!-- svelte-ignore a11y_no_redundant_roles (Mobile CSS changes table display.) -->

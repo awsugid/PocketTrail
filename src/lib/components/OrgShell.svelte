@@ -11,7 +11,7 @@
 		user: { id: string; name: string; email: string; picture: string | null; isPlatformAdmin: boolean };
 		org: { slug: string; name: string; notificationsEnabled: boolean; synthetic: boolean };
 		organizations: Array<{ slug: string; name: string }>;
-		access: { finance: boolean; inventory: boolean; actions?: boolean };
+		access: { finance: boolean; inventory: boolean; actions?: boolean; document?: boolean };
 		csrfToken: string;
 		active: string;
 		children: Snippet;
@@ -43,16 +43,18 @@
 
 	// Phone drawer: focus the first link on open; closing (Escape, scrim, link)
 	// returns focus to the menu button unless navigation already moved on.
+	// The visible menu control: the bottom-bar More (phones) or the top-bar button (768–800px drawer).
+	const menuTrigger = () => [document.getElementById('bottom-more'), document.getElementById('menu-button')].find((el) => el && el.offsetParent !== null) ?? null;
 	let wasOpen = false;
 	$effect(() => {
 		if (navOpen) document.querySelector<HTMLElement>('#org-nav a')?.focus();
-		else if (wasOpen && document.activeElement?.closest('#org-nav')) (document.getElementById('bottom-more') ?? document.getElementById('menu-button'))?.focus();
+		else if (wasOpen && document.activeElement?.closest('#org-nav')) menuTrigger()?.focus();
 		wasOpen = navOpen;
 	});
 	function onKey(event: KeyboardEvent) {
 		if (event.key !== 'Escape' || !navOpen) return;
 		navOpen = false;
-		(document.getElementById('bottom-more') ?? document.getElementById('menu-button'))?.focus();
+		menuTrigger()?.focus();
 	}
 
 	const nav: Array<{ key: string; label: string; path: string; icon: IconName }> = [
@@ -112,7 +114,7 @@
 				aria-label="Close menu"
 				onclick={() => {
 					navOpen = false;
-					(document.getElementById('bottom-more') ?? document.getElementById('menu-button'))?.focus();
+					menuTrigger()?.focus();
 				}}
 			/>
 		{/if}
@@ -128,7 +130,7 @@
 	<nav class="bottom-nav" aria-label="Quick navigation">
 		{#if access.actions ?? access.finance}<a inert={drawerOpen} href="/org/{org.slug}/actions" aria-current={active === 'actions' ? 'page' : undefined}><Icon name="actions" /><span>My work {#if page.data.myWorkCount}<span class="count">{page.data.myWorkCount}</span>{/if}</span></a>{/if}
 		{#if access.finance}<a inert={drawerOpen} href="/org/{org.slug}/transactions" aria-current={active === 'transactions' ? 'page' : undefined}><Icon name="ledger" /><span>Ledger</span></a>
-		<a inert={drawerOpen} class="bottom-nav__add" href="/org/{org.slug}/transactions/new" aria-label="Record a movement"><Icon name="plus" size={20} /><span>Add</span></a>
+		{#if access.document}<a inert={drawerOpen} class="bottom-nav__add" href="/org/{org.slug}/transactions/new" aria-label="Record a movement"><Icon name="plus" size={20} /><span>Add</span></a>{/if}
 		<a inert={drawerOpen} href="/org/{org.slug}/purposes" aria-current={active === 'purposes' ? 'page' : undefined}><Icon name="tag" /><span>Purposes</span></a>{/if}
 		<button id="bottom-more" type="button" aria-expanded={navOpen} aria-controls="org-nav" onclick={() => navOpen = !navOpen}><Icon name="menu" /><span>More</span></button>
 	</nav>

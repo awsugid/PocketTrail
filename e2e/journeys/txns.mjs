@@ -27,7 +27,7 @@ export async function checks(ctx) {
 	const open = await alice.get(detailPath);
 	const openHtml = await open.text();
 	check('a member can open a transaction detail', open.status === 200, String(open.status));
-	check('the detail renders the review checklist and exact allocation blocker', /Ready for review/.test(openHtml) && /Allocate this expense to a purpose/.test(openHtml));
+	check('the detail renders the review checklist and exact allocation blocker', /Needs details/.test(openHtml) && !/Ready for review/.test(openHtml) && /Allocate this expense to a purpose/.test(openHtml));
 	check('the purpose panel is present', /Purposes/.test(openHtml) && /Add/.test(openHtml));
 	const csrf = csrfFrom(openHtml) ?? '';
 	const bobCsrf = csrfFrom(await (await bob.get(detailPath)).text()) ?? '';

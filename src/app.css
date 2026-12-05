@@ -54,6 +54,7 @@
 .list-summary dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .list-summary small { color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
 .list-table { min-width: 880px; }
+.list-table th { position: relative; } /* contain .visually-hidden header text so it cannot widen the page */
 .list-table tr[data-tone='action'] { --list-tint: var(--row-action-bg); --list-edge: var(--row-action-edge); }
 .list-table tr[data-tone='review'] { --list-tint: var(--row-review-bg); --list-edge: var(--row-review-edge); }
 .list-table tr[data-tone='waiting'] { --list-tint: var(--row-waiting-bg); --list-edge: var(--row-waiting-edge); }

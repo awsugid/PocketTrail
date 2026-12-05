@@ -7,7 +7,7 @@ import { isHttpError, isRedirect } from '@sveltejs/kit';
 import { testDatabase } from './helpers/sqlite';
 import { expenseReview, expenseReviewQueue, decideExpense, compactReview } from '../src/lib/server/expense_reviews';
 import { reviewPurpose } from '../src/lib/server/purposes';
-import { submitDocumentation, type TxnCtx } from '../src/lib/server/txns';
+import { submitDocumentation, createTransaction, DuplicateBankIdError, type TxnCtx } from '../src/lib/server/txns';
 import { filteredLedgerPage } from '../src/lib/server/ledger';
 import { parseListFilters } from '../src/lib/server/list_filters';
 import { myWork, myWorkCount } from '../src/lib/server/my_work';
@@ -211,5 +211,56 @@ describe('whole expense reviews',()=>{
   const row=(await readListData(db,1,{membershipIds:[3],reviewer:true})).entries.find(t=>t.id===1)!;
   expect(Object.keys(row.review).sort()).toEqual(['state','requestedAt','firstReviewerName','eligibleReviewerCount','viewerCanDecide'].sort());
   expect(row.tone).toBe('review');
+ });
+});
+
+describe('My work totals and viewer scoping',()=>{
+ const tenantOf=(w:ReturnType<typeof world>,id=1)=>({...w.ctx(id),permissions:new Set<Permission>(),can:(p:Permission)=>['ViewTransactions','DocumentTransactions','ApproveTransactions','ImportStatements'].includes(p)});
+ const total=(t:Awaited<ReturnType<typeof myWork>>)=>t.explain.length+t.ready.length+t.review.length+t.imports.length;
+ it('layout count equals the My work page totals for every member across mixed fixtures',async()=>{
+  const w=world();
+  w.sqlite.exec(`INSERT INTO transactions(id,org_id,pocket_id,txn_date,counterparty,amount_minor,responsible_membership_id,created_at,updated_at) VALUES(10,1,1,'2026-02-01','Income A',500,NULL,0,0),(11,1,1,'2026-02-02','Income B',700,NULL,0,0),(12,1,1,'2026-02-03','Loose expense',-300,3,0,0);
+  INSERT INTO import_batches(org_id,pocket_id,filename,status,created_by_membership_id,created_at) VALUES(1,1,'a.csv','parsed',1,0)`);
+  const states=[await Promise.all([1,2,3,4].map(async id=>[await myWork(tenantOf(w,id)),await myWorkCount(tenantOf(w,id))] as const))];
+  await w.submit(2);
+  states.push(await Promise.all([1,2,3,4].map(async id=>[await myWork(tenantOf(w,id)),await myWorkCount(tenantOf(w,id))] as const)));
+  for(const round of states) for(const [page,count] of round) expect(count).toBe(total(page));
+  expect(states[1]!.map(([,count])=>count).some(count=>count>0)).toBe(true);
+ });
+ it('computes the count with a bounded number of queries regardless of income rows',async()=>{
+  const w=world();
+  const run=async()=>{ let n=0; const prepare=w.db.prepare; w.db.prepare=((sql:string)=>{n++;return prepare(sql);}) as typeof w.db.prepare; await myWorkCount(tenantOf(w)); w.db.prepare=prepare; return n; };
+  const before=await run();
+  for(let i=0;i<40;i++) w.sqlite.exec(`INSERT INTO transactions(org_id,pocket_id,txn_date,counterparty,amount_minor,created_at,updated_at) VALUES(1,1,'2026-03-01','Gift ${i}',100,0,0)`);
+  expect(await run()).toBe(before);
+  expect(before).toBeLessThanOrEqual(12);
+ });
+ it('only counts expenses the viewer submitted or is responsible for as awaiting review by someone else',async()=>{
+  const w=world();
+  w.sqlite.exec(`INSERT INTO roles(id,org_id,name,permissions) VALUES(2,1,'Viewer','["ViewTransactions"]'); UPDATE memberships SET role_id=2 WHERE id IN (3,4)`);
+  await w.submit(2);
+  const alice=await myWork(tenantOf(w,1)), budi=await myWork(tenantOf(w,2));
+  expect(alice.waiting.map(t=>t.id)).toEqual([1]);
+  expect(budi.waiting.map(t=>t.id)).toEqual([1]);
+  expect((await myWork(tenantOf(w,3))).waiting).toEqual([]);
+  expect((await myWork(tenantOf(w,4))).waiting).toEqual([]);
+ });
+});
+
+describe('manual entry bank ID',()=>{
+ const form=(extra:Record<string,string>)=>{const f=new FormData();for(const [k,v] of Object.entries({pocket_id:'1',direction:'out',amount:'1000',date:'2026-04-01',counterparty:'Shop',responsible_member_id:'2',...extra}))f.set(k,v);return f;};
+ it('inserts the bank ID with the row and answers a unique conflict without leaving a row behind',async()=>{
+  const {db,ctx}=world();
+  const created=await createTransaction(ctx(1),form({bank_id:'BANK-1'})).catch(e=>e);
+  expect(isRedirect(created)).toBe(true);
+  const row=await db.prepare("SELECT id,bank_id FROM transactions WHERE counterparty='Shop'").first<{id:number;bank_id:string}>();
+  expect(row?.bank_id).toBe('BANK-1');
+  expect(created.location).toContain(`/transactions/${row!.id}?tab=allocations`);
+  expect((await db.prepare('SELECT COUNT(*) AS n FROM responsible_history WHERE transaction_id=?1').bind(row!.id).first<{n:number}>())?.n).toBe(1);
+  const before=await db.prepare('SELECT COUNT(*) AS n FROM transactions').first<{n:number}>();
+  await expect(createTransaction(ctx(1),form({bank_id:'BANK-1',counterparty:'Other'}))).rejects.toBeInstanceOf(DuplicateBankIdError);
+  expect((await db.prepare('SELECT COUNT(*) AS n FROM transactions').first<{n:number}>())?.n).toBe(before?.n);
+  const blank=await createTransaction(ctx(1),form({direction:'in',responsible_member_id:'',counterparty:'Gift'})).catch(e=>e);
+  expect(blank.location).toContain('?msg=Created');
  });
 });

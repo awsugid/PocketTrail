@@ -1,8 +1,8 @@
-import { actionForm, activeMembers, createTransaction, requireOrg, txnShell } from '#lib/server/txns.ts';
+import { actionForm, activeMembers, createTransaction, DuplicateBankIdError, requireOrg, txnShell } from '#lib/server/txns.ts';
 import { nowMs, qOne } from '#lib/server/db.ts';
 import { fmtTs } from '#lib/fmt.ts';
 import { pocketsOf } from '#lib/server/rows.ts';
-import { error, isRedirect, redirect } from '@sveltejs/kit';
+import { error, fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 
 // Manual creation. The page itself needs only ledger visibility; the create
@@ -32,36 +32,24 @@ export const actions: Actions = {
 		}
 		const bankId = String(form.get('bank_id') ?? '').trim();
 		if (bankId.length > 200) {
-			throw error(400, 'Bank ID must be 200 characters or fewer.');
+			return fail(400, { message: 'Bank ID must be 200 characters or fewer.', field: 'bank_id' });
 		}
 		const rawPocket = String(form.get('pocket_id') ?? '').trim();
 		const pocketId = /^[0-9]{1,15}$/.test(rawPocket) ? Number(rawPocket) : 0;
+		const duplicate = { message: 'A transaction with that bank ID already exists in this pocket.', field: 'bank_id' };
 		if (bankId && pocketId > 0) {
-			const duplicate = await qOne<{ id: number }>(
+			const existing = await qOne<{ id: number }>(
 				ctx.db,
 				'SELECT id FROM transactions WHERE org_id=?1 AND pocket_id=?2 AND bank_id=?3',
 				[ctx.org.id, pocketId, bankId]
 			);
-			if (duplicate) {
-				throw error(400, 'A transaction with that bank ID already exists in this pocket.');
-			}
+			if (existing) return fail(400, duplicate);
 		}
 		try {
 			return await createTransaction(ctx, form);
 		} catch (cause) {
-			if (isRedirect(cause)) {
-				const url = new URL(cause.location, event.url);
-				const transactionId = Number(url.pathname.split('/').at(-1));
-				if (Number.isSafeInteger(transactionId) && transactionId > 0 && bankId) {
-					await ctx.db
-						.prepare('UPDATE transactions SET bank_id=?1 WHERE org_id=?2 AND id=?3')
-						.bind(bankId, ctx.org.id, transactionId)
-						.run();
-				}
-				if (direction === 'out') {
-					redirect(cause.status, `${url.pathname}?tab=allocations&msg=${encodeURIComponent('Manual entry')}`);
-				}
-			}
+			// Lost the race with a concurrent identical bank ID: nothing was written.
+			if (cause instanceof DuplicateBankIdError) return fail(400, duplicate);
 			throw cause;
 		}
 	}

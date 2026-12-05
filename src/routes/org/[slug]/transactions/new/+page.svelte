@@ -14,7 +14,7 @@
 	import { submit, unsavedGuard } from '#lib/forms.ts';
 	import type { PageData } from './$types';
 
-	let { data }: { data: PageData } = $props();
+	let { data, form }: { data: PageData; form?: { message?: string } | null } = $props();
 
 	const slug = $derived(data.shell.org.slug);
 	let direction = $state<'in' | 'out'>('out');
@@ -28,6 +28,7 @@
 	<PageHead title="Record manually" icon="plus" back={{ href: `/org/${slug}/transactions`, label: 'Ledger' }} />
 
 	{#if data.msg}<Notice tone="success">{data.msg}</Notice>{/if}
+	{#if form?.message}<Notice tone="danger">{form.message}</Notice>{/if}
 	{#if !data.canRecord}
 		<Notice tone="danger">Your role cannot document transactions.</Notice>
 	{:else if data.pockets.length === 0}

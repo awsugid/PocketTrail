@@ -155,13 +155,13 @@
 
 	{#if !txn.isIncome}
  <section class="panel review-panel" aria-labelledby="expense-review-heading">
-  <div class="panel__head"><Icon name={reviewPending ? 'history' : 'check'} size={16} /><h2 id="expense-review-heading">{reviewPending ? `Waiting for approval · ${waitingDays} day${waitingDays === 1 ? '' : 's'}` : review.state === 'approved' ? 'Expense approved' : review.state === 'changes_requested' ? 'Changes requested' : review.state === 'unknown' ? 'Review status unknown' : 'Ready for review'}</h2></div>
+  <div class="panel__head"><Icon name={reviewPending ? 'history' : 'check'} size={16} /><h2 id="expense-review-heading">{reviewPending ? `Waiting for approval · ${waitingDays} day${waitingDays === 1 ? '' : 's'}` : review.state === 'approved' ? 'Expense approved' : review.state === 'changes_requested' ? 'Changes requested' : review.state === 'unknown' ? 'Review status unknown' : txn.can.submit ? 'Ready for review' : blocker ? 'Needs details' : 'Not yet submitted'}</h2></div>
   <div class="panel__body stack">
    {#if review.requestedBy && review.requestedAt}<p class="muted">Submitted by {review.requestedBy.displayName} · {fmtMoment(review.requestedAt)}</p>{/if}
    {#if reviewPending}
     <h3>Who can approve</h3>
     <ul class="rows">{#each review.eligibleReviewers as person}<li><span class="review-avatar">{#if person.avatarUrl}<img src={person.avatarUrl} alt="" referrerpolicy="no-referrer" />{:else}{initials(person.displayName)}{/if}</span><span><strong>{person.displayName}</strong><span class="rows__sub">{person.roleName}</span></span></li>{/each}</ul>
-    {#if review.state === 'no_eligible_reviewer'}<Notice tone="warning"><strong>No eligible reviewer</strong><p>A member with approval permission who has never been responsible for this expense is needed.</p>{#if data.canManageReviewers}<a href="/org/{data.shell.org.slug}/settings/people">People</a> · <a href="/org/{data.shell.org.slug}/settings/roles">Roles</a>{/if}</Notice>{:else}<p class="muted">One approval is needed.</p>{/if}
+    {#if review.state === 'no_eligible_reviewer'}<Notice tone="warning"><strong>No eligible reviewer</strong><p>A member with approval permission who has never been responsible for this expense is needed.</p>{#if data.canManageMembers}<a href="/org/{data.shell.org.slug}/settings/people">People</a>{/if}{#if data.canManageMembers && data.canManageRoles} · {/if}{#if data.canManageRoles}<a href="/org/{data.shell.org.slug}/settings/roles">Roles</a>{/if}</Notice>{:else}<p class="muted">One approval is needed.</p>{/if}
     {#if review.excludedReviewers.length}<details><summary>Excluded from review ({review.excludedReviewers.length})</summary><ul class="rows">{#each review.excludedReviewers as person}<li><span><strong>{person.displayName}</strong><span class="rows__sub">{exclusions[person.excludedReason]}</span></span></li>{/each}</ul></details>{/if}
     <ol class="review-timeline" aria-label="Review progress"><li>Submitted</li><li aria-current="step">Awaiting review</li><li class="muted">Decision</li></ol>
     <a href={sectionHref(null, true)}>Open discussion</a>
@@ -171,7 +171,7 @@
    {#if !reviewPending && review.state !== 'approved'}
     <p><Icon name={txn.allocationTotals?.exact ? 'check' : 'alert'} size={16} /> Allocated {fmtMoney(txn.allocationTotals?.allocatedMinor ?? 0)} / {fmtMoney(bankAbs)}</p>
     <ul class="rows">{#each txn.allocations as allocation}<li><span class="rows__main"><strong>{allocation.purposeName}</strong><span class="rows__sub">{allocation.effectiveNames.join(', ') || 'No owner'} · {allocation.amount}</span></span><a href={allocation.url}>{allocation.effectiveInactive ? 'Choose owner' : allocation.ready ? 'View documentation' : 'Add evidence or notes'}</a></li>{/each}</ul>
-    {#if txn.can.allocate}<form method="POST" action="?/submit" use:submit><input type="hidden" name="csrf_token" value={data.shell.csrfToken} /><input type="hidden" name="revision" value={txn.revision} /><button class="btn btn--primary" disabled={!txn.can.submit}>Submit for review</button>{#if !txn.can.submit}<p class="hint">{blocker || 'You cannot submit this expense.'}</p>{/if}</form>{/if}
+    {#if txn.can.allocate}<form method="POST" action="?/submit" use:submit><input type="hidden" name="csrf_token" value={data.shell.csrfToken} /><input type="hidden" name="revision" value={txn.revision} /><button class="btn btn--primary" disabled={!txn.can.submit} aria-describedby={txn.can.submit ? undefined : 'submit-blocker'}>Submit for review</button>{#if !txn.can.submit}<p class="hint" id="submit-blocker">{blocker || 'You cannot submit this expense.'}</p>{/if}</form>{/if}
    {/if}
   </div>
  </section>

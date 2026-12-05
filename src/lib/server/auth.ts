@@ -216,6 +216,7 @@ export async function shellContext(ctx: TenantContext) {
 		organizations,
 		access: {
 			finance: ctx.can('ViewTransactions'),
+			document: ctx.can('DocumentTransactions'),
 						actions: ctx.can('ViewTransactions') || ctx.can('ExplainOwnActions'),
 			inventory: ctx.can('ViewTransactions') || ctx.can('UpdateStock')
 		},

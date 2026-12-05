@@ -28,7 +28,7 @@
  {#if data.showMcpBanner && !data.restricted}
   <aside class="assist-callout"><span><Icon name="info" size={16} />Use AI assistants with PocketTrail. <a href="/org/{slug}/settings/ai-clients">Connect an assistant</a></span><form method="POST" action="?/dismissAssist" use:submit><input type="hidden" name="csrf_token" value={data.shell.csrfToken} /><button class="btn btn--sm" aria-label="Dismiss AI assistants">Dismiss</button></form></aside>
  {/if}
- {#if total === 0}<div class="panel"><Empty icon="check" title="All clear — nothing needs you">{#if data.waiting.length}<p class="muted">{data.waiting.length} expense{data.waiting.length === 1 ? '' : 's'} awaiting review by someone else.</p>{/if}</Empty></div>{/if}
+ {#if total === 0}<div class="panel"><Empty icon="check" title="All clear — nothing needs you">{#if data.waiting.length}<p class="muted">{data.waiting.length} of your expense{data.waiting.length === 1 ? ' is' : 's are'} awaiting review by someone else.</p>{/if}</Empty></div>{/if}
  <div class="stack">
  {#each groups as group (group.key)}
   <section class="panel" id={group.key} aria-labelledby="{group.key}-heading">
@@ -39,7 +39,7 @@
   </section>
  {/each}
  </div>
- {#if data.waiting.length}<p class="muted work-footer">{data.waiting.length} expense{data.waiting.length === 1 ? '' : 's'} waiting on {waitingNames || 'an eligible reviewer'}’s review.</p>{/if}
+ {#if data.waiting.length}<p class="muted work-footer">{data.waiting.length} of your expense{data.waiting.length === 1 ? ' is' : 's are'} awaiting review by {waitingNames || 'an eligible reviewer'}.</p>{/if}
 </OrgShell>
 <style>
  .assist-callout, .assist-callout > span { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
