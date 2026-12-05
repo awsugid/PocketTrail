@@ -50,14 +50,6 @@ const SUITES = [
 		}
 	},
 	{
-		name: 'check:build',
-		group: 'full',
-		optional: () => (pkg.scripts?.['check:build'] ? null : 'no `check:build` npm script in this checkout'),
-		command: ['npm', 'run', 'check:build'],
-		describe: 'worker bundle check (runs only when the check:build script exists)',
-		parse: (output, code) => ({ detail: code === 0 ? 'ok' : 'failed' })
-	},
-	{
 		name: 'unit',
 		group: 'fast',
 		command: ['npm', 'run', 'test:unit'],
@@ -77,6 +69,16 @@ const SUITES = [
 		command: ['npm', 'run', 'test:extraction'],
 		describe: 'browser statement-extraction helper (plain Node)',
 		parse: (output, code) => ({ detail: code === 0 ? 'all assertions passed' : 'failed' })
+	},
+	{
+		// Checks the SHARED e2e build (the repo copy that `npm run build` just produced), so it needs no
+		// build of its own and can never look at a stale `.svelte-kit` in the working tree.
+		name: 'check:build',
+		group: 'e2e',
+		optional: () => (pkg.scripts?.['check:build'] ? null : 'no `check:build` npm script in this checkout'),
+		command: (workspace) => [process.execPath, join(workspace, 'scripts/check-worker-build.mjs')],
+		describe: 'built Worker exports fetch + scheduled, carries the cron trigger and required vars',
+		parse: (output, code) => ({ detail: code === 0 ? 'ok' : 'failed' })
 	},
 	{ name: 'runtime', group: 'e2e', command: ['node', 'e2e/run.mjs'], describe: 'HTTP security/authorization checks against the built Worker' },
 	{ name: 'journeys', group: 'e2e', command: ['node', 'e2e/journeys/runner.mjs'], describe: 'user journeys: inventory, txns, imports, settings, races, responsibility, invitations, action access, oauth' },
@@ -281,7 +283,7 @@ for (const suite of chosen) {
 	}
 
 	note(`▶ ${suite.name}`);
-	const run = await exec(suite.command, { env, logPath: join(logs_dir, `${suite.name}.log`), verbose: opts.verbose, timeoutMs: 15 * 60_000 });
+	const run = await exec(typeof suite.command === 'function' ? suite.command(workspace) : suite.command, { env, logPath: join(logs_dir, `${suite.name}.log`), verbose: opts.verbose, timeoutMs: 15 * 60_000 });
 	if (suite.group === 'e2e' && existsSync(join(workspace, '.wrangler/dev.log'))) {
 		cpSync(join(workspace, '.wrangler/dev.log'), join(logs_dir, `${suite.name}.worker.log`));
 	}
