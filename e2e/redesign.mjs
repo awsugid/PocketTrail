@@ -1,15 +1,16 @@
 // Whole-expense review controls and responsive screenshots, using synthetic data only.
-import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { Client, ORIGIN, ROOT, withWorker } from './harness.mjs';
 import { csrfFrom, signIn } from './journeys/_util.mjs';
+import { createSuite } from './report.mjs';
 
-let checks = 0;
-function check(value, message) { assert.ok(value, message); checks++; console.log(`  ok   ${message}`); }
+const suite = createSuite('redesign');
+// Fail fast: later steps build on the state earlier ones created.
+function check(value, message) { if (!suite.check(message, value)) throw new Error(`check failed: ${message}`); }
 const revision = html => html.match(/name="revision" value="(\d+)"/)?.[1];
 const screenshots = `${ROOT}/.wrangler/redesign`;
-await withWorker(async () => {
+await suite.run(() => withWorker(async () => {
  mkdirSync(screenshots, { recursive: true });
  const alice = new Client();
  await signIn(alice, csrfFrom, 'alice');
@@ -104,5 +105,5 @@ await withWorker(async () => {
   }
   await adminContext.close();
  } finally { await browser.close(); }
-});
-console.log(`All ${checks} redesign checks passed. Screenshots: ${screenshots}`);
+ console.log(`Screenshots: ${screenshots}`);
+}));

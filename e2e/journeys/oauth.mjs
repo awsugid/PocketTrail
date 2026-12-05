@@ -27,7 +27,10 @@ export async function checks({extractCsrf}){
  sql("UPDATE mcp_grants SET scope='finance:read',scope_json='[\"finance:read\"]' WHERE client_id='fixture-ai'");check('scope downgrade denies writes',(await call('set_transaction_tag',{id:t.id,revision:t.revision+1,tag:'Denied'})).isError);
  sql("UPDATE mcp_grants SET revoked_at=1 WHERE client_id='fixture-ai'");check('revocation immediate',(await rpc('tools/list')).status===401);
  sql("UPDATE mcp_grants SET revoked_at=NULL WHERE client_id='fixture-ai'; UPDATE mcp_tokens SET expires_at=0");check('token expiry immediate',(await rpc('tools/list')).status===401);
- const settings=await (await user.get('/org/demo-jakarta/settings/ai-clients')).text();check('expired token not listed as active connection',!settings.includes('name="grant_id"'));
- sql("UPDATE mcp_tokens SET expires_at=9999999999999; UPDATE roles SET permissions='[]' WHERE id=(SELECT role_id FROM memberships WHERE user_id='alice' AND org_id=1)");check('membership permission change immediate',(await rpc('tools/list')).status===401);
+ const listed=async()=>(await (await user.get('/org/demo-jakarta/settings/ai-clients')).text()).includes('name="grant_id"');
+ // A grant whose access token expired but whose refresh token is still usable is a live connection (the client can mint a new token), so it must stay listed for revocation.
+ check('connection with expired access token but live refresh token stays listed (revocable)',await listed());
+ sql('UPDATE mcp_refresh_tokens SET expires_at=0');check('connection with expired access and refresh tokens not listed as active',!(await listed()));
+ sql("UPDATE mcp_tokens SET expires_at=9999999999999; UPDATE mcp_refresh_tokens SET expires_at=9999999999999; UPDATE roles SET permissions='[]' WHERE id=(SELECT role_id FROM memberships WHERE user_id='alice' AND org_id=1)");check('membership permission change immediate',(await rpc('tools/list')).status===401);
  return failures;
 }

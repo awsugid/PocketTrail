@@ -6,15 +6,26 @@
 // serves it over HTTP on loopback. Nothing here touches a remote binding.
 
 import { spawn, spawnSync } from 'node:child_process';
-import { closeSync, mkdirSync, openSync, writeFileSync, mkdtempSync, cpSync, symlinkSync } from 'node:fs';
+import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, basename } from 'node:path';
 import { request as httpRequest } from 'node:http';
 
 const SOURCE = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
-export const ROOT = mkdtempSync(join(tmpdir(), 'pockettrail-e2e-'));
-cpSync(SOURCE, ROOT, { recursive: true, filter: (path) => !['node_modules', '.git', '.wrangler', '.svelte-kit', '.dev.vars', '.env', '.delta', '.playwright-mcp'].includes(basename(path)) && !basename(path).startsWith('.env.') && !basename(path).startsWith('.dev.vars.') });
-symlinkSync(join(SOURCE, 'node_modules'), join(ROOT, 'node_modules'), 'dir');
+
+// Workspace: by default each script gets its own throwaway copy of the repo and
+// builds it. `npm test` instead builds ONE workspace (see scripts/test.mjs) and
+// hands it to every e2e suite through PT_E2E_ROOT + PT_E2E_PREBUILT=1; each
+// suite then only resets the local database and restarts the Worker.
+const SHARED_ROOT = process.env.PT_E2E_ROOT || '';
+export const ROOT = SHARED_ROOT || mkdtempSync(join(tmpdir(), 'pockettrail-e2e-'));
+if (!SHARED_ROOT) copyWorkspace(ROOT);
+
+/** Copies the repo (minus state and secrets) into `root` and links node_modules. */
+export function copyWorkspace(root) {
+	cpSync(SOURCE, root, { recursive: true, filter: (path) => !['node_modules', '.git', '.wrangler', '.svelte-kit', '.dev.vars', '.env', '.delta', '.playwright-mcp', 'test-results'].includes(basename(path)) && !basename(path).startsWith('.env.') && !basename(path).startsWith('.dev.vars.') });
+	symlinkSync(join(SOURCE, 'node_modules'), join(root, 'node_modules'), 'dir');
+}
 export const PORT = Number(process.env.E2E_PORT ?? 5299);
 export const ORIGIN = `http://127.0.0.1:${PORT}`;
 /** Synthetic signing key written only inside the isolated test workspace. */
@@ -127,34 +138,67 @@ async function waitForServer(logPath, timeoutMs = 90_000) {
 	throw new Error(`wrangler dev did not become ready; see ${logPath}`);
 }
 
-/** Fresh local D1 and production-shaped build inside the isolated temp copy. */
-export function prepareWorker() {
-	process.stdout.write('Preparing local database and build…\n');
-	process.stdout.write(`Isolated test workspace: ${ROOT}\n`);
+/** Synthetic secrets and the one registered OAuth client, written only inside the workspace. */
+function writeDevVars() {
 	mkdirSync(`${ROOT}/.wrangler`, { recursive: true });
 	writeFileSync(
 		`${ROOT}/.dev.vars`,
 		`LOCAL_DEV=true\nSECRET_SESSION_KEY=${SECRET}\nGOOGLE_CLIENT_ID=\nMCP_OAUTH_CLIENTS='${JSON.stringify([{clientId:'fixture-ai',name:'Synthetic AI client',redirectUris:['https://client.example.test/callback','https://client.example.test/alternate'],scopes:['finance:read','income:write','tags:write']}])}'\n`
 	);
+}
 
-	run('npx', ['wrangler', 'd1', 'migrations', 'apply', 'DB', '--local']);
-	run('npx', [
-		'wrangler',
-		'd1',
-		'execute',
-		'DB',
-		'--local',
-		'--file',
-		'tests/fixtures/seed.sql'
-	]);
-	run('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--file', 'e2e/fixtures/extra.sql']);
+/** Production-shaped build of the workspace. Slow, so `npm test` does it once. */
+export function buildWorkspace() {
+	writeDevVars();
 	run('npm', ['run', 'build']);
+}
+
+const d1 = (...args) => run('npx', ['wrangler', 'd1', ...args, '--local']);
+const executeFile = (file) => d1('execute', 'DB', '--file', file);
+
+/**
+ * Fresh local D1 with the project's migrations and synthetic fixtures, plus any
+ * suite-specific `seeds` (paths relative to the workspace). The migrated and
+ * seeded state is snapshotted once; later resets just copy the snapshot back.
+ */
+export function resetDatabase(seeds = []) {
+	const state = `${ROOT}/.wrangler/state`;
+	const pristine = `${ROOT}/.wrangler/state-pristine`;
+	rmSync(state, { recursive: true, force: true });
+	if (existsSync(pristine)) cpSync(pristine, state, { recursive: true });
+	else {
+		d1('migrations', 'apply', 'DB');
+		executeFile('tests/fixtures/seed.sql');
+		executeFile('e2e/fixtures/extra.sql');
+		cpSync(state, pristine, { recursive: true });
+	}
+	for (const seed of seeds) executeFile(seed);
+}
+
+/** Prepares this script's workspace: build (unless prebuilt) and a fresh database. */
+export function prepareWorker(seeds = []) {
+	const prebuilt = process.env.PT_E2E_PREBUILT === '1';
+	process.stdout.write(prebuilt ? 'Resetting local database…\n' : 'Preparing local database and build…\n');
+	process.stdout.write(`Isolated test workspace: ${ROOT}\n`);
+	writeDevVars();
+	resetDatabase(seeds);
+	if (!prebuilt) run('npm', ['run', 'build']);
 	return `${ROOT}/.wrangler/dev.log`;
 }
 
+async function portIsFree() {
+	try {
+		await fetch(`${ORIGIN}/healthz`);
+		return false;
+	} catch {
+		return true;
+	}
+}
+
 /** Runs `fn` against a freshly prepared Worker, and always stops it. */
-export async function withWorker(fn) {
-	const logPath = prepareWorker();
+export async function withWorker(fn, { seeds = [] } = {}) {
+	if (!(await portIsFree())) throw new Error(`port ${PORT} is already serving something; stop it or set E2E_PORT`);
+	const logPath = prepareWorker(seeds);
 	const logFd = openSync(logPath, 'a');
 	const server = spawn(
 		process.platform === 'win32' ? 'npx.cmd' : 'npx',
@@ -176,5 +220,7 @@ export async function withWorker(fn) {
 			// already gone
 		}
 		closeSync(logFd);
+		// The next suite reuses this port, so wait until nothing answers on it.
+		for (let i = 0; i < 50 && !(await portIsFree()); i += 1) await new Promise((resolve) => setTimeout(resolve, 100));
 	}
 }
