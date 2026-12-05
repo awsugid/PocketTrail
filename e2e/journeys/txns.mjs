@@ -126,7 +126,6 @@ export async function checks(ctx) {
 		/responsible for this (purpose|expense)/.test(await selfApprove.text())
 	);
 
-	const purposeSubmitted = await (await bob.get(purposePath)).text();
 	const approved = await bob.postForm(`${detailPath}?/approveExpense`, {
 		csrf_token: bobCsrf,
 		request_revision: String(revisionOf(afterSubmit)),
@@ -163,7 +162,7 @@ export async function checks(ctx) {
 		notes: '<script>alert(1)</script>'
 	});
 	check('a stored script payload is accepted as text', escapeWrite.status === 303, String(escapeWrite.status));
-	const escaped = await (await alice.get(purposePath)).text();
+	const escaped = await (await alice.get(`${purposePath}?tab=notes`)).text();
 	check(
 		'stored Markdown is escaped on render',
 		!escaped.includes('<script>alert(1)') && escaped.includes('&lt;script&gt;alert(1)'),
@@ -190,7 +189,7 @@ export async function checks(ctx) {
 	);
 	check('purpose evidence upload is accepted', upload.status === 303, String(upload.status));
 	const withEvidence = await (await alice.get(purposePath)).text();
-	const documentPath = withEvidence.match(/href="(\/org\/demo-jakarta\/documents\/\d+)"/)?.[1];
+	const documentPath = withEvidence.match(/href="(\/org\/demo-jakarta\/documents\/\d+(?:\?download=1)?)"/)?.[1];
 	check('the evidence link is rendered', Boolean(documentPath), 'no document link');
 
 	if (documentPath) {
@@ -268,6 +267,67 @@ export async function checks(ctx) {
 	// ------------------------------------------- permission-denied documentation
 	const danaDetail = await dana.get(detailPath);
 	check('a member without ledger access is denied the detail', danaDetail.status === 403, String(danaDetail.status));
+
+	const manualPage = await alice.get('/org/demo-jakarta/transactions/new');
+	const manualHtml = await manualPage.text();
+	const manualCsrf = csrfFrom(manualHtml) ?? '';
+	check(
+		'manual entry is headed Record manually with optional bank details',
+		manualPage.status === 200 &&
+			manualHtml.includes('Record manually') &&
+			manualHtml.includes('Optional bank details') &&
+			manualHtml.includes('Save and add purpose')
+	);
+	const missingOwner = await alice.postForm('/org/demo-jakarta/transactions/new', {
+		csrf_token: manualCsrf,
+		pocket_id: '1',
+		direction: 'out',
+		amount: '25000',
+		date: '2025-06-05',
+		counterparty: 'DEMO: missing owner'
+	});
+	check('manual money out requires a responsible member', missingOwner.status === 400, String(missingOwner.status));
+	const manualSaved = await alice.postForm('/org/demo-jakarta/transactions/new', {
+		csrf_token: manualCsrf,
+		pocket_id: '1',
+		direction: 'out',
+		amount: '25000',
+		date: '2025-06-05',
+		counterparty: 'DEMO: manual entry journey',
+		responsible_member_id: '1',
+		bank_id: 'DEMO-MANUAL-ENTRY-25000'
+	});
+	const manualLocation = manualSaved.headers.get('location') ?? '';
+	check('manual money out opens its allocations', manualSaved.status === 303 && /tab=allocations/.test(manualLocation), manualLocation);
+	if (manualLocation) {
+		const manualDetail = await alice.get(manualLocation);
+		check('manual bank ID is retained on the transaction', (await manualDetail.text()).includes('DEMO-MANUAL-ENTRY-25000'));
+	}
+	const duplicateBankId = await alice.postForm('/org/demo-jakarta/transactions/new', {
+		csrf_token: manualCsrf,
+		pocket_id: '1',
+		direction: 'in',
+		amount: '15000',
+		date: '2025-06-05',
+		counterparty: 'DEMO: duplicate bank id',
+		bank_id: 'DEMO-MANUAL-ENTRY-25000'
+	});
+	check('duplicate manual bank ID in the same pocket is rejected', duplicateBankId.status === 400, String(duplicateBankId.status));
+	const manualInSaved = await alice.postForm('/org/demo-jakarta/transactions/new', {
+		csrf_token: manualCsrf,
+		pocket_id: '1',
+		direction: 'in',
+		amount: '15000',
+		date: '2025-06-05',
+		counterparty: 'DEMO: manual income journey',
+		bank_id: 'DEMO-MANUAL-IN-15000'
+	});
+	const manualInLocation = manualInSaved.headers.get('location') ?? '';
+	check('manual money in redirects to the transaction detail', manualInSaved.status === 303 && !/tab=allocations/.test(manualInLocation), manualInLocation);
+	if (manualInLocation) {
+		const manualInDetail = await alice.get(manualInLocation);
+		check('manual bank ID is retained on money in', (await manualInDetail.text()).includes('DEMO-MANUAL-IN-15000'));
+	}
 
 	return failures;
 }
