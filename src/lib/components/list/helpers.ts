@@ -1,8 +1,8 @@
-export type Status = 'needs_details' | 'pending_review' | 'approved' | 'changes_requested';
+export type Status = 'needs_details' | 'pending_review' | 'approved' | 'changes_requested' | 'complete';
 export const statuses = [
 	{ value: 'needs_action', label: 'Needs your action' }, { value: '', label: 'All' },
 	{ value: 'needs_details', label: 'Needs details' }, { value: 'pending_review', label: 'Pending review' },
-	{ value: 'approved', label: 'Approved' }, { value: 'changes_requested', label: 'Changes requested' }
+	{ value: 'approved', label: 'Approved' }, { value: 'complete', label: 'Complete' }, { value: 'changes_requested', label: 'Changes requested' }
 ];
 
 export function filterHref(url: URL, key: string, value: string, toggle = false): string {
@@ -26,4 +26,9 @@ export function pageNumbers(page: number, count: number): (number | 'ellipsis')[
 export function ledgerDate(date: string): string {
 	const parsed = new Date(`${date}T00:00:00Z`);
 	return Number.isNaN(parsed.getTime()) ? date : new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(parsed);
+}
+
+/** Return up to two letter-aware initials, including names with parenthesized qualifiers. */
+export function initials(name: string): string {
+ return name.trim().split(/\s+/).map(part => part.match(/\p{L}/u)?.[0] ?? '').filter(Boolean).slice(0, 2).join('').toUpperCase() || '?';
 }
