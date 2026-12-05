@@ -4,8 +4,7 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import OrgShell from '#lib/components/OrgShell.svelte';
-	import PageHead from '#lib/components/PageHead.svelte';
-	import SettingsNav from '#lib/components/SettingsNav.svelte';
+	import SettingsHeader from '#lib/components/settings/SettingsHeader.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -25,8 +24,14 @@
 <svelte:head><title>AI clients · {data.shell.org.name}</title></svelte:head>
 
 <OrgShell {...data.shell} active="settings">
-	<PageHead title="AI clients" icon="settings" />
-	<SettingsNav current="ai-clients" can={data.settings.can} slug={data.shell.org.slug} />
+	<SettingsHeader
+		title="AI clients"
+		icon="settings"
+		subtitle="Connect Claude, Cursor, or Zed via MCP with scoped access"
+		current="ai-clients"
+		can={data.settings.can}
+		slug={data.shell.org.slug}
+	/>
 	<div class="stack">
 		<section class="panel" aria-labelledby="connect-heading">
 			<div class="panel__head"><h2 id="connect-heading">Connect an AI client</h2></div>

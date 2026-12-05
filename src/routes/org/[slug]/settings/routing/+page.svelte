@@ -8,8 +8,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import OrgShell from '#lib/components/OrgShell.svelte';
-	import PageHead from '#lib/components/PageHead.svelte';
-	import SettingsNav from '#lib/components/SettingsNav.svelte';
+	import SettingsHeader from '#lib/components/settings/SettingsHeader.svelte';
 	import { submit } from '#lib/forms.ts';
 	import type { PageData } from './$types';
 
@@ -35,8 +34,7 @@
 </svelte:head>
 
 <OrgShell {...data.shell} active="settings">
-	<PageHead title="Routing" icon="routing" />
-	<SettingsNav current="routing" can={s.can} slug={data.shell.org.slug} />
+	<SettingsHeader title="Routing" icon="routing" current="routing" can={s.can} slug={data.shell.org.slug} />
 
 	{#if s.msg}<Notice tone="success">{s.msg}</Notice>{/if}
 
