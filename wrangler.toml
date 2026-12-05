@@ -9,18 +9,23 @@ compatibility_date = "2025-09-01"
 # adapter documentation requires this flag for that import graph.
 compatibility_flags = ["nodejs_compat"]
 
-# SMTP and other environment-specific variables are already managed in the
-# production dashboard. Preserve them on deployment; secrets stay out of Git.
+# Non-secret configuration lives in [vars] below and is deployed from Git.
+# Secrets (SMTP_*, SECRET_SESSION_KEY, GOOGLE_CLIENT_ID, ...) are set only in the
+# Cloudflare dashboard or with `wrangler secret put`, never committed.
+# keep_vars preserves dashboard-managed plain-text variables on deploy; do not
+# rely on it: define every non-secret variable here so Git is the source of truth.
 keep_vars = true
 
 [triggers]
 crons = ["0 1 * * *"]
 
-# Public origin (no trailing slash) used for links in scheduled digest emails.
-# Other plain-text vars (EMAIL_DELIVERY_ENABLED) stay dashboard-managed and are
-# preserved by keep_vars; only non-secret, environment-stable values go here.
+# Required, non-secret, validated at runtime by src/lib/server/env.ts.
+# APP_ORIGIN: public origin (no trailing slash) used for links in scheduled
+# digest emails. EMAIL_DELIVERY_ENABLED: "true" sends mail via the SMTP_* secrets.
+# Local `wrangler dev` overrides both through .dev.vars (delivery stays "false").
 [vars]
 APP_ORIGIN = "https://pocket.awscommunity.id"
+EMAIL_DELIVERY_ENABLED = "true"
 
 [assets]
 directory = ".svelte-kit/cloudflare"

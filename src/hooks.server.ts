@@ -6,6 +6,7 @@ import { auditBegin, auditFinish, type Attempt } from '#lib/server/audit.ts';
 import { classify, isRealActor } from '#lib/server/audit_rules.ts';
 import { appConfig, sessionOf } from '#lib/server/auth.ts';
 import { bindings } from '#lib/server/auth.ts';
+import { reportConfig } from '#lib/server/env.ts';
 
 // Response hygiene applied to every response, mirroring `html()` in
 // src/web/mod.rs: authenticated workspace pages are never cached by a shared
@@ -71,6 +72,8 @@ const oauthTransport: Handle = async ({ event, resolve }) => {
 };
 // Keep request-scoped binding consumers and their test fixtures unchanged.
 const workerBindings: Handle = ({ event, resolve }) => {
+	// Logs a missing/invalid deployment config once per isolate; never blocks the request.
+	reportConfig(env);
 	Object.assign(event, { platform: { env, ctx: { waitUntil } } });
 	return resolve(event);
 };

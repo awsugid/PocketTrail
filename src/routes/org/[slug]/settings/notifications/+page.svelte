@@ -36,6 +36,10 @@
 		preview ? preview.recipients.reduce((sum, recipient) => sum + recipient.pending, 0) : 0
 	);
 
+	const ds = $derived(data.digestStatus);
+	const runPill = { ok: 'approved', skipped: 'review', error: 'danger' } as const;
+	const runLabel = { ok: 'Ran', skipped: 'Skipped', error: 'Failed' } as const;
+
 	const memberEmailByName = $derived(new Map(s.members.map((member) => [member.name, member.email])));
 </script>
 
@@ -311,6 +315,66 @@
 					</div>
 				{/if}
 			</section>
+
+			<!-- Scheduled digest: did the daily cron actually run? -->
+			{#if ds}
+				<section class="panel" aria-labelledby="schedule-heading" data-testid="scheduled-digest">
+					<div class="card-head">
+						<div class="card-head__text">
+							<h2 id="schedule-heading">Scheduled digest</h2>
+							<p class="card-head__sub">
+								Runs daily at 08:00 Jakarta (01:00 UTC); each person gets at most one digest a week.
+							</p>
+						</div>
+						{#if ds.lastRun}
+							<span class="status-pill status-pill--{runPill[ds.lastRun.status]}">
+								{runLabel[ds.lastRun.status]}
+							</span>
+						{:else}
+							<span class="status-pill status-pill--muted">No run yet</span>
+						{/if}
+					</div>
+
+					{#if ds.configSummary}
+						<div class="schedule-alert" role="alert">
+							<Icon name="alert" size={15} />
+							<span>{ds.configSummary}. Fix it in <code>wrangler.toml</code> (variables) or the Cloudflare dashboard (secrets).</span>
+						</div>
+					{/if}
+					{#if ds.overdue}
+						<div class="schedule-alert" role="alert">
+							<Icon name="alert" size={15} />
+							<span>The most recent scheduled run is overdue: nothing has been recorded since the last cron time.</span>
+						</div>
+					{/if}
+
+					<dl class="schedule-facts">
+						<div>
+							<dt>Last run</dt>
+							<dd>{ds.lastRun ? `${ds.lastRun.startedLabel} WIB` : 'Nothing recorded yet'}</dd>
+						</div>
+						<div>
+							<dt>Next run</dt>
+							<dd>{ds.nextRunLabel ? `${ds.nextRunLabel} WIB` : '—'}</dd>
+						</div>
+						{#if ds.lastRun}
+							<div>
+								<dt>Last result</dt>
+								<dd>
+									{ds.lastRun.orgs} {ds.lastRun.orgs === 1 ? 'organization' : 'organizations'} ·
+									{ds.lastRun.queued} queued · {ds.lastRun.sent} sent · {ds.lastRun.failed} failed
+								</dd>
+							</div>
+						{/if}
+					</dl>
+					{#if ds.lastRun?.reason}
+						<p class="schedule-reason">
+							<strong>{ds.lastRun.status === 'skipped' ? 'Skipped because' : 'Details'}:</strong>
+							{ds.lastRun.reason}
+						</p>
+					{/if}
+				</section>
+			{/if}
 
 			<!-- Outbox -->
 			<section class="panel" aria-labelledby="outbox-heading">
@@ -643,6 +707,11 @@
 		color: var(--text-secondary);
 	}
 
+	.status-pill--danger {
+		background: var(--danger-bg);
+		color: var(--danger);
+	}
+
 	.status-pill--review {
 		background: var(--warning-bg);
 		color: var(--warning-text);
@@ -692,6 +761,48 @@
 	.digest-footer__link:hover,
 	.outbox-history-link:hover {
 		color: var(--legacy-accent);
+	}
+
+	/* Scheduled digest status */
+	.schedule-alert {
+		display: flex;
+		align-items: flex-start;
+		gap: 8px;
+		padding: 10px 16px;
+		border-bottom: 1px solid var(--border);
+		background: var(--danger-bg);
+		color: var(--danger);
+		font-size: 13px;
+	}
+
+	.schedule-facts {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+		gap: 12px 16px;
+		margin: 0;
+		padding: 16px;
+	}
+
+	.schedule-facts dt {
+		color: var(--text-secondary);
+		font-size: 12px;
+		font-weight: 600;
+	}
+
+	.schedule-facts dd {
+		margin: 2px 0 0;
+		font-size: 14px;
+		color: var(--text);
+	}
+
+	.schedule-reason {
+		margin: 0;
+		padding: 10px 16px;
+		border-top: 1px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text-secondary);
+		font-size: 13px;
+		overflow-wrap: anywhere;
 	}
 
 	.outbox-head {
