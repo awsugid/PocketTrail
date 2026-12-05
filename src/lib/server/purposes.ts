@@ -5,6 +5,7 @@
 // Mutations mirror txns.ts: one atomic D1 batch guarded by a revision CAS on
 // the purpose (or transaction) row, probed via the operation token.
 
+import { expenseReviews, decideExpense, type ExpenseReview } from './expense_reviews';
 import { error, redirect } from '@sveltejs/kit';
 import { exec, nowMs, qAll, qOne } from './db';
 import { randomHex } from './tokens';
@@ -71,6 +72,7 @@ export interface TxnAllocationView {
 	purpose_name: string;
 	purpose_kind: PurposeKind;
 	purpose_status: string;
+	purpose_revision: number;
 	purpose_notes: string;
 }
 
@@ -82,7 +84,7 @@ export async function allocationsOfTxn(db: D1Database, txnId: number): Promise<T
 	return qAll<TxnAllocationView>(
 		db,
 		`SELECT a.id, a.purpose_id, a.transaction_id, a.amount_minor, a.responsible_membership_id,
-		        p.name AS purpose_name, p.kind AS purpose_kind, p.status AS purpose_status, p.notes AS purpose_notes
+		        p.name AS purpose_name, p.kind AS purpose_kind, p.status AS purpose_status, p.revision AS purpose_revision, p.notes AS purpose_notes
 		 FROM allocations a JOIN purposes p ON p.id = a.purpose_id
 		 WHERE a.transaction_id = ?1 ORDER BY a.id`,
 		[txnId]
@@ -285,10 +287,10 @@ export async function filteredPurposesPage(ctx: TxnCtx, selection: ListFilters) 
  const data = await readListData(ctx.db,ctx.org.id,{membershipIds:ctx.memberRows.filter(m => m.user_id === ctx.user.id && m.removed_at === null && !m.invited).map(m => m.id),reviewer:ctx.can('ApproveTransactions')});
  const rows = data.purposeEntries.filter(p => matchesCommon(selection,p,p.totalAllocatedMinor,p.transactions.flatMap(t => data.tagIds.get(t.id) ?? []))
  && (!selection.kind || p.kind === selection.kind) && (!selection.q || p.name.toLowerCase().includes(selection.q.toLowerCase())));
- const byStatus = {needs_details:0,pending_review:0,approved:0,changes_requested:0};
+ const byStatus = {complete:0,needs_details:0,pending_review:0,approved:0,changes_requested:0};
  for (const p of rows) byStatus[p.status]++;
  const paged = paginate(rows,selection.page);
- return {...paged,entries:paged.entries.map(p => ({...p,kindLabel:PURPOSE_KIND_LABELS[p.kind],totalMinor:p.totalAllocatedMinor,total:fmtMoney(p.totalAllocatedMinor),statusLabel:purposeStatusLabel(p.status === 'pending_review' ? 'submitted' : p.status,false),statusTone:(p.status === 'approved' ? 'approved' : p.status === 'changes_requested' ? 'changes' : p.status === 'pending_review' ? 'review' : 'needs') as 'approved' | 'changes' | 'review' | 'needs',allocationCount:p.transactions.length,url:purposeUrl(ctx,p.id)})),
+ return {...paged,entries:paged.entries.map(p => ({...p,kindLabel:PURPOSE_KIND_LABELS[p.kind],totalMinor:p.totalAllocatedMinor,total:fmtMoney(p.totalAllocatedMinor),statusLabel:p.status==='complete'?'Complete':purposeStatusLabel(p.status === 'pending_review' ? 'submitted' : p.status,false),statusTone:(p.status === 'approved' ? 'approved' : p.status === 'changes_requested' ? 'changes' : p.status === 'pending_review' ? 'review' : 'needs') as 'approved' | 'changes' | 'review' | 'needs',allocationCount:p.transactions.length,url:purposeUrl(ctx,p.id)})),
  summary:{totalAllocated:rows.reduce((s,p) => s+p.totalAllocatedMinor,0),byStatus,needsActionCount:rows.filter(p => p.tone === 'action' || p.tone === 'review').length},selection,filterOptions:data.filterOptions,canCreate:ctx.can('DocumentTransactions')};
 }
 
@@ -344,6 +346,7 @@ export async function purposesPage(ctx: TxnCtx, kindFilter: PurposeKind | null):
 }
 
 export interface PurposeDetail {
+	expenseReviews: { transactionId: number; review: ExpenseReview }[];
 	id: number;
 	revision: number;
 	name: string;
@@ -405,6 +408,8 @@ const ACTION_LABELS: Record<string, string> = {
 	responsibles_changed: 'Responsibility changed',
 	submitted: 'Submitted for review',
 	approved: 'Approved',
+	expense_approved: 'Expense approved',
+	expense_changes_requested: 'Expense changes requested',
 	changes_requested: 'Changes requested',
 	reopened: 'Reopened for review'
 };
@@ -425,6 +430,8 @@ export async function purposeDetail(ctx: TxnCtx, purposeId: number): Promise<Pur
 	const ready = purposeReady(p.kind, p.notes, evidence.length);
 	const isResponsible = responsibleIds.includes(mine.id);
 	const canDocument = ctx.can('DocumentTransactions') || isResponsible;
+	const linkedReviews = await expenseReviews(ctx.db,ctx.org.id,[mine.id]);
+	const transactionReviews = allocRows.flatMap(a=> { const review=linkedReviews.get(a.transaction_id); return review && review.state!=='not_required' ? [{transactionId:a.transaction_id,review}] : []; });
 	const statusSubmitted = p.status === 'submitted';
 	// Effective responsibility decides approval eligibility: purpose members,
 	// history, allocation overrides, and the allocating transactions' current
@@ -445,7 +452,7 @@ export async function purposeDetail(ctx: TxnCtx, purposeId: number): Promise<Pur
 		);
 		for (const row of txnHistory) excludedApprovers.add(row.membership_id);
 	}
-	const approvalEligible = p.kind === 'expense' && statusSubmitted && ctx.can('ApproveTransactions') && !excludedApprovers.has(mine.id);
+	const approvalEligible = transactionReviews.length === 0 && p.kind === 'expense' && statusSubmitted && ctx.can('ApproveTransactions') && !excludedApprovers.has(mine.id);
 	let ineligibleReason: string | null = null;
 	if (p.kind === 'expense' && statusSubmitted && ctx.can('ApproveTransactions') && excludedApprovers.has(mine.id)) {
 		ineligibleReason = 'A member responsible for this purpose, now or before, cannot approve it.';
@@ -462,6 +469,7 @@ export async function purposeDetail(ctx: TxnCtx, purposeId: number): Promise<Pur
 	const sourceSplit = p.source_split_id === null ? null : await qOne<{ label: string; transaction_id: number }>(ctx.db, 'SELECT label, transaction_id FROM transaction_splits WHERE id = ?1', [p.source_split_id]);
 	const nameOf = (id: number | null | undefined) => memName(ctx, id) ?? 'Unassigned';
 	return {
+		expenseReviews: transactionReviews,
 		id: p.id,
 		revision: p.revision,
 		name: p.name,
@@ -669,61 +677,9 @@ export async function owedPurposeState(
 }
 
 /** One submitted expense purpose awaiting an independent reviewer. */
-export interface SubmittedPurposeTask {
-	txnId: number;
-	txnDate: string;
-	purposeId: number;
-	purposeName: string;
-	counterparty: string;
-	pocketName: string;
-	/** Current or historical responsibles (purpose-level, allocation overrides,
-	 * and the allocating transactions' members) barred from approving. */
-	excluded: number[];
-}
 
-export async function submittedPurposeTasks(db: D1Database, orgId: number): Promise<SubmittedPurposeTask[]> {
-	const rows = await qAll<{
-		transaction_id: number;
-		txn_date: string;
-		counterparty: string;
-		pocket_name: string;
-		purpose_id: number;
-		purpose_name: string;
-		override_id: number | null;
-		txn_responsible: number | null;
-		purpose_resp: string | null;
-		purpose_history: string | null;
-		txn_history: string | null;
-	}>(
-		db,
-		`SELECT a.transaction_id, t.txn_date, t.counterparty, p2.name AS pocket_name, t.responsible_membership_id AS txn_responsible,
-		        a.purpose_id, pu.name AS purpose_name, a.responsible_membership_id AS override_id,
-		        (SELECT GROUP_CONCAT(pr.membership_id) FROM purpose_responsibles pr WHERE pr.purpose_id = pu.id) AS purpose_resp,
-		        (SELECT GROUP_CONCAT(ph.membership_id) FROM purpose_responsible_history ph WHERE ph.purpose_id = pu.id) AS purpose_history,
-		        (SELECT GROUP_CONCAT(rh.membership_id) FROM responsible_history rh WHERE rh.transaction_id = t.id) AS txn_history
-		 FROM allocations a
-		 JOIN transactions t ON t.id = a.transaction_id AND t.org_id = ?1 AND t.suppressed = 0 AND t.amount_minor < 0
-		 JOIN pockets p2 ON p2.id = t.pocket_id
-		 JOIN purposes pu ON pu.id = a.purpose_id AND pu.kind = 'expense' AND pu.status = 'submitted'
-				 AND NOT EXISTS (SELECT 1 FROM historical_approval_exemptions he WHERE he.org_id=?1 AND he.purpose_id=pu.id AND he.revoked_at IS NULL)
-		 ORDER BY t.txn_date, t.id, a.id`,
-		[orgId]
-	);
-	const ids = (joined: string | null): number[] =>
-		(joined ?? '')
-			.split(',')
-			.map((id) => Number(id))
-			.filter((id) => Number.isInteger(id) && id > 0);
-	return rows.map((row) => ({
-		txnId: row.transaction_id,
-		txnDate: row.txn_date,
-		purposeId: row.purpose_id,
-		purposeName: row.purpose_name,
-		counterparty: row.counterparty,
-		pocketName: row.pocket_name,
-		excluded: [...new Set([...ids(row.purpose_resp), ...ids(row.purpose_history), ...ids(row.txn_history), ...(row.override_id !== null ? [row.override_id] : []), ...(row.txn_responsible !== null ? [row.txn_responsible] : [])])]
-	}));
-}
+
+
 
 // --------------------------------------------------------------- actions
 
@@ -1016,8 +972,8 @@ export async function setPurposeResponsibles(ctx: TxnCtx, purposeId: number, for
 	return destination(ctx, purposeId, reopen ? 'Responsibility updated; the purpose requires review again' : 'Responsibility updated');
 }
 
-/** POST ?/approve or ?/request_changes. Per-purpose review: only from
- * submitted, never by a current or former responsible member. */
+/** Legacy purpose actions delegate a single active expense review. Older
+ * purpose-only decisions remain readable and use their original rules. */
 export async function reviewPurpose(ctx: TxnCtx, purposeId: number, form: FormData, changes: boolean): Promise<never> {
 	requirePermission(ctx, 'ApproveTransactions');
 	const p = await purposeById(ctx.db, ctx.org.id, purposeId);
@@ -1028,6 +984,14 @@ export async function reviewPurpose(ctx: TxnCtx, purposeId: number, form: FormDa
 	if (byteLen(note) > 8000) throw error(400, 'Review note must be at most 8,000 characters.');
 	if (formStr(form, 'revision') !== String(p.revision)) {
 		throw error(409, 'This purpose changed. Reload before recording a decision.');
+	}
+	const linked = await allocationsOfPurpose(ctx.db,p.id);
+	const reviews = await expenseReviews(ctx.db,ctx.org.id,[me(ctx).id]);
+	if (linked.some(a=>reviews.get(a.transaction_id)?.requestId)) {
+		if (linked.length !== 1) throw error(400,'This purpose funds multiple expenses. Decide each expense from its transaction detail.');
+		const review=reviews.get(linked[0]!.transaction_id)!;
+		await decideExpense(ctx,linked[0]!.transaction_id,review.revision!,note,changes);
+		return destination(ctx,purposeId,changes?'Changes requested':'Expense approved');
 	}
 	const responsibleIds = await purposeResponsibles(ctx.db, p.id);
 	const historyIds = await purposeResponsibleHistory(ctx.db, p.id);

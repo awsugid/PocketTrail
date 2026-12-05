@@ -22,6 +22,7 @@ import type { Session } from './session';
 import { committed } from './audit';
 import { actionLabel } from './audit_rules';
 import { counterpartyDisplay } from './ledger';
+import { expenseReview, decideExpense, openExpenseReviewStatements, type ExpenseReview } from './expense_reviews';
 import { permissionsFor, type Permission } from './permissions';
 import { exec, nowMs, qAll, qOne } from './db';
 import { randomHex } from './tokens';
@@ -60,7 +61,6 @@ import {
 import {
 	allocationExact,
 	allocationRemainder,
-	aggregatePurposeStatuses,
 	effectiveResponsibles,
 	purposeKindOf,
 	purposeReady,
@@ -72,12 +72,10 @@ import {
 } from '#lib/purposes.ts';
 import { markdownToPlain } from '#lib/markdown.ts';
 import {
-	approveTransaction,
 	ALL_PERMISSIONS,
 	documentationOwed,
 	incomeComplete,
 	incomeRecipients,
-	requestChanges as domainRequestChanges,
 	statusLabel as domainStatusLabel,
 	submitTransaction,
 	userMessage,
@@ -501,6 +499,7 @@ function evidenceItem(d: import('./rows').DocRow, slug: string, uploadedBy: stri
 export interface EvidenceItem { id: string; url: string; filename: string; contentType: string | null; sizeBytes?: number | null; note?: string | null; uploadedBy?: string | null; createdAt?: string | null; sizeDisplay: string }
 
 export interface TxnDetail {
+	review: ExpenseReview;
 	id: number;
 	revision: number;
 	isIncome: boolean;
@@ -594,6 +593,7 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 	if (!loaded) throw error(404, 'Transaction not found.');
 	const { t, splits, allocations, comments, evidence } = loaded;
 	const mine = me(ctx);
+	const review = await expenseReview(ctx.db, ctx.org.id, txnId, [mine.id]);
 	const incomeAccess = t.amount_minor > 0 && (await incomeRecipientsOf(ctx, t)).includes(mine.id);
 	if (!ctx.can('ViewTransactions') && !incomeAccess) {
 		throw error(403, 'Transaction access denied.');
@@ -602,11 +602,9 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 	const pocket = await qOne<{ name: string }>(ctx.db, 'SELECT name FROM pockets WHERE id = ?1', [t.pocket_id]);
 	const exclusions = await historyOf(ctx.db, t.id);
 	const dom = buildDomTxn(t, splits, evidence, ctx.memberRows, exclusions);
-	const domOrg = decisionOrg(ctx);
 
-	// Approval eligibility probed with the real domain rule.
-	const probe = approveTransaction(domOrg, dom, ctx.user.id);
-	const approval = probe === null ? { eligible: true, ineligibleReason: null } : { eligible: false, ineligibleReason: userMessage(probe) };
+	// All review surfaces and writes share the same whole-expense rule.
+	const approval = { eligible: review.viewerCanDecide, ineligibleReason: review.viewerIneligibleReason };
 
 	const bankAbs = Math.abs(t.amount_minor);
 	let splitTotal = 0n;
@@ -627,22 +625,14 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 	const purposeCatalogue = await purposesOfKind(ctx.db, ctx.org.id, kind);
 	const hasAllocations = allocations.length > 0;
 	const responsibleIdsOf = new Map<number, number[]>();
-	const historyIdsOf = new Map<number, number[]>();
 	const evidenceCounts = new Map<number, number>();
 	const purposeEvidence = new Map<number, EvidenceItem[]>();
 	for (const allocation of allocations) {
 		if (!responsibleIdsOf.has(allocation.purpose_id)) {
 			responsibleIdsOf.set(allocation.purpose_id, await purposeResponsibles(ctx.db, allocation.purpose_id));
-			historyIdsOf.set(allocation.purpose_id, []);
 		}
 	}
 	if (allocations.length > 0) {
-		const rows = await qAll<{ purpose_id: number; membership_id: number }>(
-			ctx.db,
-			`SELECT pr.purpose_id, pr.membership_id FROM purpose_responsible_history pr WHERE pr.purpose_id IN (${allocations.map(() => '?').join(',')})`,
-			allocations.map((a) => a.purpose_id)
-		);
-		for (const row of rows) historyIdsOf.set(row.purpose_id, [...(historyIdsOf.get(row.purpose_id) ?? []), row.membership_id]);
 		const docs = await qAll<import('./rows').DocRow & { uploader_name: string | null }>(
 			ctx.db,
 			`SELECT d.*, u.name AS uploader_name FROM documents d LEFT JOIN memberships m ON m.id=d.uploaded_by_membership_id LEFT JOIN users u ON u.id=m.user_id WHERE d.org_id=? AND d.purpose_id IN (${allocations.map(() => '?').join(',')}) AND d.kind='evidence' AND d.superseded=0 ORDER BY d.id`,
@@ -659,15 +649,7 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 		const pResponsible = responsibleIdsOf.get(a.purpose_id) ?? [];
 		const effective = effectiveResponsibles(a.responsible_membership_id, pResponsible, t.responsible_membership_id);
 		const ready = purposeReady(a.purpose_kind, a.purpose_notes, evidenceCounts.get(a.purpose_id) ?? 0);
-		// Effective responsibility (plus historical responsibles of the purpose
-		// and this transaction) bars approving one's own purpose.
-		const barred =
-			effective.includes(mine.id) ||
-			t.responsible_membership_id === mine.id ||
-			exclusions.includes(mine.id) ||
-			(historyIdsOf.get(a.purpose_id) ?? []).includes(mine.id) ||
-			pResponsible.includes(mine.id);
-		const approveEligible = a.purpose_status === 'submitted' && ctx.can('ApproveTransactions') && !barred;
+		// Purpose rows are documentation links; decisions belong to this expense.
 		return {
 			id: a.id,
 			purposeId: a.purpose_id,
@@ -683,10 +665,10 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 			statusLabel: purposeStatusLabel(a.purpose_status, ready),
 			statusTone: purposeStatusTone(a.purpose_status, ready),
 			ready,
-			canApprove: approveEligible,
+			canApprove: false,
 			approveIneligibleReason:
-				a.purpose_status === 'submitted' && ctx.can('ApproveTransactions') && !approveEligible
-					? 'A member responsible for this purpose, now or before, cannot approve it.'
+				a.purpose_status === 'submitted' && ctx.can('ApproveTransactions')
+					? 'Review the entire expense from its transaction detail.'
 					: null,
 			notesPreview: a.purpose_notes.trim() === '' ? '' : markdownToPlain(a.purpose_notes, 120),
 			url: `/org/${ctx.org.slug}/purposes/${a.purpose_id}`,
@@ -705,8 +687,10 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 	const purposeReview =
 		kind === 'expense' && hasAllocations
 			? (() => {
-					const aggregate = aggregatePurposeStatuses(allocations.map((a) => a.purpose_status));
-					return { label: aggregate.label, tone: aggregate.tone };
+					return review.state === 'approved' ? { label: 'Approved', tone: 'approved' as const }
+                        : review.state === 'changes_requested' ? { label: 'Changes requested', tone: 'changes' as const }
+                        : review.state === 'pending_review' || review.state === 'no_eligible_reviewer' ? { label: 'Pending review', tone: 'review' as const }
+                        : { label: 'Needs details', tone: 'needs' as const };
 				})()
 			: null;
 
@@ -788,6 +772,7 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 	}));
 
 	return {
+		review,
 		id: t.id,
 		revision: t.revision,
 		isIncome: t.amount_minor > 0,
@@ -810,8 +795,8 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 		responsibleName: memName(ctx, t.responsible_membership_id),
 		responsibleMemberId: t.responsible_membership_id,
 		responsibleInactive: t.responsible_membership_id !== null && activeMem(ctx.memberRows, t.responsible_membership_id) === null,
-		status: t.status,
-		statusLabel: purposeReview !== null ? purposeReview.label : domainStatusLabel(t.status),
+		status: t.amount_minor > 0 ? (incomeComplete(t.explanation) ? 'complete' : 'needs_details') : t.status,
+		statusLabel: t.amount_minor > 0 ? (incomeComplete(t.explanation) ? 'Complete' : 'Needs details') : purposeReview !== null ? purposeReview.label : domainStatusLabel(t.status),
 		needsDetails,
 		suppressed: t.suppressed !== 0,
 		suppressedReason: t.suppressed_reason,
@@ -844,16 +829,16 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 			edit: t.amount_minor <= 0 && ctx.can('DocumentTransactions'),
 			allocate: ctx.can('DocumentTransactions'),
 			incomeNotes: t.amount_minor > 0 && canDocument,
-			approve: t.amount_minor <= 0 && purposeReview === null && ctx.can('ApproveTransactions'),
-			requestChanges: t.amount_minor <= 0 && purposeReview === null && ctx.can('ApproveTransactions'),
+			approve: review.viewerCanDecide,
+			requestChanges: review.viewerCanDecide,
 			comment: ctx.can('CommentTransactions'),
 			suppress: ctx.can('SuppressNotifications'),
 			upload: canDocument,
 			submit:
-				ctx.can('DocumentTransactions') &&
+				ctx.can('DocumentTransactions') && t.amount_minor < 0 && !['approved','pending_review','no_eligible_reviewer'].includes(review.state) &&
 				(purposeReview !== null
 					? allocationTotals.exact && allocationViews.every((view) => view.ready && !view.effectiveInactive)
-					: docsComplete && t.status === 'changes_requested')
+					: docsComplete)
 		}
 	};
 }
@@ -1320,6 +1305,10 @@ export async function submitDocumentation(ctx: TxnCtx, txnId: number, form: Form
 	const { t, splits, allocations, comments, evidence } = loaded;
 	if (t.amount_minor > 0) throw error(400, 'Income notes require no submission or approval.');
 	requireRevision(form, t);
+	const existingReview = await expenseReview(ctx.db,ctx.org.id,txnId,[me(ctx).id]);
+	if (existingReview.requestId && existingReview.state !== 'changes_requested') {
+		return destination(ctx,txnId,existingReview.decision?'Expense already reviewed':'Documentation is ready for review');
+	}
 	const bankAbs = Math.abs(t.amount_minor);
 
 	if (allocations.length > 0) {
@@ -1356,17 +1345,19 @@ export async function submitDocumentation(ctx: TxnCtx, txnId: number, form: Form
 		const token = randomHex(24);
 		const statements: D1PreparedStatement[] = [
 			ctx.db
-				.prepare('UPDATE transactions SET revision=revision+1,updated_at=?1,mutation_token=?2 WHERE id=?3 AND org_id=?4 AND revision=?5')
-				.bind(now, token, txnId, ctx.org.id, t.revision),
+				.prepare(`UPDATE transactions SET revision=revision+1,updated_at=?1,mutation_token=?2 WHERE id=?3 AND org_id=?4 AND revision=?5
+                    AND NOT EXISTS(SELECT 1 FROM json_each(?6) snapshot LEFT JOIN purposes p ON p.id=json_extract(snapshot.value,'$[0]') AND p.org_id=?4 WHERE p.id IS NULL OR p.revision!=json_extract(snapshot.value,'$[1]'))`)
+				.bind(now, token, txnId, ctx.org.id, t.revision, JSON.stringify(allocations.map(a=>[a.purpose_id,a.purpose_revision]))),
 			auditStatement(ctx, t, 'documentation_submitted', t.status, {}, token),
 			auditEventStatement(ctx, txnId, 'transaction.submitted', token)
 		];
+		statements.push(...openExpenseReviewStatements(ctx, txnId, token));
 		for (const allocation of allocations) {
-			if (allocation.purpose_kind !== 'expense' || allocation.purpose_status === 'approved') continue;
+			if (allocation.purpose_kind !== 'expense') continue;
 			statements.push(
 				ctx.db
 					.prepare(
-							"UPDATE purposes SET status='submitted',updated_at=?1,revision=revision+1 WHERE id=?2 AND status IN ('pending','changes_requested') AND EXISTS(SELECT 1 FROM transactions WHERE id=?3 AND mutation_token=?4)"
+							"UPDATE purposes SET status='submitted',updated_at=?1,revision=revision+1 WHERE id=?2 AND EXISTS(SELECT 1 FROM transactions WHERE id=?3 AND mutation_token=?4)"
 						)
 					.bind(now, allocation.purpose_id, txnId, token),
 				ctx.db
@@ -1378,7 +1369,7 @@ export async function submitDocumentation(ctx: TxnCtx, txnId: number, form: Form
 		}
 		const won = await commitMutation(ctx, txnId, token, statements);
 		if (!won) throw error(409, 'The transaction changed during submission. Reload and try again.');
-		return destination(ctx, txnId, 'Documentation submitted for purpose review');
+		return destination(ctx, txnId, 'Documentation submitted for expense review');
 	}
 
 	// Legacy unallocated expense path (pre-purpose records).
@@ -1386,10 +1377,7 @@ export async function submitDocumentation(ctx: TxnCtx, txnId: number, form: Form
 	if (invalidResponsibles !== null) throw error(400, invalidResponsibles);
 	const history = await historyOf(ctx.db, txnId);
 	const dom = buildDomTxn(t, splits, evidence, ctx.memberRows, history);
-	if (dom.status === 'submitted') {
-		return destination(ctx, txnId, 'Documentation is ready for review');
-	}
-	const denial = submitTransaction(decisionOrg(ctx), dom, ctx.user.id);
+	const denial = submitTransaction(decisionOrg(ctx), { ...dom, status: 'draft' }, ctx.user.id);
 	if (denial !== null) throw error(400, `This transaction cannot be submitted: ${userMessage(denial)}.`);
 	const token = randomHex(24);
 	const update = ctx.db
@@ -1398,7 +1386,8 @@ export async function submitDocumentation(ctx: TxnCtx, txnId: number, form: Form
 	const won = await commitMutation(ctx, txnId, token, [
 		update,
 		auditStatement(ctx, t, 'documentation_submitted', 'pending', {}, token),
-		auditEventStatement(ctx, txnId, 'transaction.submitted', token)
+		auditEventStatement(ctx, txnId, 'transaction.submitted', token),
+		...openExpenseReviewStatements(ctx, txnId, token)
 	]);
 	if (!won) throw error(409, 'The transaction changed during submission. Reload and try again.');
 	return destination(ctx, txnId, 'Documentation submitted');
@@ -1415,52 +1404,18 @@ export function requestChanges(ctx: TxnCtx, txnId: number, form: FormData): Prom
 }
 
 async function review(ctx: TxnCtx, txnId: number, form: FormData, changes: boolean): Promise<never> {
-	const required: Permission = 'ApproveTransactions';
-	if (!ctx.can(required)) {
-		throw error(403, `Access denied: your role does not include “${permissionLabel(required)}”.`);
-	}
-	const note = formStr(form, 'note').trim();
-	if (byteLen(note) > 8000 || (changes && note === '')) {
-		throw error(400, 'Supply a review note of up to 8,000 characters.');
-	}
-	const loaded = await loadFull(ctx.db, ctx.org.id, txnId);
-	if (!loaded) throw error(404, 'Transaction not found.');
-	const { t, splits, allocations, comments, evidence } = loaded;
-	if (t.amount_minor > 0) throw error(400, 'Income notes require no approval or change request.');
-	if (allocations.length > 0) {
-		throw error(400, 'Each purpose is approved individually — open a purpose from the allocation list.');
-	}
-	requireRevision(form, t);
-	if (!changes) {
-		const invalidResponsibles = validateResponsiblesActive(t, splits, ctx.memberRows);
-		if (invalidResponsibles !== null) throw error(400, invalidResponsibles);
-	}
-	const history = await historyOf(ctx.db, txnId);
-	const dom = buildDomTxn(t, splits, evidence, ctx.memberRows, history);
-	const denial = changes ? domainRequestChanges(decisionOrg(ctx), dom, ctx.user.id) : approveTransaction(decisionOrg(ctx), dom, ctx.user.id);
-	if (denial !== null) {
-		const status = denial.kind === 'SelfApprovalDenied' ? 403 : 400;
-		throw error(status, `This decision cannot be recorded: ${userMessage(denial)}.`);
-	}
-	const status = changes ? 'changes_requested' : 'approved';
-	const token = randomHex(24);
-	const now = nowMs();
-	const update = ctx.db
-		.prepare(
-			'UPDATE transactions SET status=?1,approved_by_membership_id=?2,approved_at=?3,approval_note=?4,updated_at=?5,revision=revision+1,mutation_token=?6 WHERE id=?7 AND org_id=?8 AND revision=?9'
-		)
-		.bind(status, changes ? null : me(ctx).id, changes ? null : now, note, now, token, txnId, ctx.org.id, t.revision);
-	const won = await commitMutation(ctx, txnId, token, [
-		update,
-		auditStatement(ctx, t, status, status, { note }, token),
-		auditEventStatement(ctx, txnId, `transaction.${status}`, token)
-	]);
-	if (!won) throw error(409, 'The transaction changed during review. Reload before deciding.');
-	if (changes) {
-		await enqueueAssignment(ctx.db, ctx.org, ctx.memberRows, ctx.roleRows, { ...t, status });
-		await ctx.deliverMail?.();
-	}
-	return destination(ctx, txnId, changes ? 'Changes requested' : 'Transaction approved');
+ const supplied = formStr(form, 'request_revision') || formStr(form, 'revision');
+ if (!/^\d+$/.test(supplied)) throw error(400,'Current review request revision required.');
+ const revision = Number(supplied);
+ await decideExpense(ctx, txnId, revision, formStr(form, 'note'), changes);
+ return destination(ctx, txnId, changes ? 'Changes requested' : 'Expense approved');
+}
+
+export async function approveExpense(ctx: TxnCtx, txnId: number, form: FormData): Promise<never> {
+ return review(ctx, txnId, form, false);
+}
+export async function requestExpenseChanges(ctx: TxnCtx, txnId: number, form: FormData): Promise<never> {
+ return review(ctx, txnId, form, true);
 }
 
 // ---------------------------------------------------------------- comments

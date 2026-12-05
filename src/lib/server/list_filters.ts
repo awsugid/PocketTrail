@@ -1,10 +1,10 @@
 import { parseRupiah, validDate } from '#lib/fmt.ts';
 
-export type ListStatus = 'needs_details' | 'pending_review' | 'approved' | 'changes_requested';
+export type ListStatus = 'complete' | 'needs_details' | 'pending_review' | 'approved' | 'changes_requested';
 export const LIST_STATUS_OPTIONS: ReadonlyArray<{value: 'all' | ListStatus | 'needs_action'; label: string}> = [
  {value:'all',label:'All statuses'}, {value:'needs_action',label:'Needs your action'},
  {value:'needs_details',label:'Needs details'}, {value:'pending_review',label:'Pending review'},
- {value:'approved',label:'Approved'}, {value:'changes_requested',label:'Changes requested'}
+ {value:'complete',label:'Complete'}, {value:'approved',label:'Approved'}, {value:'changes_requested',label:'Changes requested'}
 ];
 export type ViewerTone = 'action' | 'review' | 'waiting' | 'none';
 export interface ListFilters {
@@ -18,7 +18,7 @@ export function parseListFilters(params: URLSearchParams): ListFilters {
  const date = (key: string) => { const v = params.get(key); return v && validDate(v) ? v : null; };
  const amount = (key: string) => { const v = params.get(key); if (!v || !/^\d+(?:\.\d{1,2})?$/.test(v)) return null; return parseRupiah(v); };
  const s = params.get('status');
- const status = s === 'needs_details' || s === 'pending_review' || s === 'approved' || s === 'changes_requested' || s === 'needs_action' ? s : null;
+ const status = s === 'complete' || s === 'needs_details' || s === 'pending_review' || s === 'approved' || s === 'changes_requested' || s === 'needs_action' ? s : null;
  const p = params.get('page'); const page = p && /^[1-9]\d{0,6}$/.test(p) && Number(p) <= 1_000_000 ? Number(p) : 1;
  const dir = params.get('dir'); const kind = params.get('kind'); const q = params.get('q')?.trim() ?? '';
  let from = date('from'), to = date('to'), min = amount('min'), max = amount('max');

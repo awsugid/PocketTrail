@@ -108,31 +108,31 @@ export async function checks(ctx) {
 	const afterSubmit = await (await alice.get(detailPath)).text();
 	check('the purpose awaits review', afterSubmit.includes('Pending review'), 'pending review missing');
 
-	const txnApprove = await bob.postForm(`${detailPath}?/approve`, {
+	const staleDecision = await bob.postForm(`${detailPath}?/approveExpense`, {
 		csrf_token: bobCsrf,
-		revision: String(revisionOf(afterSubmit)),
-		note: 'DEMO: whole-transaction approval attempt'
+		request_revision: '0',
+		note: 'DEMO: stale whole-expense review attempt'
 	});
-	check('whole-transaction approval is refused for allocated expenses', txnApprove.status === 400, String(txnApprove.status));
+	check('stale whole-expense request is refused', staleDecision.status === 409, String(staleDecision.status));
 
-	const selfApprove = await alice.postForm(`${purposePath}?/approve`, {
-		csrf_token: purposeCsrf,
-		revision: String(revisionOf(await (await alice.get(purposePath)).text())),
+	const selfApprove = await alice.postForm(`${detailPath}?/approveExpense`, {
+		csrf_token: csrf,
+		request_revision: String(revisionOf(afterSubmit)),
 		note: 'DEMO: self approval attempt'
 	});
 	check('the responsible member cannot approve their purpose', selfApprove.status === 403, String(selfApprove.status));
 	check(
 		'the denial explains the responsibility rule',
-		/responsible for this purpose/.test(await selfApprove.text())
+		/responsible for this (purpose|expense)/.test(await selfApprove.text())
 	);
 
 	const purposeSubmitted = await (await bob.get(purposePath)).text();
-	const approved = await bob.postForm(`${purposePath}?/approve`, {
-		csrf_token: csrfFrom(purposeSubmitted) ?? purposeCsrf,
-		revision: String(revisionOf(purposeSubmitted)),
+	const approved = await bob.postForm(`${detailPath}?/approveExpense`, {
+		csrf_token: bobCsrf,
+		request_revision: String(revisionOf(afterSubmit)),
 		note: 'DEMO: reviewed the hosting invoice'
 	});
-	check('an independent reviewer approves the purpose', approved.status === 303, String(approved.status));
+	check('an independent reviewer approves the whole expense', approved.status === 303, String(approved.status));
 	const txnApproved = await (await alice.get(detailPath)).text();
 	check('the transaction aggregates to Approved', /badge--approved/.test(txnApproved), 'approved badge missing');
 
