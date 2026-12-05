@@ -6,6 +6,7 @@
 
 	export type SettingsSection =
 		| 'overview'
+		| 'organization'
 		| 'pockets'
 		| 'routing'
 		| 'people'
@@ -21,6 +22,8 @@
 		notifications: boolean;
 		aiClients?: boolean;
 		emailHistory?: boolean;
+		/** Organization identity (logo); same permission as roles. */
+		organization?: boolean;
 	}
 
 	interface Props {
@@ -35,6 +38,7 @@
 		(
 			[
 				{ key: 'overview', label: 'Overview', href: `/org/${slug}/settings`, icon: 'settings', show: true },
+				{ key: 'organization', label: 'Organization', href: `/org/${slug}/settings/organization`, icon: 'org', show: can.organization ?? false },
 				{ key: 'pockets', label: 'Pockets', href: `/org/${slug}/settings/pockets`, icon: 'pocket', show: true },
 				{ key: 'routing', label: 'Routing', href: `/org/${slug}/settings/routing`, icon: 'routing', show: can.mappings || can.roles },
 				{ key: 'people', label: 'People', href: `/org/${slug}/settings/people`, icon: 'people', show: can.members },

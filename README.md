@@ -130,6 +130,7 @@ npm test -- ui mentions   # only the named suites (also: --skip ui, --bail, --ve
 | `redesign` | whole-expense review flow + responsive screenshots (Chrome) |
 | `mentions` | discussion @-mention picker and notifications (Chrome) |
 | `email-history` | email history list, preview and permissions (Chrome) |
+| `org-logo` | organization logo upload (with and without JavaScript), replace/remove, public image route, shell and switcher at 390/1440 px (Chrome) |
 
 Full output of each suite is written to `test-results/logs/<suite>.log`, the
 summary to `test-results/summary.json`, and the UI screenshots to
@@ -146,7 +147,7 @@ HTTP and a real browser. The browser suites use a system Chrome
 Each e2e script also runs on its own and prints the same `SUMMARY <suite>: N
 passed, M failed` line (it then builds for itself, which is slower):
 `npm run test:e2e | test:journeys | test:ui | test:redesign | test:mentions |
-test:email-history`; `node e2e/journeys/runner.mjs oauth` runs a single journey.
+test:email-history | test:org-logo`; `node e2e/journeys/runner.mjs oauth` runs a single journey.
 New e2e scripts should use `createSuite` from `e2e/report.mjs` and be added to
 `SUITES` in `scripts/test.mjs`.
 

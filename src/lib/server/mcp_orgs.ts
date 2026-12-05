@@ -3,6 +3,7 @@ import { appConfig, bindings, type LoginState, type UserRow } from './auth';
 import { userTenantContexts } from './cross_org_work';
 import { newSession } from './session';
 import { qOne } from './db';
+import { orgLogoUrl } from './org_logo';
 import { PERMISSIONS } from './permissions';
 import { txnCtxOfTenant, type TxnCtx } from './txns';
 import type { Credential } from './mcp';
@@ -68,8 +69,12 @@ export async function recordOrg(orgs: TxnCtx[], table: 'transactions' | 'purpose
 export function orgSummary(ctx: TxnCtx) {
 	const mine = ctx.memberRows.find((m) => m.user_id === ctx.user.id && m.removed_at === null && !m.invited);
 	const role = ctx.roleRows.find((r) => r.id === mine?.role_id);
+	// Absolute (APP_ORIGIN) so a client outside the browser can fetch it; omitted when
+	// the organization has no logo or the deployment origin is not configured.
+	const logoUrl = ctx.env.APP_ORIGIN ? orgLogoUrl(ctx.org, ctx.env.APP_ORIGIN) : null;
 	return {
 		...orgRef(ctx),
+		...(logoUrl ? { logoUrl } : {}),
 		role: role?.name ?? null,
 		permissions: PERMISSIONS.filter((permission) => ctx.can(permission)),
 		can: { read: ctx.can('ViewTransactions'), document: ctx.can('DocumentTransactions'), approve: ctx.can('ApproveTransactions') }

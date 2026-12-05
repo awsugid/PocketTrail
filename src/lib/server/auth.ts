@@ -27,6 +27,7 @@ import {
 	type Session
 } from './session';
 import { googlePicture } from './profile';
+import { LOGO_PERMISSION, orgLogoUrl } from './org_logo';
 
 /** The parts of a request event the guards need. */
 export type CtxEvent = Pick<RequestEvent, 'cookies' | 'platform' | 'request' | 'url'>;
@@ -59,6 +60,15 @@ export interface OrgRow {
 	created_at: number;
 	creator_membership_id: number | null;
 	income_explanation_role_id: number | null;
+	/** R2 key of the organization logo; null when none is set (org_logo.ts). */
+	logo_key: string | null;
+	logo_content_type: string | null;
+	logo_filename: string | null;
+	logo_size_bytes: number | null;
+	logo_width: number | null;
+	logo_height: number | null;
+	logo_updated_at: number | null;
+	logo_updated_by: string | null;
 }
 
 export interface MemberRow {
@@ -195,10 +205,25 @@ export async function orgsOfUser(
 	);
 }
 
+/** Joined organizations of the user for the org switcher: name, relative logo
+ * URL (null when none) and the user's role name in each. Chrome only. */
+async function switcherOrganizations(db: D1Database, userId: string) {
+	const rows = await qAll<{ slug: string; name: string; logo_key: string | null; role: string | null }>(
+		db,
+		`SELECT o.slug, o.name, o.logo_key, r.name AS role FROM organizations o
+		 JOIN memberships m ON m.org_id = o.id
+		 LEFT JOIN roles r ON r.id = m.role_id
+		 WHERE m.user_id = ?1 AND m.removed_at IS NULL AND m.invited = 0 ORDER BY o.name`,
+		[userId]
+	);
+	return rows.map((row) => ({ slug: row.slug, name: row.name, logoUrl: orgLogoUrl(row), role: row.role }));
+}
+
 /** Common props every organization page passes to OrgShell: identity, active
  * organization context, membership list, and the session-bound CSRF token. */
 export async function shellContext(ctx: TenantContext) {
-	const organizations = await orgsOfUser(ctx.db, ctx.user.id);
+	const organizations = await switcherOrganizations(ctx.db, ctx.user.id);
+	const own = ctx.memberRows.find((m) => m.user_id === ctx.user.id);
 	return {
 		user: {
 			id: ctx.user.id,
@@ -210,6 +235,9 @@ export async function shellContext(ctx: TenantContext) {
 		org: {
 			slug: ctx.org.slug,
 			name: ctx.org.name,
+			logoUrl: orgLogoUrl(ctx.org),
+			role: ctx.roleRows.find((r) => r.id === own?.role_id)?.name ?? null,
+			canManageLogo: ctx.can(LOGO_PERMISSION),
 			notificationsEnabled: ctx.org.notifications_enabled !== 0,
 			synthetic: ctx.org.is_synthetic !== 0
 		},

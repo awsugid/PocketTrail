@@ -7,6 +7,7 @@
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Icon from './Icon.svelte';
+	import { initials } from './list/helpers';
 
 	type Message = { id: number; author: string | number; authorName: string; createdAt: string; mine: boolean; body: string };
 	let { open, openHref, closeHref, messages, composer, members, showTrigger = true }:  { showTrigger?: boolean; open: boolean; openHref: string; closeHref: string; messages: Message[]; composer: Snippet; members: readonly { id: number; handle: string; name: string }[] } = $props();
@@ -18,7 +19,6 @@
 	const time = (m: Message) => stamp(m).slice(11, 16);
 	const minute = (m: Message) => Number(time(m).slice(0, 2)) * 60 + Number(time(m).slice(3));
 	const grouped = (m: Message, prev?: Message) => prev && day(m) === day(prev) && m.author === prev.author && Math.abs(minute(m) - minute(prev)) <= 5;
-	const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase()).join('');
 	$effect(() => {
 		messages.length;
 		if (viewport) viewport.scrollTop = viewport.scrollHeight;

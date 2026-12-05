@@ -28,10 +28,10 @@ function world() {
  const members=([['a','Alice'],['b','Budi'],['c','Citra'],['d','Dewi']] as const).map(([user_id,name],i)=>({id:i+1,org_id:1,user_id,name,email:user_id+'@test',role_id:1,handle:user_id,created_at:0,removed_at:null,invited:0}));
  const ctx=(id=1):TxnCtx=>{
  const member=members[id-1]!;
- return {db,org:{id:1,slug:'demo',name:'Demo',is_synthetic:1,notification_cutoff_date:null,notification_revision:0,created_at:0,creator_membership_id:1,notifications_enabled:0,income_explanation_role_id:null},
+ return {db,org:{id:1,slug:'demo',name:'Demo',is_synthetic:1,notification_cutoff_date:null,notification_revision:0,created_at:0,creator_membership_id:1,notifications_enabled:0,income_explanation_role_id:null,logo_key:null,logo_content_type:null,logo_filename:null,logo_size_bytes:null,logo_width:null,logo_height:null,logo_updated_at:null,logo_updated_by:null},
  user:{id:member.user_id,name:member.name,email:member.email,google_sub:null,picture:null,is_platform_admin:0,created_at:0},memberRows:members,
  roleRows:[{id:1,org_id:1,name:'Reviewer',permissions:'["ViewTransactions","DocumentTransactions","ApproveTransactions"]'}],can:()=>true,
- env:{DB:db,DOCUMENTS:{put:async()=>undefined,get:async()=>null}},config:{secret:'test',localDev:true,googleClientId:null},session:{uid:member.user_id,csrf:'test',exp:9999999999}};
+ env:{DB:db,DOCUMENTS:{put:async()=>undefined,get:async()=>null,delete:async()=>undefined}},config:{secret:'test',localDev:true,googleClientId:null},session:{uid:member.user_id,csrf:'test',exp:9999999999}};
  };
  async function submit(id=1) {
   const t=await db.prepare('SELECT revision FROM transactions WHERE id=1').first<{revision:number}>();

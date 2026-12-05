@@ -54,8 +54,9 @@ export async function r2Bytes(object: R2Object): Promise<ArrayBuffer> {
 /** Private-document bucket. Only put/get of whole small objects is used, so
  * the type stays minimal; a binding change must surface as a type error. */
 export interface R2Bucket {
-	put(key: string, value: ArrayBuffer | Uint8Array | string): Promise<unknown>;
+	put(key: string, value: ArrayBuffer | Uint8Array | string, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
 	get(key: string): Promise<R2Object | null>;
+	delete(key: string): Promise<unknown>;
 }
 
 export interface ExecutionContextLike {
