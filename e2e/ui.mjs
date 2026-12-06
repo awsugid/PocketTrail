@@ -219,9 +219,12 @@ await withWorker(async () => {
 				await page.getByLabel('Bahasa Indonesia').check();
 				await page.getByRole('button', { name: 'Save language' }).click();
 				await page.waitForURL((url) => url.searchParams.get('saved') === '1');
+				await page.waitForLoadState('networkidle');
 				check(`switching back restores Indonesian at ${width}px`, (await lang()) === 'id');
 				// Notification preferences: six switches, all on by default, saved per user.
 				await page.goto(`${ORIGIN}/account`);
+				// Hydration again: a switch toggled before it can be reset by the first client render.
+				await page.waitForLoadState('networkidle');
 				const switches = page.locator('#notifications input[role=switch]');
 				check(`the profile offers six notification switches, all on by default at ${width}px`, (await switches.count()) === 6 && (await switches.evaluateAll((nodes) => nodes.every((node) => node.checked))));
 				await shot(page, 'profile-notifications');
@@ -229,6 +232,7 @@ await withWorker(async () => {
 				await page.getByRole('button', { name: 'Save notifications' }).click();
 				await page.waitForURL((url) => url.pathname === '/account' && url.searchParams.get('saved') === 'notifications');
 				check(`saving notifications keeps the digest off and the rest on at ${width}px`, !(await page.getByLabel('Weekly digest').isChecked()) && (await page.getByLabel('Mentions and discussions').isChecked()) && (await page.getByText('Notification settings saved.').count()) === 1);
+				await page.waitForLoadState('networkidle');
 				await page.getByLabel('Weekly digest').check();
 				await page.getByRole('button', { name: 'Save notifications' }).click();
 				await page.waitForURL((url) => url.searchParams.get('saved') === 'notifications');

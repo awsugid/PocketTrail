@@ -3,27 +3,64 @@
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import AccountShell from '#lib/components/AccountShell.svelte';
-	import Empty from '#lib/components/Empty.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
-	import { fmtMoment } from '#lib/fmt.ts';
+	import ClaimRow from '#lib/components/claims/ClaimRow.svelte';
+	import { fmtMoment, fmtMoney } from '#lib/fmt.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import { guard, submit } from '#lib/forms.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
+
+	// No organization yet: this page is the claimant's home (Ajukan reimburse + their claims).
+	const landing = $derived(data.organizations.length === 0);
+	const firstName = $derived(data.user.name.trim().split(/\s+/)[0] || data.user.name);
+	const needsRevision = $derived(data.claims.filter((claim) => claim.status === 'changes_requested'));
+	const open = $derived(data.claims.filter((claim) => claim.status === 'waiting' || claim.status === 'changes_requested' || claim.status === 'approved'));
+	const openTotal = $derived(open.reduce((sum, claim) => sum + claim.amountMinor, 0));
 </script>
 
 <svelte:head>
-	<title>Organizations · PocketTrail</title>
+	<title>{landing ? m.home_tab_title() : 'Organizations'} · PocketTrail</title>
 </svelte:head>
 
 <AccountShell user={data.user} csrfToken={data.csrfToken}>
-	<PageHead title="Organizations" icon="org" />
+	{#if landing}
+		<PageHead title={m.home_greeting({ name: firstName })} icon="receipt" />
+	{:else}
+		<PageHead title="Organizations" icon="org" />
+	{/if}
 
 	{#if data.msg}<Notice tone="success">{data.msg}</Notice>{/if}
 
 	<div class="stack">
+		{#if landing}
+			<section class="panel" aria-labelledby="landing-heading">
+				<div class="panel__head">
+					<Icon name="receipt" size={16} /><h2 id="landing-heading">{m.claim_list_heading()}</h2>
+					{#if data.claims.length}<a class="landing__more" href="/reimburse">{m.home_claims_all()}<Icon name="chevron" size={16} /></a>{/if}
+				</div>
+				<div class="panel__body">
+					<p class="landing__lead">{data.claims.length ? m.claim_list_open_summary({ count: open.length, amount: fmtMoney(openTotal) }) : m.home_lead()}</p>
+					{#if needsRevision.length}
+						<Notice tone="warning">{m.claim_list_needs_revision({ count: needsRevision.length })}</Notice>
+					{/if}
+					<div class="landing__cta">
+						<a class="btn btn--primary" id="landing-claim-new" href="/reimburse/baru"><Icon name="camera" size={16} />{m.claim_new_cta()}</a>
+					</div>
+				</div>
+				{#if data.claims.length}
+					<ul class="rows rows--link panel__body--ruled">
+						{#each data.claims.slice(0, 3) as claim (claim.id)}
+							<ClaimRow {claim} href="/reimburse/{claim.id}" />
+						{/each}
+					</ul>
+				{/if}
+			</section>
+		{/if}
+
 		{#if data.invitations.length > 0}
 			<section class="panel" aria-labelledby="invitations-heading">
 				<div class="panel__head">
@@ -62,12 +99,8 @@
 					{/each}
 				</ul>
 			</section>
-		{:else}
-			<div class="panel">
-				<Empty icon="org" title="No organizations yet">
-					{#if data.invitations.length === 0}<p>Ask a member manager to invite you.</p>{/if}
-				</Empty>
-			</div>
+		{:else if data.invitations.length === 0 && !data.canCreate}
+			<p class="muted">{m.home_join_hint()}</p>
 		{/if}
 
 		{#if data.canCreate}

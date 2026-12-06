@@ -271,5 +271,17 @@
 	"claim_error_payout_number_invalid": "Nomor rekening harus 5 sampai 30 angka.",
 	"claim_error_payout_holder_invalid": "Tulis nama pemilik rekeningnya.",
 	"claim_error_turnstile_failed": "Cek robotnya gagal. Coba kirim lagi ya.",
-	"claim_error_turnstile_unavailable": "Reimburse lagi nggak bisa diajukan. Coba lagi nanti ya."
+	"claim_error_turnstile_unavailable": "Reimburse lagi nggak bisa diajukan. Coba lagi nanti ya.",
+	"nav_claims": "Reimburse",
+	"nav_claims_inbox": "Reimburse masuk",
+	"nav_claims_waiting": "{count} menunggu",
+	"nav_claims_label": "Reimburse",
+	"nav_section_claims": "Reimburse",
+	"home_tab_title": "Beranda",
+	"home_greeting": "Halo, {name}",
+	"home_lead": "Kamu belum gabung organisasi mana pun, tapi tetap bisa minta uangmu dibalikin kalau pernah nalangin belanja.",
+	"home_join_hint": "Mau gabung organisasi? Minta pengurusnya buat ngundang akun Google kamu.",
+	"home_claims_all": "Semua reimburse kamu",
+	"work_claims_heading": "Reimburse",
+	"work_claims_inbox_waiting": "{count} reimburse menunggu direview"
 }

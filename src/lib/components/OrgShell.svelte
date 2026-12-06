@@ -22,6 +22,7 @@
 	let { user, org, organizations, access, csrfToken, active, children }: Props = $props();
 
 	let navOpen = $state(false);
+	const claimNav = $derived(page.data.claimNav as { reviewer: boolean; poolCount: number } | null | undefined);
 
 	afterNavigate(({ shallow, type }) => {
 		if (shallow && type === 'goto') return;
@@ -106,6 +107,13 @@
 					<Icon name={item.icon} /><span class="sidebar__label">{item.label}</span>{#if item.key === 'actions' && page.data.myWorkCount}<span class="count">{page.data.myWorkCount}</span>{/if}
 				</a>{/snippet}</Tooltip.Trigger><Tooltip.Content>{item.label}</Tooltip.Content></Tooltip.Root></Tooltip.Provider>
 			{/each}
+			<span class="sidebar__section">{m.nav_section_claims()}</span>
+			<a href="/reimburse" aria-current={page.url.pathname.startsWith('/reimburse') && !page.url.pathname.startsWith('/reimburse/masuk') ? 'page' : undefined}><Icon name="receipt" /><span class="sidebar__label">{m.nav_claims()}</span></a>
+			{#if claimNav?.reviewer}
+				<a href="/reimburse/masuk" aria-current={page.url.pathname.startsWith('/reimburse/masuk') ? 'page' : undefined}>
+					<Icon name="inbox" /><span class="sidebar__label">{m.nav_claims_inbox()}</span>{#if claimNav.poolCount}<span class="count" aria-label={m.nav_claims_waiting({ count: claimNav.poolCount })}>{claimNav.poolCount}</span>{/if}
+				</a>
+			{/if}
 			<div class="sidebar__org" role="group" aria-label={m.nav_current_org({ name: org.name })}>
 				<OrgAvatar name={org.name} logoUrl={org.logoUrl} size={36} />
 				<span class="sidebar__org-text">

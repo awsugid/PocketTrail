@@ -9,6 +9,7 @@
 	import { initials } from './list/helpers';
 	import * as m from '#lib/paraglide/messages.js';
 	import OrgAvatar from './OrgAvatar.svelte';
+	import { page } from '$app/state';
 
 	interface Props {
 		user: { name: string; email?: string; picture?: string | null; isPlatformAdmin: boolean };
@@ -25,6 +26,11 @@
 	let { user, csrfToken, org, organizations = [], navOpen = $bindable(false), locked = false, canSearch = true }: Props = $props();
 
 
+	// Reimbursement entries (root layout data; null when signed out).
+	const claimNav = $derived(page.data.claimNav as { reviewer: boolean; poolCount: number } | null | undefined);
+	const onInbox = $derived(page.url.pathname.startsWith('/reimburse/masuk'));
+	const onClaims = $derived(page.url.pathname.startsWith('/reimburse') && !onInbox);
+
 	// The initials always render; the photo fades in only once it has loaded,
 	// so a blocked or expired picture never shows a broken-image icon.
 	function photo(img: HTMLImageElement) {
@@ -35,7 +41,7 @@
 	}
 </script>
 
-<header class="topbar">
+<header class="topbar" class:topbar--account={!org}>
 	{#if org}
 		<Button
 			id="menu-button"
@@ -84,6 +90,18 @@
 				<a class="menu__item" href="/orgs"><Icon name="inventory" size={16} />{m.topbar_all_orgs()}</a>
 			</div>
 		</details>
+	{/if}
+
+	{#if !org}
+		<nav class="topbar-nav" aria-label={m.nav_claims_label()} inert={locked}>
+			<a href="/reimburse" aria-current={onClaims ? 'page' : undefined}><Icon name="receipt" size={16} /><span>{m.nav_claims()}</span></a>
+			{#if claimNav?.reviewer}
+				<a href="/reimburse/masuk" aria-current={onInbox ? 'page' : undefined}>
+					<Icon name="inbox" size={16} /><span>{m.nav_claims_inbox()}</span>
+					{#if claimNav.poolCount}<span class="badge-count" aria-label={m.nav_claims_waiting({ count: claimNav.poolCount })}>{claimNav.poolCount}</span>{/if}
+				</a>
+			{/if}
+		</nav>
 	{/if}
 
 	<span class="topbar__spacer"></span>

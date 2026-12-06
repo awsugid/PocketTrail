@@ -1,5 +1,5 @@
 import { requireLogin } from '#lib/server/auth.ts';
-import { crossOrgWorkOnce } from '#lib/server/cross_org_work.ts';
+import { claimWork, crossOrgWorkOnce } from '#lib/server/cross_org_work.ts';
 import { googlePicture } from '#lib/server/profile.ts';
 import type { PageServerLoad } from './$types';
 
@@ -7,7 +7,7 @@ import type { PageServerLoad } from './$types';
 // organization with the viewer's membership in that organization.
 export const load: PageServerLoad = async (event) => {
 	const login = await requireLogin(event);
-	const { groups, orgs, total } = await crossOrgWorkOnce(event, login);
+	const [{ groups, orgs, total }, claims] = await Promise.all([crossOrgWorkOnce(event, login), claimWork(login)]);
 	return {
 		user: {
 			name: login.user.name,
@@ -17,7 +17,8 @@ export const load: PageServerLoad = async (event) => {
 		},
 		csrfToken: login.session.csrf,
 		orgSwitcher: orgs,
-		total,
+		total: total + claims.count,
+		claims,
 		groups: groups.map(({ org, myWorkCount, items }) => ({ org, myWorkCount, items }))
 	};
 };

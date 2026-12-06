@@ -283,5 +283,18 @@
 	"claim_error_payout_number_invalid": "The account number should be 5 to 30 digits.",
 	"claim_error_payout_holder_invalid": "Write the account holder's name.",
 	"claim_error_turnstile_failed": "The robot check didn't go through. Try sending again.",
-	"claim_error_turnstile_unavailable": "Reimbursements can't be submitted right now. Try again later."
+	"claim_error_turnstile_unavailable": "Reimbursements can't be submitted right now. Try again later.",
+
+	"nav_claims": "Reimburse",
+	"nav_claims_inbox": "Incoming reimbursements",
+	"nav_claims_waiting": "{count} waiting",
+	"nav_claims_label": "Reimbursements",
+	"nav_section_claims": "Reimbursements",
+	"home_tab_title": "Home",
+	"home_greeting": "Hi, {name}",
+	"home_lead": "You're not in an organization yet, but you can still ask to be paid back for something you covered.",
+	"home_join_hint": "Want to join an organization? Ask an organizer to invite your Google account.",
+	"home_claims_all": "All your reimbursements",
+	"work_claims_heading": "Reimbursements",
+	"work_claims_inbox_waiting": "Claims waiting for a reviewer: {count}"
 }

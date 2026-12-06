@@ -625,3 +625,23 @@ for G's lists). e2e: `claims` suite (`e2e/claims.mjs`). Deviations, each deliber
   amount and date to `/reimburse/baru/cek`; the file itself goes up only with the submission.
 - No entry on `/` or `/orgs` (package H): the account menu has "Ajukan reimburse" and "Reimburse kamu" for everyone
   signed in. The app has no dark theme, so there are no dark screenshots.
+
+## 12. As built: package H (entry points and My work)
+
+Shell: the root `+layout.server.ts` reads the signed session cookie (no redirect) and returns `claimNav`
+(`claims/nav.ts`: `reviewer`, `poolCount` from `poolClaimCount`, so ignored and own claims are not counted);
+it re-runs on each navigation. The account shell's top bar (`Topbar` with no organization) now has a nav:
+brand, **Reimburse** (→ `/reimburse`) for everyone, **Reimburse masuk** (→ `/reimburse/masuk`) with a badge for
+pool reviewers; the brand stays visible on phones (the organization shell hides it there). The organization
+sidebar gets a "Reimburse" section with the same two entries. Deviations, each deliberate:
+
+- **No redirect change.** `/` still sends a user with no organization to `/orgs` (risk 11); `/orgs` becomes the
+  claimant home when the viewer has no joined organization ("Halo, <first name>", *Ajukan reimburse*, their
+  open-claims summary, the three latest claims). Pending invitations and (platform admins) organization
+  creation still show below. Members see `/orgs` and their home exactly as before.
+- **My work** (`/work`): `claimWork()` in `cross_org_work.ts` adds a "Reimburse" panel with the viewer's own
+  *Perlu revisi* claims and, for reviewers, one *Menunggu* row linking to the pool. `crossOrgWork` and the
+  per-organization counts are untouched (claims belong to a person, not an organization); only `/work`'s
+  `total` adds the claim count. The page's older English strings stay English (not converted).
+- The account menu keeps its two claimant entries; the pool entry lives in the nav, not the menu.
+- e2e: `entry` suite (`e2e/entry.mjs`, seeds `e2e/fixtures/claims.sql`), screenshots in `test-results/entry/`.

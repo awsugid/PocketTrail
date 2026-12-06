@@ -2953,3 +2953,102 @@ dl.facts dd {
 		min-width: 0;
 	}
 }
+
+/* ------------------------------------------------------------ claimant shell (no organization) */
+
+.topbar-nav {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+}
+
+.topbar-nav a {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 36px;
+	padding: 4px 10px;
+	border-radius: var(--radius-control);
+	color: var(--text-secondary);
+	font-size: 14px;
+	font-weight: 550;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.topbar-nav a:hover {
+	background: var(--surface-2);
+	color: var(--text);
+}
+
+.topbar-nav a[aria-current='page'] {
+	background: var(--surface-2);
+	color: var(--text);
+	font-weight: 650;
+}
+
+.badge-count {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 20px;
+	height: 20px;
+	padding: 0 6px;
+	border-radius: 10px;
+	background: var(--attention-text);
+	color: #fff;
+	font-size: 12px;
+	font-weight: 650;
+	font-variant-numeric: tabular-nums;
+	line-height: 1;
+}
+
+/* Without an organization sidebar the brand stays: it is the only way home. */
+@media (max-width: 767px) {
+	.topbar--account .brand {
+		display: inline-flex;
+	}
+}
+
+@media (max-width: 480px) {
+	.topbar--account {
+		padding: 0 10px;
+		gap: 4px;
+	}
+	.topbar--account .brand {
+		margin-right: 0;
+	}
+	.topbar-nav a {
+		padding: 4px 8px;
+		font-size: 13px;
+	}
+}
+
+/* Landing for someone with no organization yet. */
+.landing__lead {
+	margin: 0 0 16px;
+	color: var(--text-secondary);
+	max-width: 52ch;
+}
+
+.landing__cta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+}
+
+.landing__more {
+	display: inline-flex;
+	margin-left: auto;
+	align-items: center;
+	gap: 2px;
+	font-size: 13px;
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.work-kind--claim {
+	color: var(--attention-text);
+}

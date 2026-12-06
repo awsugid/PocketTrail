@@ -6,9 +6,12 @@
 	import PageHead from '#lib/components/PageHead.svelte';
 	import { fmtDate } from '#lib/fmt.ts';
 	import { fmtMoney } from '#lib/money.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
+
+	const hasClaims = $derived(data.claims.needsRevision.length > 0 || data.claims.poolCount > 0);
 
 	const kinds: Record<string, { label: string; icon: IconName }> = {
 		explain: { label: 'Explain', icon: 'comment' },
@@ -28,6 +31,43 @@
 	</p>
 
 	<div class="stack">
+		{#if hasClaims}
+			<section class="panel" aria-labelledby="claims-work">
+				<div class="panel__head work-org">
+					<Icon name="receipt" size={20} />
+					<h2 id="claims-work">{m.work_claims_heading()}</h2>
+					<span class="count" aria-label={m.nav_claims_waiting({ count: data.claims.count })}>{data.claims.count}</span>
+					<a class="work-org__open" href="/reimburse">{m.claim_list_heading()}<Icon name="chevron" size={16} /></a>
+				</div>
+				<ul class="rows rows--link">
+					{#each data.claims.needsRevision as claim (claim.id)}
+						<li>
+							<a href={claim.href}>
+								<span class="work-kind work-kind--claim"><Icon name="comment" size={14} />{m.claim_status_changes_requested()}</span>
+								<span class="rows__main">
+									<strong>{claim.title}</strong>
+									<span class="rows__sub">{[fmtDate(claim.purchaseDate), claim.orgName].filter(Boolean).join(' · ')}</span>
+								</span>
+								<span class="work-amount">{fmtMoney(claim.amountMinor)}</span>
+								<Icon name="chevron" size={16} class="tail" />
+							</a>
+						</li>
+					{/each}
+					{#if data.claims.poolCount > 0}
+						<li>
+							<a href="/reimburse/masuk">
+								<span class="work-kind work-kind--claim"><Icon name="clock" size={14} />{m.claim_status_waiting()}</span>
+								<span class="rows__main">
+									<strong>{m.nav_claims_inbox()}</strong>
+									<span class="rows__sub">{m.work_claims_inbox_waiting({ count: data.claims.poolCount })}</span>
+								</span>
+								<Icon name="chevron" size={16} class="tail" />
+							</a>
+						</li>
+					{/if}
+				</ul>
+			</section>
+		{/if}
 		{#each data.groups as group (group.org.id)}
 			<section class="panel" aria-labelledby="org-{group.org.id}">
 				<div class="panel__head work-org">
@@ -57,11 +97,14 @@
 				{/if}
 			</section>
 		{:else}
-			<div class="panel">
-				<Empty icon="org" title="You're not in an organization yet">
-					<p>Ask an organizer to invite your Google account.</p>
-				</Empty>
-			</div>
+			{#if !hasClaims}
+				<div class="panel">
+					<Empty icon="org" title="You're not in an organization yet">
+						<p>Ask an organizer to invite your Google account.</p>
+						<a class="btn btn--primary" href="/reimburse/baru"><Icon name="camera" size={16} />{m.claim_new_cta()}</a>
+					</Empty>
+				</div>
+			{/if}
 		{/each}
 	</div>
 </AccountShell>

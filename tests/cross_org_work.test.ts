@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { D1Database } from '../src/lib/d1';
 import { testDatabase } from './helpers/sqlite';
 import { tenantContext, type LoginState, type MemberRow, type OrgRow, type RoleRow } from '../src/lib/server/auth';
-import { crossOrgWork, orgWorkCounts, userTenantContexts } from '../src/lib/server/cross_org_work';
+import { claimWork, crossOrgWork, orgWorkCounts, userTenantContexts } from '../src/lib/server/cross_org_work';
+import { claimNav } from '../src/lib/server/claims/nav';
+import { ignoreClaim } from '../src/lib/server/claims';
+import { requestClaimChanges } from '../src/lib/server/claims/decide';
+import { claimsWorld, submit } from './helpers/claims_world';
 import { myWork, myWorkCount } from '../src/lib/server/my_work';
 
 const APPROVER = '["ViewTransactions","DocumentTransactions","ApproveTransactions"]';
@@ -185,5 +189,50 @@ describe('cross-org My work', () => {
 		// alpha and beta each cost `perOrg`; delta (no access) costs 0.
 		expect(three.counter.queries).toBe(3 + perOrg * 2);
 		expect(threeResult.groups).toHaveLength(3);
+	});
+});
+
+
+describe('reimbursement claims in My work and the shell', () => {
+	const asLogin = (w: ReturnType<typeof claimsWorld>, userId: string) => login(w.db, userId);
+
+	it('a claimant with no organization sees own claims to revise and nothing else', async () => {
+		const w = claimsWorld();
+		const waiting = await submit(w, 'c1', { description: 'Konsumsi rapat' });
+		const revise = await submit(w, 'c1', { description: 'Cetak spanduk', amountMinor: 8_000_000 });
+		await requestClaimChanges(w.env, w.actor('a1'), { claimId: revise, revision: 1, orgId: 1, note: 'Struknya buram' });
+
+		const work = await claimWork(asLogin(w, 'c1'));
+		expect(work).toEqual({
+			needsRevision: [{ id: revise, title: 'Cetak spanduk', amountMinor: 8_000_000, purchaseDate: '2026-11-28', href: `/reimburse/${revise}`, orgName: 'Org One' }],
+			reviewer: false,
+			poolCount: 0,
+			count: 1
+		});
+		expect(waiting).not.toBe(revise);
+		expect(await claimNav(w.db, 'c1')).toEqual({ reviewer: false, poolCount: 0 });
+		expect(await claimWork(asLogin(w, 'z1'))).toEqual({ needsRevision: [], reviewer: false, poolCount: 0, count: 0 });
+	});
+
+	it('a pool reviewer counts waiting pooled claims, minus the ones they ignored and their own', async () => {
+		const w = claimsWorld();
+		const first = await submit(w, 'c1');
+		await submit(w, 'c2');
+		await submit(w, 'mc'); // Mira is an approver and the claimant: never in her own count
+		expect(await claimNav(w.db, 'a1')).toEqual({ reviewer: true, poolCount: 3 });
+		expect(await claimNav(w.db, 'mc')).toEqual({ reviewer: true, poolCount: 2 });
+		await ignoreClaim(w.db, 'a1', first);
+		expect((await claimWork(asLogin(w, 'a1'))).poolCount).toBe(2);
+		expect((await claimWork(asLogin(w, 'b1'))).poolCount).toBe(3);
+
+		const mine = await claimWork(asLogin(w, 'mc'));
+		expect(mine).toMatchObject({ reviewer: true, poolCount: 2, needsRevision: [], count: 2 });
+	});
+
+	it('only people who may approve somewhere are reviewers', async () => {
+		const w = claimsWorld();
+		await submit(w, 'c1');
+		for (const user of ['c2', 'd1', 'v1', 'x1', 'i1', 'r1', 'z1']) expect((await claimNav(w.db, user)).reviewer, user).toBe(false);
+		for (const user of ['a1', 'b1', 'o1', 'p1']) expect((await claimNav(w.db, user)).reviewer, user).toBe(true);
 	});
 });

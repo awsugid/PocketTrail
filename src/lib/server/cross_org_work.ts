@@ -3,6 +3,8 @@ import { qAll } from './db';
 import { orgLogoUrl } from './org_logo';
 import { myWork, myWorkTotal } from './my_work';
 import type { ExpenseReview } from './expense_reviews';
+import { claimNav } from './claims/nav';
+import { listOwnClaims } from './claims/pool';
 
 // Combined My work across every organization the signed-in user has joined.
 //
@@ -158,4 +160,41 @@ export function crossOrgWorkOnce(event: Pick<CtxEvent, 'request'>, login: LoginS
 		pending.catch(() => perRequest.delete(event.request));
 	}
 	return pending;
+}
+
+// ---- Reimbursement claims in My work ----
+// Claims belong to a person, not an organization, so they sit beside the
+// per-organization groups: the viewer's own claims that need a revision, and
+// (for pool reviewers) how many pooled claims still wait for them.
+
+export interface ClaimWorkItem {
+	id: number;
+	/** The claim description, as the claimant wrote it. */
+	title: string;
+	amountMinor: number;
+	purchaseDate: string;
+	/** Link to the claimant's claim page. */
+	href: string;
+	/** The owning organization, named only once one owns the claim (ADR 0012 §6). */
+	orgName: string | null;
+}
+
+export interface ClaimWork {
+	/** Own claims in "Perlu revisi", newest first. */
+	needsRevision: ClaimWorkItem[];
+	reviewer: boolean;
+	/** Waiting pooled claims the viewer has not ignored, never their own. */
+	poolCount: number;
+	/** What the My work total adds: own claims to revise plus pooled claims waiting. */
+	count: number;
+}
+
+export async function claimWork(login: LoginState): Promise<ClaimWork> {
+	const [own, nav] = await Promise.all([listOwnClaims(login.db, login.user.id), claimNav(login.db, login.user.id)]);
+	const needsRevision = own
+		.filter(({ claim }) => claim.status === 'changes_requested')
+		.map(({ claim, orgName }): ClaimWorkItem => ({
+			id: claim.id, title: claim.description, amountMinor: claim.amountMinor, purchaseDate: claim.purchaseDate, href: `/reimburse/${claim.id}`, orgName
+		}));
+	return { needsRevision, reviewer: nav.reviewer, poolCount: nav.poolCount, count: needsRevision.length + nav.poolCount };
 }
