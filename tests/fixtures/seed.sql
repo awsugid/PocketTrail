@@ -88,3 +88,29 @@ INSERT INTO purpose_responsibles (purpose_id, membership_id, since) VALUES (1, 2
 INSERT INTO purpose_responsible_history (purpose_id, membership_id, since) VALUES (1, 2, 0), (2, 1, 0);
 INSERT INTO allocations (org_id, purpose_id, transaction_id, amount_minor, responsible_membership_id, created_at)
 VALUES (1, 1, 1, 90000000, NULL, 0), (1, 2, 1, 60000000, NULL, 0);
+
+-- Reimbursement claims (migration 0028). 'carol' is a claimant with no membership
+-- anywhere, so she exercises the pool and the claimant-only paths. Claim 1 waits
+-- in the pool; claim 2 was taken by demo-jakarta's Bob, who asked for changes.
+-- expires_at is far in the future so the scheduled expiry never touches fixtures.
+INSERT INTO users (id, email, name, is_platform_admin, payout_bank_name, payout_account_number, payout_account_holder, payout_updated_at, created_at) VALUES
+  ('carol', 'carol@example.test', 'Carol (fixture)', 0, 'DEMO Bank', '0000000000', 'Carol Fixture', 0, 0);
+
+INSERT INTO claims
+  (id, claimant_user_id, amount_minor, purchase_date, description, event_note, status, org_id,
+   taken_by_membership_id, taken_at, decided_by_membership_id, decided_at, decision_note,
+   submitted_at, changes_requested_at, expires_at, revision, created_at, updated_at)
+VALUES
+  (1, 'carol', 7500000, '2025-06-04', 'DEMO: snacks for the June meetup', 'DEMO meetup', 'waiting', NULL,
+   NULL, NULL, NULL, NULL, '', 0, NULL, 4102444800000, 1, 0, 0),
+  (2, 'carol', 12000000, '2025-06-05', 'DEMO: printed name tags', '', 'changes_requested', 1,
+   2, 0, 2, 0, 'DEMO: please attach a clearer receipt', 0, 0, 4102444800000, 1, 0, 0);
+
+INSERT INTO claim_files (id, claim_id, kind, r2_key, sha256, filename, content_type, size_bytes, uploaded_by_user_id, created_at) VALUES
+  (1, 1, 'receipt', 'claims/1/demo-receipt-1', 'demo-sha256-1', 'demo-receipt-1.jpg', 'image/jpeg', 1024, 'carol', 0),
+  (2, 2, 'receipt', 'claims/2/demo-receipt-2', 'demo-sha256-2', 'demo-receipt-2.pdf', 'application/pdf', 2048, 'carol', 0);
+
+INSERT INTO claim_events (claim_id, actor_user_id, org_id, action, previous_status, new_status, created_at) VALUES
+  (1, 'carol', NULL, 'submitted', NULL, 'waiting', 0),
+  (2, 'carol', NULL, 'submitted', NULL, 'waiting', 0),
+  (2, 'bob', 1, 'changes_requested', 'waiting', 'changes_requested', 0);

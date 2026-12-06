@@ -33,19 +33,22 @@ Product rules (authoritative):
 
 These live in `migrations/0023_expense_reviews.sql` (and `0019_mcp_oauth.sql` for the delegation guard)
 and are **not rewritten**; a rule change needs a new migration and a matching change in
-`expense_reviews.ts`. The same list is the doc block at the top of `expense_reviews.ts`.
+`expense_reviews.ts`. The one rebuild so far is the conflicts view in
+`migrations/0029_claim_review_conflicts.sql` (below); its schema companion is
+`migrations/0028_reimbursement_claims.sql`. The same list is the doc block at the top of `expense_reviews.ts`.
 
 | Object | Rule it enforces |
 |---|---|
 | `expense_review_requests`, unique index `expense_review_active` | one active round per transaction; decisions preserved when a round is invalidated |
 | trigger `expense_review_scope` | rule 4: requests exist only for expenses (`amount_minor<0`) in the same organization |
 | view `expense_review_candidates` | who can review at all (active, non-invited, `ApproveTransactions`, not `ExplainOwnActions`) |
-| views `expense_review_transaction_conflicts`, `expense_review_conflicts` | rule 2: current and former responsibles via transaction, splits, allocation overrides and purposes |
+| views `expense_review_transaction_conflicts`, `expense_review_purpose_conflicts` (new in `0029`; D1 allows 5 terms per compound SELECT), `expense_review_conflicts` (rebuilt by `0029` as their union) | rule 2: current and former responsibles via transaction, splits, allocation overrides and purposes; rule 5: plus every membership (any state) of the claimant of a claim purpose the expense is allocated to, reason `claimant_of_claim_purpose` |
 | table `expense_purpose_responsible_history`, triggers `expense_purpose_responsible_snapshot_delete` / `_update` | rule 2 survives reallocation (purpose members are snapshotted when an allocation leaves the expense) |
 | view `expense_responsibility_gaps` | approval is refused while a responsible is gone and nobody active remains (change requests still allowed) |
 | triggers `expense_review_invalidated`, `expense_review_txn_edit`, `expense_review_purpose_edit`, `expense_review_allocations_*`, `expense_review_purpose_responsibles_*`, `expense_review_purpose_responsible_history_*`, `expense_review_responsible_history_*`, `expense_review_transaction_splits_*`, `expense_review_documents_*` | any material change (explanation, evidence reason, amount, responsibility, allocations, purpose notes/name/kind, evidence set) invalidates the active round, resets the expense to `pending` and bumps the revision |
 | `purposes.status` (cache) | written by `decideExpense`, submission and `expense_review_invalidated`; derived from the funded expenses' outcomes |
-| `expense_review_requests.basis`, `expense_review_claims`, claimant exclusion in `expense_review_conflicts` (planned migration, see [plans/reimbursement-claims.md](plans/reimbursement-claims.md)) | rule 5: a claims-basis round records the claims it relied on; a claimant who is a member cannot review their own payout |
+| `expense_review_requests.basis` / `transfer_fee_minor`, table `expense_review_claims`, `purposes.claim_id`, `claims` (`0028`; used by [plans/reimbursement-claims.md](plans/reimbursement-claims.md) work packages B–C) | rule 5: a claims-basis round records the claims it relied on and the accepted transfer fee (0..650000 minor); existing rounds are `basis = 'reviewer'` |
+| claimant exclusion in `expense_review_conflicts` (`0029`) | rule 5: a claimant who is a member cannot review their own payout; the claim approver is already excluded as responsible for the claim purpose |
 | `mcp_write_guard` (0019) | delegated writes re-check grant, token, scope and role inside the decision batch |
 
 Historical purpose-level decisions stay readable (`purpose_audit`, `purposes.approval_*`,

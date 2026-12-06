@@ -24,3 +24,4 @@ PocketTrail runs as a single SvelteKit app on Cloudflare Workers with D1 and R2,
 - A misconfigured or unbuildable deploy is visible (build failure, `CONFIGURATION ERROR` log, a `skipped` run in the app) instead of a silent cron no-op.
 - Destructive schema changes (dropping/renaming columns or tightening constraints) must be rolled out across multiple deploys using expand-and-contract migrations rather than a single breaking migration.
 - Operational detail lives in [deployment.md](../deployment.md); `AGENTS.md` links this record from its conventions.
+- A view may be dropped and recreated in a single migration file when its columns and every existing branch stay as they were and the change only adds rows (`migrations/0029_claim_review_conflicts.sql`: one extra `UNION` branch that yields nothing until claims exist). Such a rebuild stays in its own file, with the reasoning in its header.
