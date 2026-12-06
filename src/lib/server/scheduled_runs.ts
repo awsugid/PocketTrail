@@ -23,6 +23,8 @@ export type ScheduledRunEntry = Omit<ScheduledRun, 'id'>;
 /** Must match `crons` in wrangler.toml (checked by tests/scheduled_runs.test.ts
  * and scripts/check-worker-build.mjs). */
 export const DIGEST_JOB = 'digest';
+/** Reimbursement expiry, day-23 reminders and claim outbox delivery (plan §3.8). */
+export const CLAIMS_JOB = 'claims';
 export const DIGEST_CRON = '0 1 * * *';
 
 export const RETENTION_MS = 90 * 24 * 60 * 60 * 1000;

@@ -3,6 +3,7 @@
 // people or data; the organization names match how the app is used.
 
 import { invitationMessage } from '#lib/server/invitation_email.ts';
+import { claimEmailMessage } from '#lib/server/claims/templates.ts';
 import {
 	assignmentMessage, digestMessage, explainMessage, mentionMessage, purposeMessage,
 	type DigestEmailItem, type DigestReason, type OrgRef, type Recipient
@@ -62,6 +63,15 @@ const ASSIGNED = [
 
 const MEETUP = { name: 'Meetup Desember', allocatedMinor: 3_250_000_00, actorName: 'Budi Santoso' };
 
+const SAMPLE_CLAIM = {
+	id: 42,
+	status: 'waiting' as const,
+	amountMinor: 175_000_00,
+	purchaseDate: '2026-12-04',
+	description: 'Snack dan air mineral buat speaker meetup',
+	claimantName: 'Dina Kusuma'
+};
+
 export interface PreviewEmail {
 	/** File-safe id, e.g. `digest`. */
 	id: string;
@@ -89,5 +99,24 @@ export const PREVIEW_EMAILS: PreviewEmail[] = [
 	{
 		id: 'invitation-nologo', title: 'Invitation — no logo',
 		render: (l) => invitationMessage({ email: 'tamu.baru@gmail.com', organization: ORG_NO_LOGO.name, role: 'Member', expiresAt: Date.UTC(2026, 11, 13, 3, 0), acceptUrl: `${PREVIEW_BASE_URL}/invitations/accept?token=preview-token-not-real`, locale: l })
+	},
+	{
+		id: 'claim-pool', title: 'Reimbursement — new claim in pool (to reviewer)',
+		render: (l) => claimEmailMessage({ kind: 'claim_submitted', audience: 'pool_reviewer', claim: SAMPLE_CLAIM, org: null, recipient: recipient(l), baseUrl: PREVIEW_BASE_URL })
+	},
+	{
+		id: 'claim-approved', title: 'Reimbursement — approved (to claimant)',
+		render: (l) => claimEmailMessage({ kind: 'claim_decided', audience: 'claimant', claim: { ...SAMPLE_CLAIM, status: 'approved' }, org: ORG_WITH_LOGO, recipient: recipient(l), baseUrl: PREVIEW_BASE_URL })
+	},
+	{
+		id: 'claim-paid', title: 'Reimbursement — paid (to claimant)',
+		render: (l) => claimEmailMessage({ kind: 'claim_paid', audience: 'claimant', claim: { ...SAMPLE_CLAIM, status: 'paid' }, org: ORG_WITH_LOGO, recipient: recipient(l), baseUrl: PREVIEW_BASE_URL })
+	},
+	{
+		id: 'digest-reviewer-claims', title: 'Weekly digest — reviewer with pool + org claims',
+		render: (l) => digestMessage(ORG_WITH_LOGO, recipient(l), DIGEST_3.slice(0, 2), PREVIEW_BASE_URL, {
+			poolCount: 4,
+			orgClaims: [{ id: 42, amountMinor: 175_000_00, purchaseDate: '2026-12-04', description: 'Snack dan air mineral buat speaker meetup', claimantName: 'Dina Kusuma' }]
+		})
 	}
 ];

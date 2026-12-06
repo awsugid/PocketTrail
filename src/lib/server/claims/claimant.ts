@@ -17,6 +17,7 @@ import { profilePayout, type ClaimPayoutRecord } from './records';
 import type { UserPayoutRow } from './rows';
 import { cleanClaimFields, resubmitClaim, submitClaim, withdrawClaim, type CleanClaimFields } from './submit';
 import { postClaimMessage } from './thread';
+import { scheduleClaimDelivery } from './notify';
 import type { DuplicateFlags } from './dupes';
 import { TURNSTILE_FIELD, turnstileConfig, verifyTurnstile } from './turnstile';
 
@@ -188,6 +189,7 @@ export async function submitClaimForm(event: RequestEvent, login: LoginState) {
 		if (turnstile) return claimFailure(turnstile, undefined, values);
 		if (payout) await saveProfilePayout(login, payout);
 		const result = await submitClaim(claimsEnvOf(event, login), { userId: login.user.id }, { ...fields, receipt });
+		await scheduleClaimDelivery(event, login.db);
 		return { submitted: { claimId: result.claimId, amountMinor: fields.amountMinor, description: fields.description, duplicates: result.duplicates } satisfies SubmittedClaim };
 	});
 }
@@ -213,6 +215,7 @@ export async function resubmitClaimForm(event: RequestEvent, login: LoginState, 
 			...fields,
 			...(receipt ? { receipt } : {})
 		});
+		await scheduleClaimDelivery(event, login.db);
 		return { resubmitted: { duplicates: result.duplicates } };
 	});
 }
@@ -231,6 +234,7 @@ export async function postClaimMessageForm(event: RequestEvent, login: LoginStat
 	const form = await verifiedForm(event, login.session);
 	return guarded(undefined, async () => {
 		await postClaimMessage(claimsEnvOf(event, login), { userId: login.user.id }, { claimId, body: text(form, 'body') });
+		await scheduleClaimDelivery(event, login.db);
 		return { messagePosted: true };
 	});
 }

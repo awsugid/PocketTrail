@@ -366,6 +366,15 @@
 								</dd>
 							</div>
 						{/if}
+						{#if ds.claimsRun}
+							<div>
+								<dt>Claims expiry & mail</dt>
+								<dd>
+									{runLabel[ds.claimsRun.status]} ({ds.claimsRun.startedLabel} WIB) ·
+									{ds.claimsRun.queued} expired/reminded · {ds.claimsRun.sent} sent · {ds.claimsRun.failed} failed
+								</dd>
+							</div>
+						{/if}
 					</dl>
 					{#if ds.lastRun?.reason}
 						<p class="schedule-reason">

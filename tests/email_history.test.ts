@@ -7,7 +7,7 @@ import { runScheduled } from '#lib/server/scheduled.ts';
 import { load } from '../src/routes/org/[slug]/settings/email-history/+page.server';
 
 vi.mock('#lib/server/auth.ts', () => ({ membersOfOrg: vi.fn(), requireMember: vi.fn(), shellContext: vi.fn() }));
-vi.mock('#lib/server/db.ts', () => ({ qAll: vi.fn(), qOne: vi.fn() }));
+vi.mock('#lib/server/db.ts', () => ({ qAll: vi.fn(async () => []), qOne: vi.fn(async () => null), nowMs: () => Date.now() }));
 vi.mock('#lib/server/settings.ts', () => ({ queueDigest: vi.fn() }));
 vi.mock('#lib/server/notification_mail.ts', () => ({ deliverOutbox: vi.fn() }));
 

@@ -38,6 +38,7 @@ import {
 import { isIncome } from '#lib/domain.ts';
 import { userLocale } from '#lib/i18n.ts';
 import { cancelOptedOutRows, notOptedOutSql } from './notification_prefs';
+import { digestClaimSummary, type DigestClaimSummary } from './claims/notify';
 
 /** Delivery attempts per row before it is left for good. */
 export const MAX_ATTEMPTS = 3;
@@ -102,6 +103,8 @@ export interface OutboxMailRow {
 	amount_minor: number | null;
 	/** users.language of the recipient; null = no saved choice (default `id`). */
 	language?: string | null;
+	/** Recipient's user id (loaded for digest claim sections). */
+	to_user_id?: string | null;
 	/** Mention and discussion rows: name of the member who wrote the newest
 	 * comment/message before the row was queued (never its text). */
 	actor_name?: string | null;
@@ -143,7 +146,7 @@ export function planEmails(rows: readonly OutboxMailRow[], maxEmails = MAX_EMAIL
 /** Send-time facts of a digest's transactions, by id (`digestItems`). */
 export type DigestFacts = ReadonlyMap<number, DigestEmailItem>;
 
-export function messageFor(job: EmailJob, baseUrl: string, digestFacts?: DigestFacts): SmtpMessage {
+export function messageFor(job: EmailJob, baseUrl: string, digestFacts?: DigestFacts, digestClaims?: DigestClaimSummary): SmtpMessage {
 	const first = job.rows[0]!;
 	// Absolute so a mail client can fetch it; undefined falls back to the initials monogram.
 	const org = { name: first.org_name, slug: first.org_slug, logoUrl: orgLogoUrl({ logo_key: first.org_logo_key }, baseUrl) ?? undefined };
@@ -178,7 +181,7 @@ export function messageFor(job: EmailJob, baseUrl: string, digestFacts?: DigestF
 		return purposeMessage(org, recipient, first.purpose_id ?? 0, baseUrl, true, purpose);
 	}
 	// With facts loaded, items that are gone (suppressed, deleted) drop out.
-	return digestMessage(org, recipient, digestFacts ? digestList.filter((item) => digestFacts.has(item.txnId)) : digestList, baseUrl);
+	return digestMessage(org, recipient, digestFacts ? digestList.filter((item) => digestFacts.has(item.txnId)) : digestList, baseUrl, digestClaims);
 }
 
 /** Why a digest item still waits, from its current row: changes requested,
@@ -210,7 +213,7 @@ export async function digestItems(db: D1Database, orgId: number, txnIds: readonl
 	return facts;
 }
 
-const DELIVERABLE_SQL = `SELECT n.id,n.kind,n.to_membership_id,n.transaction_id,n.purpose_id,n.body,n.attempts,u.email,u.name,u.language,m.invited,r.permissions AS role_permissions,o.name AS org_name,o.slug AS org_slug,o.logo_key AS org_logo_key,t.txn_date,t.counterparty,t.amount_minor,
+const DELIVERABLE_SQL = `SELECT n.id,n.kind,n.to_membership_id,m.user_id AS to_user_id,n.transaction_id,n.purpose_id,n.body,n.attempts,u.email,u.name,u.language,m.invited,r.permissions AS role_permissions,o.name AS org_name,o.slug AS org_slug,o.logo_key AS org_logo_key,t.txn_date,t.counterparty,t.amount_minor,
   pu.name AS purpose_name,
   (SELECT SUM(a.amount_minor) FROM allocations a WHERE a.purpose_id=pu.id) AS purpose_allocated_minor,
   CASE WHEN n.kind<>'mention' THEN NULL
@@ -300,7 +303,10 @@ export async function deliverOutbox(
 			const digestFacts = job.kind === 'digest'
 				? await digestItems(db, orgId, digestTxnIds(claimed[0]!.body, claimed[0]!.org_slug))
 				: undefined;
-			message = messageFor({ ...job, rows: claimed }, baseUrl, digestFacts);
+			const digestClaims = job.kind === 'digest' && claimed[0]!.to_user_id
+				? await digestClaimSummary(db, orgId, claimed[0]!.to_user_id)
+				: undefined;
+			message = messageFor({ ...job, rows: claimed }, baseUrl, digestFacts, digestClaims);
 		} catch {
 			// Facts are a nicety: never lose a digest because they could not be read.
 			message = messageFor({ ...job, rows: claimed }, baseUrl);

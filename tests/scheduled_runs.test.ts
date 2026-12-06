@@ -5,7 +5,7 @@ import { resetConfigReport } from '#lib/server/env.ts';
 import { deliverOutbox } from '#lib/server/notification_mail.ts';
 import { runScheduled } from '#lib/server/scheduled.ts';
 import {
-	DIGEST_CRON, DIGEST_JOB, RETENTION_MS, dailySlots, isOverdue, latestScheduledRun, recordScheduledRun
+	CLAIMS_JOB, DIGEST_CRON, DIGEST_JOB, RETENTION_MS, dailySlots, isOverdue, latestScheduledRun, recordScheduledRun
 } from '#lib/server/scheduled_runs.ts';
 import { queueDigest } from '#lib/server/settings.ts';
 import { testDatabase } from './helpers/sqlite';
@@ -16,6 +16,7 @@ vi.mock('#lib/server/notification_mail.ts', () => ({ deliverOutbox: vi.fn() }));
 
 let world: ReturnType<typeof testDatabase>;
 const rows = () => world.sqlite.prepare('SELECT * FROM scheduled_runs ORDER BY id').all() as Array<Record<string, unknown>>;
+const jobRows = (job: string) => rows().filter((row) => row.job === job);
 const env = (over: Record<string, string | undefined> = {}) =>
 	({ DB: world.db, APP_ORIGIN: 'https://pocket.example.test', EMAIL_DELIVERY_ENABLED: 'true', ...over });
 
@@ -28,31 +29,34 @@ beforeEach(() => {
 	world.sqlite.exec("INSERT INTO organizations (id, slug, name, notifications_enabled, created_at) VALUES (1, 'a', 'A', 1, 0), (2, 'b', 'B', 1, 0), (3, 'c', 'C', 0, 0)");
 });
 
-it('records an ok run with counts', async () => {
+it('records an ok run with counts for both digest and claims jobs', async () => {
 	vi.mocked(membersOfOrg).mockResolvedValue([]);
 	vi.mocked(queueDigest).mockResolvedValue(2);
 	vi.mocked(deliverOutbox).mockResolvedValue({ sent: 1, failed: 0, disabled: false });
 	await runScheduled(env());
-	expect(rows()).toMatchObject([{ job: DIGEST_JOB, status: 'ok', reason: null, orgs: 2, queued: 4, sent: 2, failed: 0 }]);
-	const row = rows()[0]!;
+	expect(jobRows(DIGEST_JOB)).toMatchObject([{ job: DIGEST_JOB, status: 'ok', reason: null, orgs: 2, queued: 4, sent: 2, failed: 0 }]);
+	expect(jobRows(CLAIMS_JOB)).toMatchObject([{ job: CLAIMS_JOB, status: 'ok', reason: null, orgs: 0, queued: 0, sent: 0, failed: 0 }]);
+	const row = jobRows(DIGEST_JOB)[0]!;
 	expect(row.finished_at as number).toBeGreaterThanOrEqual(row.started_at as number);
 	expect(deliverOutbox).toHaveBeenCalledWith(expect.anything(), world.db, 1, 'https://pocket.example.test');
 });
 
-it('records a skipped run, with the reason, when APP_ORIGIN is missing or invalid', async () => {
+it('records a skipped digest run when APP_ORIGIN is missing or invalid, while claims expiry still runs', async () => {
 	await runScheduled(env({ APP_ORIGIN: undefined }));
 	await runScheduled(env({ APP_ORIGIN: 'https://pocket.example.test/' }));
-	expect(rows()).toMatchObject([
+	expect(jobRows(DIGEST_JOB)).toMatchObject([
 		{ status: 'skipped', reason: 'Configuration problem: APP_ORIGIN missing', orgs: 0 },
 		{ status: 'skipped', reason: expect.stringContaining('APP_ORIGIN invalid') }
 	]);
+	expect(jobRows(CLAIMS_JOB)).toMatchObject([{ status: 'ok' }, { status: 'ok' }]);
 	expect(queueDigest).not.toHaveBeenCalled();
 	expect(console.error).toHaveBeenCalledWith(expect.stringContaining('CONFIGURATION ERROR (scheduled)'));
 });
 
-it('records a skipped run when EMAIL_DELIVERY_ENABLED is not set', async () => {
+it('records a skipped digest run when EMAIL_DELIVERY_ENABLED is not set, while claims expiry still runs', async () => {
 	await runScheduled(env({ EMAIL_DELIVERY_ENABLED: undefined }));
-	expect(rows()).toMatchObject([{ status: 'skipped', reason: expect.stringContaining('EMAIL_DELIVERY_ENABLED missing') }]);
+	expect(jobRows(DIGEST_JOB)).toMatchObject([{ status: 'skipped', reason: expect.stringContaining('EMAIL_DELIVERY_ENABLED missing') }]);
+	expect(jobRows(CLAIMS_JOB)).toMatchObject([{ status: 'ok', queued: 0, sent: 0, failed: 0 }]);
 });
 
 it('records an error run when an organization step fails, and keeps going', async () => {
@@ -60,7 +64,7 @@ it('records an error run when an organization step fails, and keeps going', asyn
 	vi.mocked(queueDigest).mockRejectedValueOnce(new Error('boom')).mockResolvedValue(1);
 	vi.mocked(deliverOutbox).mockResolvedValue({ sent: 1, failed: 0, disabled: false });
 	await runScheduled(env());
-	expect(rows()).toMatchObject([{ status: 'error', orgs: 2, queued: 1, sent: 2, reason: expect.stringContaining('queue digest: Error: boom') }]);
+	expect(jobRows(DIGEST_JOB)).toMatchObject([{ status: 'error', orgs: 2, queued: 1, sent: 2, reason: expect.stringContaining('queue digest: Error: boom') }]);
 });
 
 it('records an error run when emails fail to send', async () => {
@@ -68,13 +72,14 @@ it('records an error run when emails fail to send', async () => {
 	vi.mocked(queueDigest).mockResolvedValue(1);
 	vi.mocked(deliverOutbox).mockResolvedValue({ sent: 0, failed: 1, disabled: false });
 	await runScheduled(env());
-	expect(rows()).toMatchObject([{ status: 'error', failed: 2, reason: expect.stringContaining('2 email(s) failed') }]);
+	expect(jobRows(DIGEST_JOB)).toMatchObject([{ status: 'error', failed: 2, reason: expect.stringContaining('2 email(s) failed') }]);
 });
 
 it('records an error run and rethrows when the job itself throws', async () => {
 	world.sqlite.exec('DROP TABLE organizations');
 	await expect(runScheduled(env())).rejects.toThrow();
-	expect(rows()).toMatchObject([{ status: 'error', reason: expect.stringContaining('organizations') }]);
+	expect(jobRows(DIGEST_JOB)).toMatchObject([{ status: 'error', reason: expect.stringContaining('organizations') }]);
+	expect(jobRows(CLAIMS_JOB)).toMatchObject([{ status: 'error', reason: expect.stringContaining('organizations') }]);
 });
 
 it('never fails the run when the record cannot be written', async () => {

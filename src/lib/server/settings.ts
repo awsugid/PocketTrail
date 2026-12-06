@@ -41,6 +41,7 @@ import {
 import { LOGO_PERMISSION } from './org_logo';
 import { enqueueAssignment } from './txns_notify';
 import { notOptedOutSql, optedOutUserIds } from './notification_prefs';
+import { claimDigestReviewerMemberships } from './claims/notify';
 import { csrfForSecret } from './session';
 import { withdrawInvitedStatements } from './invited';
 import { randomHex } from './tokens';
@@ -700,9 +701,13 @@ export async function queueDigest(db: D1Database, org: SettingsCtx['org'], membe
 	if (!org.notifications_enabled) return 0;
 	const targets = await digestTargets(db, org, members, await rolesOfOrg(db, org.id));
 	const last = await lastDigestMs(db, org.id);
+	const claimReviewers = await claimDigestReviewerMemberships(db, org.id);
+	const targetMemberIds = new Set(targets.groups.map(([member]) => member.id));
+	const extraReviewers = claimReviewers.filter((reviewer) => !targetMemberIds.has(reviewer.membershipId));
 	// A member who switched the digest off (notification preference) is skipped here;
 	// insertRow re-checks, and delivery cancels anything queued before they opted out.
-	const optedOutDigest = await optedOutUserIds(db, targets.groups.map(([member]) => member.user_id), 'digest');
+	const allUserIds = [...new Set([...targets.groups.map(([member]) => member.user_id), ...extraReviewers.map((reviewer) => reviewer.userId)])];
+	const optedOutDigest = await optedOutUserIds(db, allUserIds, 'digest');
 	let queued = 0;
 	const now = nowMs();
 	for (const [member, items] of targets.groups) {
@@ -716,6 +721,21 @@ export async function queueDigest(db: D1Database, org: SettingsCtx['org'], membe
 			null,
 			`Documentation digest — ${org.name}`,
 			digestBody(org.name, org.slug, items),
+			now,
+			org.notification_revision
+		);
+	}
+	for (const reviewer of extraReviewers) {
+		if (optedOutDigest.has(reviewer.userId)) continue;
+		if (!digestDue(last.get(reviewer.membershipId) ?? null, now)) continue;
+		queued += await insertRow(
+			db,
+			org.id,
+			'digest',
+			reviewer.membershipId,
+			null,
+			`Reimbursement digest — ${org.name}`,
+			`Pending reimbursements in ${org.name}`,
 			now,
 			org.notification_revision
 		);

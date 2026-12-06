@@ -19,6 +19,7 @@ import {
 import { fmtMoney } from '#lib/money.ts';
 import type { Locale } from '#lib/i18n.ts';
 import * as m from '#lib/paraglide/messages.js';
+import type { DigestClaimSummary } from './claims/notify';
 
 /** Transactions shown as cards in one email; the rest is "and N more". */
 export const EMAIL_LIST_CAP = 8;
@@ -378,13 +379,77 @@ export function sortDigestItems(items: readonly DigestEmailItem[]): DigestEmailI
 
 /** Digests this small skip the summary box (it would only repeat the cards). */
 export const DIGEST_SUMMARY_MIN = 3;
+const DIGEST_ORG_CLAIMS_CAP = 5;
 
-/** The weekly digest: what is waiting (counts per reason, total spending), one
+function digestClaimsBlock(org: OrgRef, baseUrl: string, locale: Locale, claims?: DigestClaimSummary): { html: string; text: string; total: number } {
+	if (!claims) return { html: '', text: '', total: 0 };
+	const total = claims.poolCount + claims.orgClaims.length;
+	if (total === 0) return { html: '', text: '', total: 0 };
+	const cards: EmailItem[] = [];
+	if (claims.poolCount > 0) {
+		cards.push(card(locale, `${baseUrl}/reimburse/masuk`, m.email_digest_claims_pool_title({}, { locale }), {
+			chip: { label: m.email_digest_claims_pool_waiting({ count: claims.poolCount }, { locale }), tone: 'attention' }
+		}));
+	}
+	const orgSlice = claims.orgClaims.slice(0, DIGEST_ORG_CLAIMS_CAP);
+	for (const claim of orgSlice) {
+		cards.push(card(locale, `${baseUrl}/reimburse/${claim.id}`, claim.description, {
+			amountMinor: claim.amountMinor,
+			date: claim.purchaseDate,
+			chip: { label: m.claim_status_waiting({}, { locale }), tone: 'attention' }
+		}));
+	}
+	const extraOrg = claims.orgClaims.length - orgSlice.length;
+	const queueUrl = `${orgPath(baseUrl, org.slug)}/reimburse`;
+	const label = m.email_digest_claims_section({}, { locale });
+	return {
+		total,
+		html: `${sectionLabelHtml(label)}
+${itemCardsHtml(cards)}
+${extraOrg > 0 ? moreLinkHtml(queueUrl, moreLabel(extraOrg, locale)) : ''}`,
+		text: [
+			`${label}\n`,
+			cards.map((item, index) => itemText(cards.length === 1 && extraOrg === 0 ? null : index, item)).join('\n'),
+			extraOrg > 0 ? `\n${moreLabel(extraOrg, locale)}: ${queueUrl}` : ''
+		].join('')
+	};
+}
+
+/** The weekly digest: for reviewers, waiting reimbursements come first (pool
+ * summary on one organization's digest, plus owning-org claims), followed by
+ * documentation-owed transactions (counts per reason, total spending), one
  * button to My work, then the most urgent items as cards and "and N more". */
-export function digestMessage(org: OrgRef, recipient: Recipient, items: readonly DigestEmailItem[], baseUrl: string): SmtpMessage {
+export function digestMessage(org: OrgRef, recipient: Recipient, items: readonly DigestEmailItem[], baseUrl: string, claims?: DigestClaimSummary): SmtpMessage {
 	const locale = emailLocale(recipient.locale);
 	const sorted = sortDigestItems(items);
 	const count = sorted.length;
+	const claimBlock = digestClaimsBlock(org, baseUrl, locale, claims);
+	const note = inviteNote(org, recipient, baseUrl, locale);
+
+	// Reviewer owes zero transactions but has reimbursements waiting for review.
+	if (count === 0 && claimBlock.total > 0) {
+		const oneClaim = claimBlock.total === 1;
+		const ctaUrl = claims!.poolCount > 0 ? `${baseUrl}/reimburse/masuk` : `${orgPath(baseUrl, org.slug)}/reimburse`;
+		const button = { url: ctaUrl, label: m.email_digest_claims_only_button({}, { locale }) };
+		const lead = oneClaim
+			? m.email_digest_claims_only_lead_one({}, { locale })
+			: m.email_digest_claims_only_lead_other({ count: claimBlock.total }, { locale });
+		return compose(org, recipient, locale, {
+			subject: oneClaim
+				? m.email_digest_claims_only_subject_one({ org: org.name }, { locale })
+				: m.email_digest_claims_only_subject_other({ count: claimBlock.total, org: org.name }, { locale }),
+			preheader: lead,
+			heading: m.email_digest_claims_only_heading({}, { locale }),
+			lead,
+			leadHtml: escapeHtml(lead),
+			beforeButtonHtml: claimBlock.html,
+			button,
+			afterButtonHtml: note.html,
+			textBlocks: [claimBlock.text, note.text],
+			footer: footerFor(baseUrl, locale, m.email_digest_claims_only_footer({}, { locale }), ctaUrl)
+		});
+	}
+
 	const one = count === 1;
 	const work = workUrl(baseUrl, org.slug);
 	const cards = sorted.slice(0, EMAIL_LIST_CAP).map((item) => card(locale, txnUrl(baseUrl, org.slug, item.txnId),
@@ -396,7 +461,6 @@ export function digestMessage(org: OrgRef, recipient: Recipient, items: readonly
 	const spent = spendingMinor(sorted.map((item) => item.amountMinor));
 	const totalLabel = spent > 0 ? fmtMoney(spent) : undefined;
 	const breakdown = reasonRows.map((row) => `${row.chip.label} ${row.count}`).join(' · ');
-	const note = inviteNote(org, recipient, baseUrl, locale);
 	const params = { org: org.name, count };
 	const leadRender = (p: typeof params) => (one ? m.email_digest_lead_one(p, { locale }) : m.email_digest_lead_other(p, { locale }));
 	const countLabel = one ? m.email_digest_count_label_one({}, { locale }) : m.email_digest_count_label_other({}, { locale });
@@ -408,7 +472,15 @@ export function digestMessage(org: OrgRef, recipient: Recipient, items: readonly
 		...reasonRows.map((row) => `- ${row.chip.label}: ${row.count}`),
 		totalLabel ? `${totalTitle}: ${totalLabel}` : ''
 	].filter(Boolean).join('\n') : '';
-	const list = cards.length > 0 ? cardList(cards, count, work, locale, withSummary ? m.email_list_urgent_first({}, { locale }) : undefined) : { html: '', text: '' };
+	const txnListLabel = withSummary
+		? m.email_list_urgent_first({}, { locale })
+		: claimBlock.total > 0
+			? m.email_list_transactions({}, { locale })
+			: undefined;
+	const list = cards.length > 0 ? cardList(cards, count, work, locale, txnListLabel) : { html: '', text: '' };
+	const txnBefore = withSummary
+		? summaryHtml({ count, countLabel, totalLabel: totalLabel ? totalTitle : undefined, totalValue: totalLabel, rows: reasonRows })
+		: list.html;
 	return compose(org, recipient, locale, {
 		subject: one ? m.email_digest_subject_one({ org: org.name }, { locale }) : m.email_digest_subject_other(params, { locale }),
 		preheader: totalLabel && breakdown
@@ -417,12 +489,10 @@ export function digestMessage(org: OrgRef, recipient: Recipient, items: readonly
 		heading: m.email_digest_heading({}, { locale }),
 		lead: leadRender(params),
 		leadHtml: rich(leadRender, params, ['org']),
-		beforeButtonHtml: withSummary
-			? summaryHtml({ count, countLabel, totalLabel: totalLabel ? totalTitle : undefined, totalValue: totalLabel, rows: reasonRows })
-			: list.html,
+		beforeButtonHtml: [claimBlock.html, txnBefore].filter(Boolean).join('\n'),
 		button,
 		afterButtonHtml: `${withSummary ? list.html : ''}\n${note.html}`,
-		textBlocks: withSummary ? [summaryText, list.text, note.text] : [list.text, note.text],
+		textBlocks: [claimBlock.text, ...(withSummary ? [summaryText, list.text, note.text] : [list.text, note.text])],
 		footer: footerFor(baseUrl, locale, m.email_digest_footer_reason({ org: org.name }, { locale }), work)
 	});
 }

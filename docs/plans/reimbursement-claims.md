@@ -670,3 +670,26 @@ suite. Deviations, each deliberate:
 - e2e screenshots scroll to the top before a full-page capture: Playwright paints the sticky top bar and the
   off-screen "Skip to content" link at the current scroll offset, which made F's `submit-filled-390.png` look broken.
   The layout itself is fine (asserted at 390 while scrolled).
+
+## 14. As built: package E (notifications and cron)
+
+Templates in `src/lib/server/claims/templates.ts` (built on `email_layout.ts`, Paraglide `email_claim_*` keys in
+casual Indonesian default + per-user English); delivery and digest helpers in `src/lib/server/claims/notify.ts`;
+cron wired in `src/lib/server/scheduled.ts` (`CLAIMS_JOB = 'claims'` in `scheduled_runs.ts`, surfaced on Settings →
+Notifications via `digest_status.ts`); `scheduleClaimDelivery` wired into `claimant.ts`, `reviewer.ts` and
+`mcp_claims.ts`. Tests: `tests/claims_notify.test.ts` and `tests/scheduled_runs.test.ts`.
+
+- **Opt-outs, staleness, dedup and daily cap:** `deliverClaimOutbox` checks `user_notification_optouts` per
+  `(kind, audience)` via `claimCategory` (`skipped_reason = 'opted_out'`), cancels stale rows (`'stale'`, e.g. a
+  pooled claim already taken before delivery ran), deduplicates per `(user, claim)`, and enforces a 24-hour cap of
+  20 immediate pool emails per reviewer (`CLAIM_POOL_DAILY_CAP`, `skipped_reason = 'daily_cap'`).
+- **Logging:** org-stage claim emails (`org_id IS NOT NULL`) also write to `email_log` for Email history; pool-stage
+  emails stay on `claim_outbox`. Amounts, dates and descriptions appear in email; bank account numbers, claimant
+  emails in pool mail, and thread message bodies never leave the app.
+- **Weekly digest:** reviewers get a "Reimburse yang nunggu dicek" section **first** in the digest — the pool count
+  attaches only to the reviewer's lowest-id `notifications_enabled = 1` organization (never duplicated across orgs),
+  and owning-org waiting claims join that org's digest. Reviewers who owe zero transactions still receive a
+  claims-only digest unless opted out of `digest`.
+- **Cron independence:** `runClaimsScheduled` runs expiry and day-23 reminders on every daily cron pass regardless
+  of any organization's `notifications_enabled` or `EMAIL_DELIVERY_ENABLED`, and records its own `scheduled_runs`
+  row (`job = 'claims'`).

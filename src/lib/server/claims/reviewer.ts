@@ -18,6 +18,7 @@ import { approveClaim, declineClaim, refreshPayoutSnapshot, rejectApprovedClaim,
 import { isClaimError, type ClaimErrorCode } from './errors';
 import type { ClaimUpload } from './files';
 import { markClaimPaid } from './pay';
+import { scheduleClaimDelivery } from './notify';
 import { ignoreClaim, unignoreClaim } from './pool';
 import { claimFileUrl } from './records';
 
@@ -93,6 +94,7 @@ export async function approveClaimForm(event: RequestEvent, login: LoginState, c
 			note: text(form, 'note'),
 			...(proof ? { transferProof: proof } : {})
 		});
+		await scheduleClaimDelivery(event, login.db);
 		return { approved: { claimId, purposeId, orgId, paid: proof !== null } satisfies ApprovedResult };
 	});
 }
@@ -104,6 +106,7 @@ export async function requestChangesForm(event: RequestEvent, login: LoginState,
 		const orgId = positiveInt(text(form, 'org_id'));
 		if (orgId === null) return reviewFailure('org_required');
 		await requestClaimChanges(claimsEnvOf(event, login), actorOf(login), { claimId, revision: positiveInt(text(form, 'revision')) ?? 0, orgId, note: text(form, 'note') });
+		await scheduleClaimDelivery(event, login.db);
 		return { changesRequested: { claimId, orgId } };
 	});
 }
@@ -119,6 +122,7 @@ export async function declineClaimForm(event: RequestEvent, login: LoginState, c
 			note: text(form, 'note'),
 			...(orgId === null ? {} : { orgId })
 		});
+		await scheduleClaimDelivery(event, login.db);
 		return { declined: { claimId } };
 	});
 }
@@ -128,6 +132,7 @@ export async function rejectClaimForm(event: RequestEvent, login: LoginState, cl
 	const form = await verifiedForm(event, login.session);
 	return guarded(async () => {
 		await rejectApprovedClaim(claimsEnvOf(event, login), actorOf(login), { claimId, revision: positiveInt(text(form, 'revision')) ?? 0, note: text(form, 'note') });
+		await scheduleClaimDelivery(event, login.db);
 		return { rejected: { claimId } };
 	});
 }
@@ -139,6 +144,7 @@ export async function markPaidForm(event: RequestEvent, login: LoginState, claim
 		const proof = await proofFrom(form);
 		if (!proof) return reviewFailure('proof_required');
 		await markClaimPaid(claimsEnvOf(event, login), actorOf(login), { claimId, revision: positiveInt(text(form, 'revision')) ?? 0, proof });
+		await scheduleClaimDelivery(event, login.db);
 		return { paid: { claimId } };
 	});
 }

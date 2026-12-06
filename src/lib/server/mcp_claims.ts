@@ -25,6 +25,7 @@ import {
 	listPoolClaims,
 	memberAccess,
 	postClaimMessage,
+	scheduleClaimDelivery,
 	submitClaim,
 	type ClaimActor,
 	type ClaimMessageRecord,
@@ -179,7 +180,7 @@ async function userName(env: ClaimsEnv, userId: string): Promise<string> {
 	return (await qOne<{ name: string }>(env.db, 'SELECT name FROM users WHERE id = ?1', [userId]))?.name ?? '';
 }
 
-async function submit(env: ClaimsEnv, actor: ClaimActor, args: Record<string, unknown>) {
+async function submit(event: RequestEvent, env: ClaimsEnv, actor: ClaimActor, args: Record<string, unknown>) {
 	only(args, ['amount_minor', 'purchase_date', 'description', 'event_note', 'receipt_filename', 'receipt_base64']);
 	if (!Number.isSafeInteger(args.amount_minor)) throw error(400, 'amount_minor must be an integer in minor units (100 minor = Rp 1).');
 	const fields = {
@@ -192,18 +193,20 @@ async function submit(env: ClaimsEnv, actor: ClaimActor, args: Record<string, un
 	const bytes = decodeReceipt(args.receipt_base64);
 	try {
 		const result = await submitClaim(env, actor, { ...fields, receipt: { bytes, filename } });
+		await scheduleClaimDelivery(event, env.db);
 		return { actorType: 'AI', onBehalfOf: await userName(env, actor.userId), claimId: result.claimId, status: 'waiting', duplicates: result.duplicates };
 	} catch (cause) {
 		return failure(cause);
 	}
 }
 
-async function comment(env: ClaimsEnv, actor: ClaimActor, args: Record<string, unknown>) {
+async function comment(event: RequestEvent, env: ClaimsEnv, actor: ClaimActor, args: Record<string, unknown>) {
 	only(args, ['id', 'body']);
 	const claimId = idArg(args);
 	const body = text(args.body, 'body', 20000);
 	try {
 		await postClaimMessage(env, actor, { claimId, body });
+		await scheduleClaimDelivery(event, env.db);
 		const posted = (await listClaimMessages(env, actor.userId, claimId)).filter((message) => message.authorUserId === actor.userId).at(-1);
 		if (!posted) throw error(409, 'The message was not recorded.');
 		// Attribution beyond the message's own actor_type; the message is already durable, so a failure here is logged, not retried.
@@ -230,8 +233,8 @@ export async function mcpClaims(event: RequestEvent, c: Credential, orgs: TxnCtx
 	try {
 		if (name === 'list_claims') return await listClaims(env, c, orgs, args);
 		if (name === 'claim_details') return await claimDetails(env, c, args);
-		if (name === 'submit_claim') return await submit(env, actor, args);
-		if (name === 'comment_on_claim') return await comment(env, actor, args);
+		if (name === 'submit_claim') return await submit(event, env, actor, args);
+		if (name === 'comment_on_claim') return await comment(event, env, actor, args);
 	} catch (cause) {
 		return failure(cause);
 	}
