@@ -7,6 +7,7 @@
 	import BrandMark from './BrandMark.svelte';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import { initials } from './list/helpers';
+	import * as m from '#lib/paraglide/messages.js';
 	import OrgAvatar from './OrgAvatar.svelte';
 
 	interface Props {
@@ -43,20 +44,20 @@
 			type="button"
 			aria-expanded={navOpen}
 			aria-controls="org-nav"
-			aria-label="Menu"
+			aria-label={m.topbar_menu()}
 			onclick={() => (navOpen = !navOpen)}
 		>
 			<Icon name={navOpen ? 'close' : 'menu'} />
 		</Button>
 	{/if}
-	<a class="brand" href="/orgs" inert={locked} aria-label="PocketTrail, all organizations">
+	<a class="brand" href="/orgs" inert={locked} aria-label={m.topbar_brand_label()}>
 		<BrandMark size={28} class="brand__mark" />
 		<span class="brand__text">PocketTrail</span>
 	</a>
 
 	{#if org}
 		<details class="menu" use:menu inert={locked}>
-			<summary class="menu__trigger menu__trigger--bordered" aria-label="Switch organization, current: {org.name}">
+			<summary class="menu__trigger menu__trigger--bordered" aria-label={m.topbar_switch_org({ name: org.name })}>
 				<OrgAvatar name={org.name} logoUrl={org.logoUrl} size={24} />
 				<span class="menu__label">{org.name}</span>
 				<Icon name="caret" size={14} class="caret" />
@@ -71,29 +72,29 @@
 						<OrgAvatar name={candidate.name} logoUrl={candidate.logoUrl} size={30} />
 						<span class="menu__org">
 							<span class="menu__label">{candidate.name}</span>
-							{#if candidate.role}<span class="menu__sub">{candidate.role + (candidate.slug === org.slug && !candidate.logoUrl ? ' · no logo yet' : '')}</span>{/if}
+							{#if candidate.role}<span class="menu__sub">{candidate.slug === org.slug && !candidate.logoUrl ? m.topbar_role_no_logo({ role: candidate.role }) : candidate.role}</span>{/if}
 						</span>
 						{#if candidate.slug === org.slug}<Icon name="check" size={16} class="icon--check" />{/if}
 					</a>
 				{/each}
 				<div class="menu__sep"></div>
 				{#if org.canManageLogo && !org.logoUrl}
-					<a class="menu__item" href="/org/{org.slug}/settings/organization"><Icon name="upload" size={16} />Add a logo for {org.name}</a>
+					<a class="menu__item" href="/org/{org.slug}/settings/organization"><Icon name="upload" size={16} />{m.topbar_add_logo({ name: org.name })}</a>
 				{/if}
-				<a class="menu__item" href="/orgs"><Icon name="inventory" size={16} />All organizations</a>
+				<a class="menu__item" href="/orgs"><Icon name="inventory" size={16} />{m.topbar_all_orgs()}</a>
 			</div>
 		</details>
 	{/if}
 
 	<span class="topbar__spacer"></span>
-	{#if org && canSearch}<form inert={locked} class="topbar-search" action="/org/{org.slug}/transactions" role="search"><SearchIcon size={16} /><input name="q" aria-label="Search transactions" placeholder="Search transactions…" /></form>{/if}
+	{#if org && canSearch}<form inert={locked} class="topbar-search" action="/org/{org.slug}/transactions" role="search"><SearchIcon size={16} /><input name="q" aria-label={m.topbar_search_label()} placeholder={m.topbar_search_placeholder()} /></form>{/if}
 
 	{#if org?.synthetic}
-		<Tooltip.Provider><Tooltip.Root><Tooltip.Trigger>{#snippet child({ props })}<span {...props} inert={locked} class="badge badge--info topbar__chip" role="status"><Icon name="info" size={12} /><span>Synthetic data</span></span>{/snippet}</Tooltip.Trigger><Tooltip.Content>Synthetic demo data, not real records</Tooltip.Content></Tooltip.Root></Tooltip.Provider>
+		<Tooltip.Provider><Tooltip.Root><Tooltip.Trigger>{#snippet child({ props })}<span {...props} inert={locked} class="badge badge--info topbar__chip" role="status"><Icon name="info" size={12} /><span>{m.topbar_synthetic()}</span></span>{/snippet}</Tooltip.Trigger><Tooltip.Content>{m.topbar_synthetic_tip()}</Tooltip.Content></Tooltip.Root></Tooltip.Provider>
 	{/if}
 
 	<details class="menu" use:menu inert={locked}>
-		<summary class="menu__trigger" aria-label="Account: {user.name}">
+		<summary class="menu__trigger" aria-label={m.topbar_account_label({ name: user.name })}>
 			<span class="avatar" aria-hidden="true">
 				{initials(user.name)}
 				{#if user.picture}
@@ -106,12 +107,13 @@
 				<strong>{user.name}</strong>
 				{#if user.email}<span>{user.email}</span>{/if}
 			</div>
+			<a class="menu__item" href="/account"><Icon name="user" size={16} />{m.topbar_profile()}</a>
 			{#if user.isPlatformAdmin}
-				<a class="menu__item" href="/platform"><Icon name="platform" size={16} />Platform admin</a>
+				<a class="menu__item" href="/platform"><Icon name="platform" size={16} />{m.topbar_platform_admin()}</a>
 			{/if}
 			<form method="POST" action="/logout" use:guard>
 				<input type="hidden" name="csrf_token" value={csrfToken} />
-				<Button class="menu__item" type="submit" variant="outline"><Icon name="logout" size={16} />Sign out</Button>
+				<Button class="menu__item" type="submit" variant="outline"><Icon name="logout" size={16} />{m.topbar_sign_out()}</Button>
 			</form>
 		</div>
 	</details>

@@ -1,13 +1,14 @@
 <script lang="ts">
 	// What PocketTrail promises, shown before sign-in. Plain facts, no numbers.
 	import Icon, { type IconName } from './Icon.svelte';
+	import * as m from '#lib/paraglide/messages.js';
 
 	let { class: className = '' }: { class?: string } = $props();
 
 	const points: Array<{ icon: IconName; title: string; text: string }> = [
-		{ icon: 'bank', title: 'Bank-backed ledger', text: 'Every entry comes from your bank statement, not from memory.' },
-		{ icon: 'receipt', title: 'Receipts on every expense', text: 'Each expense carries its receipt and the purpose it paid for.' },
-		{ icon: 'approve', title: 'Independent approval', text: 'Someone other than the spender approves every expense.' }
+		{ icon: 'bank', title: m.trust_bank_title(), text: m.trust_bank_text() },
+		{ icon: 'receipt', title: m.trust_receipts_title(), text: m.trust_receipts_text() },
+		{ icon: 'approve', title: m.trust_approval_title(), text: m.trust_approval_text() }
 	];
 </script>
 

@@ -4,7 +4,9 @@
 	// party); a blocked or slow script, or no JavaScript, shows a plain
 	// explanation with a reload button instead of an empty box. The button
 	// is always English (PRODUCT.md) and as wide as its column.
-	import { GIS_FALLBACK_MESSAGE, GIS_LOAD_TIMEOUT_MS, gisButtonWidth } from '#lib/gis.ts';
+	import { GIS_LOAD_TIMEOUT_MS, gisButtonWidth } from '#lib/gis.ts';
+	import * as m from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import Icon from './Icon.svelte';
 
 	interface Props {
@@ -100,7 +102,7 @@
 				size: 'large',
 				shape: 'rectangular',
 				text,
-				locale: 'en',
+				locale: getLocale(),
 				width: gisButtonWidth(target.getBoundingClientRect().width)
 			});
 			status = 'ready';
@@ -116,22 +118,22 @@
 		<div class="notice notice--warning gis-fallback" role="alert">
 			<Icon name="alert" size={16} />
 			<div>
-				<strong>Google sign-in couldn't load</strong>
-				<p>{GIS_FALLBACK_MESSAGE}</p>
-				<button type="button" class="btn btn--sm gsi__reload" onclick={() => location.reload()}><Icon name="refresh" size={16} />Reload page</button>
+				<strong>{m.gis_failed_title()}</strong>
+				<p>{m.gis_blocked_body()}</p>
+				<button type="button" class="btn btn--sm gsi__reload" onclick={() => location.reload()}><Icon name="refresh" size={16} />{m.gis_reload()}</button>
 			</div>
 		</div>
-		<p class="gsi__unavailable" aria-hidden="true">Google sign-in unavailable</p>
+		<p class="gsi__unavailable" aria-hidden="true">{m.gis_unavailable()}</p>
 	{/if}
 	<div class="gsi__host" class:gsi__host--loading={status === 'loading'} hidden={status === 'failed'} bind:this={host}>
-		{#if status === 'loading'}<span class="visually-hidden">Loading Google sign-in…</span>{/if}
+		{#if status === 'loading'}<span class="visually-hidden">{m.gis_loading()}</span>{/if}
 	</div>
 	<noscript>
 		<style>.gsi__host { display: none; }</style>
 		<div class="notice notice--warning gis-fallback">
 			<div>
-				<strong>Google sign-in needs JavaScript</strong>
-				<p>{GIS_FALLBACK_MESSAGE}</p>
+				<strong>{m.gis_needs_js_title()}</strong>
+				<p>{m.gis_blocked_body()}</p>
 			</div>
 		</div>
 	</noscript>

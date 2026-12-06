@@ -3,6 +3,7 @@
 	import * as Select from './ui/select';
 	import { enhanced } from '#lib/controls.svelte.ts';
 	import SettingsIcon, { type SettingsIconName } from './settings/SettingsIcon.svelte';
+	import * as m from '#lib/paraglide/messages.js';
 
 	export type SettingsSection =
 		| 'overview'
@@ -37,15 +38,15 @@
 	const items = $derived(
 		(
 			[
-				{ key: 'overview', label: 'Overview', href: `/org/${slug}/settings`, icon: 'settings', show: true },
-				{ key: 'organization', label: 'Organization', href: `/org/${slug}/settings/organization`, icon: 'org', show: can.organization ?? false },
-				{ key: 'pockets', label: 'Pockets', href: `/org/${slug}/settings/pockets`, icon: 'pocket', show: true },
-				{ key: 'routing', label: 'Routing', href: `/org/${slug}/settings/routing`, icon: 'routing', show: can.mappings || can.roles },
-				{ key: 'people', label: 'People', href: `/org/${slug}/settings/people`, icon: 'people', show: can.members },
-				{ key: 'roles', label: 'Roles', href: `/org/${slug}/settings/roles`, icon: 'shield', show: can.roles },
-				{ key: 'notifications', label: 'Notifications', href: `/org/${slug}/settings/notifications`, icon: 'bell', show: can.notifications },
-				{ key: 'email-history', label: 'Email history', href: `/org/${slug}/settings/email-history`, icon: 'mail', show: can.emailHistory ?? false },
-				{ key: 'ai-clients', label: 'AI clients', href: `/org/${slug}/settings/ai-clients`, icon: 'plug', show: can.aiClients ?? false }
+				{ key: 'overview', label: m.settings_nav_overview(), href: `/org/${slug}/settings`, icon: 'settings', show: true },
+				{ key: 'organization', label: m.settings_nav_organization(), href: `/org/${slug}/settings/organization`, icon: 'org', show: can.organization ?? false },
+				{ key: 'pockets', label: m.settings_nav_pockets(), href: `/org/${slug}/settings/pockets`, icon: 'pocket', show: true },
+				{ key: 'routing', label: m.settings_nav_routing(), href: `/org/${slug}/settings/routing`, icon: 'routing', show: can.mappings || can.roles },
+				{ key: 'people', label: m.settings_nav_people(), href: `/org/${slug}/settings/people`, icon: 'people', show: can.members },
+				{ key: 'roles', label: m.settings_nav_roles(), href: `/org/${slug}/settings/roles`, icon: 'shield', show: can.roles },
+				{ key: 'notifications', label: m.settings_nav_notifications(), href: `/org/${slug}/settings/notifications`, icon: 'bell', show: can.notifications },
+				{ key: 'email-history', label: m.settings_nav_email_history(), href: `/org/${slug}/settings/email-history`, icon: 'mail', show: can.emailHistory ?? false },
+				{ key: 'ai-clients', label: m.settings_nav_ai_clients(), href: `/org/${slug}/settings/ai-clients`, icon: 'plug', show: can.aiClients ?? false }
 			] satisfies Array<{ key: SettingsSection; label: string; href: string; icon: SettingsIconName; show: boolean }>
 		).filter((item) => item.show)
 	);
@@ -85,10 +86,10 @@
 </script>
 
 {#if isChild}
-	<nav class="settings-mobile-nav" aria-label="Settings navigation">
+	<nav class="settings-mobile-nav" aria-label={m.settings_nav_mobile_label()}>
 		<a class="settings-back" href="/org/{slug}/settings">
 			<SettingsIcon name="back" size={16} />
-			<span>Settings</span>
+			<span>{m.nav_settings()}</span>
 		</a>
 		{#if enhanced.on}
 			<div class="settings-picker">
@@ -100,9 +101,9 @@
 				>
 					<Select.Trigger
 						class="settings-picker__trigger"
-						aria-label="Jump to settings section"
+						aria-label={m.settings_nav_jump_label()}
 					>
-						{currentItem?.label ?? 'Settings'}
+						{currentItem?.label ?? m.nav_settings()}
 					</Select.Trigger>
 					<Select.Content>
 						{#each childItems as item (item.key)}
@@ -118,7 +119,7 @@
 <nav
 	class="tabs settings-tabs"
 	class:settings-tabs--desktop-only={enhanced.on || !isChild}
-	aria-label="Settings sections"
+	aria-label={m.settings_nav_sections_label()}
 	use:tabs={current}
 >
 	{#each items as item (item.key)}

@@ -7,6 +7,7 @@
 	import Icon, { type IconName } from './Icon.svelte';
 	import Topbar from './Topbar.svelte';
 	import OrgAvatar from './OrgAvatar.svelte';
+	import * as m from '#lib/paraglide/messages.js';
 
 	interface Props {
 		user: { id: string; name: string; email: string; picture: string | null; isPlatformAdmin: boolean };
@@ -59,12 +60,12 @@
 	}
 
 	const nav: Array<{ key: string; label: string; path: string; icon: IconName }> = [
-		{ key: 'actions', label: 'My work', path: 'actions', icon: 'actions' },
-		{ key: 'transactions', label: 'Ledger', path: 'transactions', icon: 'ledger' },
-		{ key: 'purposes', label: 'Purposes', path: 'purposes', icon: 'tag' },
-		{ key: 'imports', label: 'Imports', path: 'imports', icon: 'imports' },
-		{ key: 'inventory', label: 'Inventory', path: 'inventory', icon: 'inventory' },
-		{ key: 'settings', label: 'Settings', path: 'settings', icon: 'settings' }
+		{ key: 'actions', label: m.nav_my_work(), path: 'actions', icon: 'actions' },
+		{ key: 'transactions', label: m.nav_ledger(), path: 'transactions', icon: 'ledger' },
+		{ key: 'purposes', label: m.nav_purposes(), path: 'purposes', icon: 'tag' },
+		{ key: 'imports', label: m.nav_imports(), path: 'imports', icon: 'imports' },
+		{ key: 'inventory', label: m.nav_inventory(), path: 'inventory', icon: 'inventory' },
+		{ key: 'settings', label: m.nav_settings(), path: 'settings', icon: 'settings' }
 	];
 </script>
 
@@ -85,14 +86,14 @@
 		<nav
 			class="sidebar"
 			id="org-nav"
-			aria-label="Organization"
+			aria-label={m.nav_label_organization()}
 			inert={narrow && !navOpen}
 			data-open={navOpen ? 'true' : undefined}
 		>
 			{#each nav.filter((item) => item.key === 'actions'
 				? access.actions ?? access.finance
 				: item.key === 'inventory' ? access.inventory : access.finance) as item (item.key)}
-				{#if item.key === 'settings'}<span class="sidebar__section">Organization</span>{/if}
+				{#if item.key === 'settings'}<span class="sidebar__section">{m.nav_section_organization()}</span>{/if}
 				<Tooltip.Provider>
 					<Tooltip.Root>
 						<Tooltip.Trigger>
@@ -105,7 +106,7 @@
 					<Icon name={item.icon} /><span class="sidebar__label">{item.label}</span>{#if item.key === 'actions' && page.data.myWorkCount}<span class="count">{page.data.myWorkCount}</span>{/if}
 				</a>{/snippet}</Tooltip.Trigger><Tooltip.Content>{item.label}</Tooltip.Content></Tooltip.Root></Tooltip.Provider>
 			{/each}
-			<div class="sidebar__org" role="group" aria-label="Current organization: {org.name}">
+			<div class="sidebar__org" role="group" aria-label={m.nav_current_org({ name: org.name })}>
 				<OrgAvatar name={org.name} logoUrl={org.logoUrl} size={36} />
 				<span class="sidebar__org-text">
 					<strong>{org.name}</strong>
@@ -119,7 +120,7 @@
 				class="scrim"
 				type="button"
 				tabindex={-1}
-				aria-label="Close menu"
+				aria-label={m.nav_close_menu()}
 				onclick={() => {
 					navOpen = false;
 					menuTrigger()?.focus();
@@ -135,14 +136,14 @@
 		><div class="main__inner">
 					{@render children()}</div></main>
 	</div>
-	<nav class="bottom-nav" aria-label="Quick navigation">
-		{#if access.actions ?? access.finance}<a inert={drawerOpen} href="/org/{org.slug}/actions" aria-current={active === 'actions' ? 'page' : undefined}><Icon name="actions" /><span>My work {#if page.data.myWorkCount}<span class="count">{page.data.myWorkCount}</span>{/if}</span></a>{/if}
-		{#if access.finance}<a inert={drawerOpen} href="/org/{org.slug}/transactions" aria-current={active === 'transactions' ? 'page' : undefined}><Icon name="ledger" /><span>Ledger</span></a>
-		{#if access.document}<a inert={drawerOpen} class="bottom-nav__add" href="/org/{org.slug}/transactions/new" aria-label="Record a movement"><Icon name="plus" size={20} /><span>Add</span></a>{/if}
-		<a inert={drawerOpen} href="/org/{org.slug}/purposes" aria-current={active === 'purposes' ? 'page' : undefined}><Icon name="tag" /><span>Purposes</span></a>{/if}
-		<button id="bottom-more" type="button" aria-expanded={navOpen} aria-controls="org-nav" onclick={() => navOpen = !navOpen}><Icon name="menu" /><span>More</span></button>
+	<nav class="bottom-nav" aria-label={m.nav_quick_label()}>
+		{#if access.actions ?? access.finance}<a inert={drawerOpen} href="/org/{org.slug}/actions" aria-current={active === 'actions' ? 'page' : undefined}><Icon name="actions" /><span>{m.nav_my_work()} {#if page.data.myWorkCount}<span class="count">{page.data.myWorkCount}</span>{/if}</span></a>{/if}
+		{#if access.finance}<a inert={drawerOpen} href="/org/{org.slug}/transactions" aria-current={active === 'transactions' ? 'page' : undefined}><Icon name="ledger" /><span>{m.nav_ledger()}</span></a>
+		{#if access.document}<a inert={drawerOpen} class="bottom-nav__add" href="/org/{org.slug}/transactions/new" aria-label={m.nav_record_movement()}><Icon name="plus" size={20} /><span>{m.nav_add()}</span></a>{/if}
+		<a inert={drawerOpen} href="/org/{org.slug}/purposes" aria-current={active === 'purposes' ? 'page' : undefined}><Icon name="tag" /><span>{m.nav_purposes()}</span></a>{/if}
+		<button id="bottom-more" type="button" aria-expanded={navOpen} aria-controls="org-nav" onclick={() => navOpen = !navOpen}><Icon name="menu" /><span>{m.nav_more()}</span></button>
 	</nav>
-	<noscript><nav class="nojs-org-nav" aria-label="Organization navigation">{#if access.finance}<a href="/org/{org.slug}/imports">Imports</a> <a href="/org/{org.slug}/settings">Settings</a> {/if}{#if access.inventory}<a href="/org/{org.slug}/inventory">Inventory</a>{/if}</nav></noscript>
+	<noscript><nav class="nojs-org-nav" aria-label={m.nav_nojs_label()}>{#if access.finance}<a href="/org/{org.slug}/imports">{m.nav_imports()}</a> <a href="/org/{org.slug}/settings">{m.nav_settings()}</a> {/if}{#if access.inventory}<a href="/org/{org.slug}/inventory">{m.nav_inventory()}</a>{/if}</nav></noscript>
 </div>
 
 <style>

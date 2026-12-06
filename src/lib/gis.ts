@@ -9,9 +9,5 @@ export function gisButtonWidth(containerWidth: number): number {
 	return Math.min(GIS_MAX_WIDTH, Math.max(GIS_MIN_WIDTH, Math.floor(containerWidth)));
 }
 
-/** Shown when the Google script is blocked, offline or JavaScript is off. */
-export const GIS_FALLBACK_MESSAGE =
-	'Your browser or a content blocker stopped accounts.google.com. Allow it, or turn off the blocker for this site, then reload.';
-
 /** How long to wait for the script before treating it as failed. */
 export const GIS_LOAD_TIMEOUT_MS = 10_000;

@@ -6,66 +6,67 @@
 	import Notice from '#lib/components/Notice.svelte';
 	import TrustPoints from '#lib/components/TrustPoints.svelte';
 	import { submit } from '#lib/forms.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
 	// Never an organization name here: this page is public, whatever the URL says.
 	const heading = $derived(
-		data.notice === 'signed-out' ? 'Sign in again' : data.notice || data.returnPageName ? 'Sign in to continue' : 'Welcome to PocketTrail'
+		data.notice === 'signed-out' ? m.login_heading_again() : data.notice || data.returnPageName ? m.login_heading_continue() : m.login_heading_welcome()
 	);
 	const showLede = $derived(!data.notice && !data.returnPageName);
 </script>
 
 <svelte:head>
-	<title>Sign in · PocketTrail</title>
+	<title>{m.login_tab_title()} · PocketTrail</title>
 </svelte:head>
 
 <AuthFrame>
 	{#if data.notice === 'expired'}
 		<Notice tone="info">
-			<strong class="auth-notice-title">Your session expired</strong>
+			<strong class="auth-notice-title">{m.login_notice_expired_title()}</strong>
 			{#if data.returnPageName}
-				Sign in again to return to {data.returnPageName}.
+				{m.login_notice_expired_return({ pageName: data.returnPageName })}
 			{:else}
-				For your security you're signed out after a while. Sign in again to continue.
+				{m.login_notice_expired_plain()}
 			{/if}
 		</Notice>
 	{:else if data.notice === 'signed-out'}
 		<Notice tone="success">
-			<strong class="auth-notice-title">You've signed out of PocketTrail</strong>
-			On a shared computer, also sign out of your Google account.
+			<strong class="auth-notice-title">{m.login_notice_signed_out_title()}</strong>
+			{m.login_notice_signed_out_body()}
 		</Notice>
 	{:else if data.notice === 'google-failed'}
 		<Notice tone="danger">
-			<strong class="auth-notice-title">Google couldn't confirm your sign-in</strong>
-			Try again, or use a different browser.
+			<strong class="auth-notice-title">{m.login_notice_google_failed_title()}</strong>
+			{m.login_notice_google_failed_body()}
 		</Notice>
 	{:else if data.notice === 'retry'}
 		<Notice tone="info">
-			<strong class="auth-notice-title">The sign-in page timed out</strong>
-			Nothing happened yet. Try again.
+			<strong class="auth-notice-title">{m.login_notice_retry_title()}</strong>
+			{m.login_notice_retry_body()}
 		</Notice>
 	{:else if data.returnPageName}
-		<Notice tone="info">Sign in to open {data.returnPageName}. You'll go straight there.</Notice>
+		<Notice tone="info">{m.login_notice_return({ pageName: data.returnPageName })}</Notice>
 	{/if}
 
-	<p class="eyebrow">Sign in</p>
+	<p class="eyebrow">{m.login_eyebrow()}</p>
 	<h1>{heading}</h1>
 	{#if showLede}
-		<p class="auth-lede">See your community's ledger, document expenses and review approvals. Access is by invitation.</p>
+		<p class="auth-lede">{m.login_lede()}</p>
 	{/if}
 
 	{#if data.googleConfigured}
 		<GoogleSignIn clientId={data.googleClientId} csrfToken={data.csrfToken} />
-		<p class="auth-hint">Use the Google account your organization invited.</p>
+		<p class="auth-hint">{m.login_hint_google_account()}</p>
 	{:else}
-		<Notice tone="warning">Google sign-in isn't set up on this server yet.</Notice>
+		<Notice tone="warning">{m.login_google_not_configured()}</Notice>
 	{/if}
 
 	{#if data.devLoginEnabled}
 		<section class="dev-fixtures" aria-labelledby="fixtures-heading">
-			<p class="eyebrow" id="fixtures-heading"><Icon name="user" size={14} />Local fixtures · loopback only</p>
+			<p class="eyebrow" id="fixtures-heading"><Icon name="user" size={14} />{m.login_fixtures_eyebrow()}</p>
 			<ul class="rows">
 				{#each data.users as user (user.id)}
 					<li>
@@ -85,5 +86,5 @@
 
 	<hr class="auth-rule" />
 	<TrustPoints class="auth-mobile-only" />
-	<p class="auth-aside"><Icon name="lock" size={14} />New here? You can't sign up. Ask your organization's organizers to invite your email.</p>
+	<p class="auth-aside"><Icon name="lock" size={14} />{m.login_new_here()}</p>
 </AuthFrame>
