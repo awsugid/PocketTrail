@@ -577,3 +577,28 @@ Still open:
 - Pool listing and the org queue throw `forbidden` for non-viewers; single-claim lookups return null/`not_found`
   (uniform 404). Boundary mapping (`claimRecord`, `claimFileRecord`, `claimMessageRecord`, `claimEventRecord`,
   `poolClaim`) is in `records.ts` and `pool.ts`; `PoolClaim`'s key set is pinned by a test.
+
+## 10. As built: package D (MCP claim tools)
+
+`src/lib/server/mcp_claims.ts` (adapter), contract entries in `mcp_contract.ts`, tests in `tests/mcp_contract.test.ts`
+(multi-organization, legacy, static; plus scope, size-limit and limitation tests). Documented in [docs/mcp.md](../mcp.md#reimbursement-claims).
+Deviations from §3.9, each deliberate:
+
+- **Payout visibility is the owning organization's approvers**, as §3.9 says, not every `ViewTransactions` member
+  (the web page shows members more). The claimant sees their own. Account numbers are `accountNumberMasked`
+  (`•••• 7890`), never full.
+- **`list_claims` filters:** `status` and `limit` only; `mine` and `organizations` are filtered, the pool is always
+  waiting. Pool items are the web `PoolClaim` verbatim (including `revision`, `isOwn`, `ignored`).
+- **`claim_details` events carry no `details`** (free-form JSON per action); a claimant sees other actors' names
+  as null, like the web page. A claimant's `claim` never carries the owning organization's id or the purpose.
+- **Claim tools take no `org` argument** (`orgParam: false` in the contract) and are **user-wide only**
+  (`userWide: true`): a legacy org-bound grant or static credential never sees them (ADR 0005).
+- **Scopes are opt-in:** the 401 challenge still lists the five finance scopes; `scopes_supported` lists all seven.
+- **No per-grant rate limit** on `submit_claim` (§3.9 floated one): consent plus the 10-open-claims cap only.
+- **Request size:** `/mcp` accepts up to ~7 MB bodies for connections with `claims:write` (base64 receipt);
+  everyone else keeps 16 KB. Receipts are decoded and validated with the claim file helpers (`validateClaimUpload`).
+- **`comment_on_claim` audit:** the message row records `actor_type='AI'`; an `audit_events` row
+  (`ai.mcp.claim_comment`) is added after the post by the adapter (the thread service writes none), best-effort.
+- **Reads fail closed on attribution** like the finance reads: one `ai.mcp.read` audit row per call (`org_id` NULL for
+  own and pool data, plus one per organization listed).
+- Known limitation unchanged: claimant-only users cannot connect (§3.9, ADR 0012).

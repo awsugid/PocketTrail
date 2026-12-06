@@ -82,8 +82,8 @@ organization ([ADR 0009](0009-pre-auth-privacy-and-return-paths.md)).
   that is the accepted price of telling same-name claimants apart.
 - A new claim reaches every approver in every organization by email; the per-user opt-out, dedup and daily
   cap are what keep that from becoming a spam amplifier.
-- MCP needs a pool-aware scope; user-wide grants are anchored to one organization today
-  (`mcp_grants.org_id NOT NULL`), so a claimant with no membership cannot connect an MCP client until that
-  changes (see the plan).
+- MCP has pool-aware `claims:read` / `claims:write` scopes ([docs/mcp.md](../mcp.md#reimbursement-claims));
+  user-wide grants are anchored to one organization today (`mcp_grants.org_id NOT NULL`), so a claimant with
+  no membership cannot connect an MCP client until that changes (see the plan).
 - Turnstile adds a public site key in `wrangler.toml` and a secret in the dashboard
   ([ADR 0007](0007-config-secrets-and-additive-migrations.md)); local development uses Cloudflare's test keys.

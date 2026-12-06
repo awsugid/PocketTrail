@@ -53,10 +53,63 @@ results uses the output names below.
 | `set_income_notes` | `income:write` | new `revision` |
 | `allocate_transaction` | `purposes:write` | new `revision` |
 | `set_transaction_tag` | `tags:write` | new `revision` |
+| `list_claims` | `claims:read` | `mine[]`, `pool[]` (redacted), `organizations[]` (`org`, `claims[]`) — see [Reimbursement claims](#reimbursement-claims) |
+| `claim_details` | `claims:read` | one claim shaped by your role (`pool_reviewer` / `claimant` / `owner`) |
+| `submit_claim` | `claims:write` | `claimId`, `status`, `duplicates` |
+| `comment_on_claim` | `claims:write` | the posted `message` |
 
 A legacy static credential (no user, one organization) only has `finance_summary` and `transaction_details`,
 with **unwrapped** summary/detail objects (no `org`, no `organizations`); its schemas are the contract's
 `staticOutput`.
+
+## Reimbursement claims
+
+Four tools expose [reimbursement claims](../CONTEXT.md) (plan: [docs/plans/reimbursement-claims.md](plans/reimbursement-claims.md),
+ADR [0012](adr/0012-cross-org-claim-pool.md)). They call the claim services in `src/lib/server/claims/`; no rule is
+re-implemented in the MCP layer (`src/lib/server/mcp_claims.ts`). Every call is attributed to AI
+(`claim_events.actor_type`, `claim_messages.actor_type`, `audit_events` with the OAuth client id).
+
+**Scopes.** `claims:read` (`list_claims`, `claim_details`) and `claims:write` (`submit_claim`,
+`comment_on_claim`). They are separate from the finance scopes, shown on the consent screen, and **opt-in**:
+a grant only carries the scopes it was consented with, so existing grants never gain a claim tool, and the 401
+challenge (`WWW-Authenticate`) still asks only for the five finance scopes. `scopes_supported` lists all seven.
+A client configured in `MCP_OAUTH_CLIENTS` must have the claim scopes added to its `scopes` before it can request
+them; clients identified by a metadata URL may request any supported scope.
+
+**Who gets them.** Only user-wide connections (`all_orgs` grants). A legacy org-bound grant (ADR 0005) and a static
+credential never see them, whatever scopes they carry. They take no `org` argument: claims are authorized per
+user, not per organization record.
+
+| Tool | Behaviour |
+| --- | --- |
+| `list_claims` | `mine` (your claims, newest first; `orgName` once an organization owns the claim), `pool` (waiting pooled claims, oldest first; empty unless you may approve expenses in some organization), `organizations` (claims owned by each organization where you may view transactions). Optional `status` filters `mine` and `organizations` (the pool is always waiting); optional `limit` (1–200, default 50) applies to each section. |
+| `claim_details` | `role: 'pool_reviewer'` gets only the redacted pool projection in `pool`; `'claimant'` gets own claim, files, thread, history without reviewers' identities and own payout details; `'owner'` (member of the owning organization) also gets the claimant's `email`, the `purpose`, and masked payout details **only if you may approve expenses there**. A claim you may not see is `Claim not found.` |
+| `submit_claim` | Files a claim for yourself in the pool. Input: `amount_minor`, `purchase_date`, `description`, optional `event_note`, `receipt_filename`, `receipt_base64`. Payout details come from the profile and must already be saved (`/account`). No Turnstile: the OAuth consent is the human check and the 10-open-claims cap limits abuse. Not idempotent. |
+| `comment_on_claim` | Posts on the claim thread (claimant, or an owning-organization member who may view transactions) while an organization owns the claim and until it is closed. |
+
+There is **no** tool to approve, decline, request changes on, pay or link a claim: reviewers decide in the web
+app. `approve_expense` / `request_expense_changes` remain per whole expense.
+
+**Redaction.** A `pool` item has exactly the keys of the web pool projection (`poolClaim` in `claims/pool.ts`;
+the key set is pinned in `tests/claims_access.test.ts` and compared in `tests/mcp_contract.test.ts`): claimant
+`name`, `avatarUrl`, `emailDomain`, `approvedClaimCount`, amount, date, description, note, `receipt`,
+duplicate warning, instants. Never the full email, bank details, thread, file name or organization. Bank details
+elsewhere are `accountNumberMasked` (`•••• 7890`). `receipt.url` and `files[].url` are web paths that open in a
+browser while signed in; MCP cannot download receipts.
+
+**Receipt upload.** `receipt_base64` is standard base64 (no `data:` prefix) of a PDF, PNG, JPEG or WEBP, at most
+5 MB decoded; the type is checked by content (magic bytes), not by name. This is the one tool whose request is
+large: the `/mcp` body limit is 16 KB, raised to about 7 MB only for connections that carry `claims:write`.
+
+**Known limitation: claimant-only users cannot connect.** `mcp_grants.org_id` is `NOT NULL` and the consent
+flow anchors every grant to a membership, so a user who is only a claimant (no organization) cannot authorize an
+MCP client. Members of an organization can (and then act as claimants for their own claims). Lifting this needs a
+non-additive grants change (ADR 0007) and is deferred.
+
+### Additions (claims)
+
+- `claims:read`, `claims:write` scopes; tools `list_claims`, `claim_details`, `submit_claim`, `comment_on_claim`.
+- `tools/list` entries may now omit the optional `org` argument (claim tools).
 
 ## Breaking changes to output field names
 

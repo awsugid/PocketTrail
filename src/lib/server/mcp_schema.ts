@@ -42,10 +42,10 @@ export const s = {
 			`string${minLength !== undefined ? ` (min ${minLength})` : ''}${maxLength !== undefined ? ` (max ${maxLength})` : ''}`);
 	},
 	/** Integer. Used for ids, counts and (by convention, named `…Minor`) money in minor units. */
-	int: (opts: { description?: string; minimum?: number } = {}): Schema<number> => {
-		const { description, minimum } = opts;
-		return leaf<number>({ type: 'integer', ...(minimum !== undefined ? { minimum } : {}), ...(description ? { description } : {}) },
-			(v) => Number.isSafeInteger(v) && (minimum === undefined || (v as number) >= minimum), `integer${minimum !== undefined ? ` >= ${minimum}` : ''}`);
+	int: (opts: { description?: string; minimum?: number; maximum?: number } = {}): Schema<number> => {
+		const { description, minimum, maximum } = opts;
+		return leaf<number>({ type: 'integer', ...(minimum !== undefined ? { minimum } : {}), ...(maximum !== undefined ? { maximum } : {}), ...(description ? { description } : {}) },
+			(v) => Number.isSafeInteger(v) && (minimum === undefined || (v as number) >= minimum) && (maximum === undefined || (v as number) <= maximum), `integer${minimum !== undefined ? ` >= ${minimum}` : ''}${maximum !== undefined ? ` <= ${maximum}` : ''}`);
 	},
 	boolean: (): Schema<boolean> => leaf<boolean>({ type: 'boolean' }, (v) => typeof v === 'boolean', 'boolean'),
 	/** ISO-8601 UTC instant, e.g. `2026-01-31T09:05:00.000Z`. Field names end in `At`. */

@@ -27,6 +27,16 @@ describe('AI-client consent wording', () => {
 		expect(CONSENT_NEVER).toContain('Move money or make payments');
 	});
 
+	it('words the claim scopes: read the pool redacted, submit and comment, never decide or pay', () => {
+		const [read, write] = scopeLabels(['claims:write', 'claims:read']);
+		expect(read).toMatch(/Read reimbursement claims/);
+		expect(read).toMatch(/without claimants' emails or bank details/);
+		expect(write).toMatch(/Submit reimbursement claims/);
+		expect(write).toMatch(/cannot approve, decline or pay/);
+		expect(scopeLabels(['finance:read', 'claims:read'])).toHaveLength(2);
+		expect(CONSENT_NEVER).toContain('Approve, decline or pay reimbursement claims');
+	});
+
 	it('renders the consent page inside the branded frame with the skip-link target and a guarded form', () => {
 		const page = readFileSync(new URL('../src/routes/oauth/authorize/+page.svelte', import.meta.url), 'utf8');
 		const frame = readFileSync(new URL('../src/lib/components/AuthFrame.svelte', import.meta.url), 'utf8');

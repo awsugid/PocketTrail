@@ -4,7 +4,9 @@ import { bindings, requireMember, requireLogin, type CtxEvent, type TenantContex
 import { userTenantContexts } from './cross_org_work';
 import { hashToken, encodeToken } from './tokens';
 import { qAll, qOne, nowMs } from './db';
-export const MCP_SCOPES=['finance:read','purposes:read','income:write','tags:write','purposes:write'] as const;
+export const MCP_SCOPES=['finance:read','purposes:read','income:write','tags:write','purposes:write','claims:read','claims:write'] as const;
+/** What the 401 challenge asks for: the finance scopes. Reimbursement-claim scopes are opt-in (advertised in `scopes_supported`, requested explicitly), so a client following the challenge never asks for them by accident. */
+export const MCP_CHALLENGE_SCOPES=MCP_SCOPES.filter(scope=>!scope.startsWith('claims:'));
 export interface OAuthClient {clientId:string;name:string;redirectUris:string[];scopes:string[]}
 export function oauthClients(config:string|undefined):OAuthClient[]{
  // Private administrator trust config: all callbacks under one client ID must

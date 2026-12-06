@@ -8,17 +8,21 @@
 import { describe, it, expect } from 'vitest';
 import { POST } from '../src/routes/mcp/+server';
 import { mcpMessage, type Credential } from '../src/lib/server/mcp';
-import { TOOLS, READ_TOOLS, WRITE_TOOLS, toolByName } from '../src/lib/server/mcp_contract';
+import { TOOLS, READ_TOOLS, WRITE_TOOLS, RECEIPT_BASE64_MAX_LENGTH, toolByName } from '../src/lib/server/mcp_contract';
 import { s, validate, type Schema } from '../src/lib/server/mcp_schema';
 import { hashToken } from '../src/lib/server/tokens';
+import { listPoolClaims } from '../src/lib/server/claims';
+import { fakeBucket } from './helpers/claims_world';
 import { testDatabase } from './helpers/sqlite';
 
-const SCOPES = ['finance:read', 'purposes:read', 'income:write', 'tags:write', 'purposes:write'];
+const FINANCE_SCOPES = ['finance:read', 'purposes:read', 'income:write', 'tags:write', 'purposes:write'];
+const SCOPES = [...FINANCE_SCOPES, 'claims:read', 'claims:write'];
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
 
 async function setup() {
 	const { db } = testDatabase(), url = new URL('https://finance.example.test/mcp');
-	const env = { DB: db, APP_ORIGIN: 'https://finance.example.test', SECRET_SESSION_KEY: 'test-session-key-with-at-least-32-characters', MCP_OAUTH_CLIENTS: JSON.stringify([{ clientId: 'AI', name: 'Test', redirectUris: ['https://client.example.test/callback'], scopes: SCOPES }]) };
+	const { bucket, objects } = fakeBucket();
+	const env = { DB: db, DOCUMENTS: bucket, APP_ORIGIN: 'https://finance.example.test', SECRET_SESSION_KEY: 'test-session-key-with-at-least-32-characters', MCP_OAUTH_CLIENTS: JSON.stringify([{ clientId: 'AI', name: 'Test', redirectUris: ['https://client.example.test/callback'], scopes: SCOPES }]) };
 	const T0 = Date.parse('2026-01-05T03:00:00Z');
 	const sql = [
 		"INSERT INTO users(id,email,name,created_at) VALUES('u','u@example.test','User',0),('x','x@example.test','Other',0)",
@@ -43,15 +47,36 @@ async function setup() {
 		`INSERT INTO purpose_audit(id,org_id,purpose_id,actor_membership_id,action,details,created_at) VALUES(1,1,1,1,'created','{}',${T0})`,
 		`INSERT INTO documents(id,org_id,kind,r2_key,filename,content_type,size_bytes,note,uploaded_by_membership_id,created_at,purpose_id) VALUES(1,1,'evidence','k1','receipt.pdf','application/pdf',1234,'Receipt',1,${T0},1)`,
 		`INSERT INTO expense_review_requests(id,org_id,transaction_id,revision,requested_at,requested_by_membership_id) VALUES('rq1',1,1,0,${T0},6)`,
-		`INSERT INTO mcp_grants(id,user_id,org_id,client_id,scope,scope_json,created_at,all_orgs) VALUES('gAll','u',1,'AI','${SCOPES.join(' ')}','${JSON.stringify(SCOPES)}',${Date.now()},1),('gLegacy','u',2,'AI','${SCOPES.join(' ')}','${JSON.stringify(SCOPES)}',${Date.now()},0)`
+		// reimbursement claims: 1 x pool; 2 u pool (own); 3 x alpha approved (u approves there); 4 x beta waiting, 5 x beta approved (u is a plain Member in beta);
+		// 6 u's own claim in beta, approved
+		"UPDATE users SET picture='https://lh3.googleusercontent.com/a/x' WHERE id='x'",
+		"UPDATE users SET payout_bank_name='BCA',payout_account_number='1234567890',payout_account_holder='User Holder',payout_updated_at=0 WHERE id='u'",
+		"UPDATE users SET payout_bank_name='BNI',payout_account_number='9876543210',payout_account_holder='X Holder',payout_updated_at=0 WHERE id='x'",
+		`INSERT INTO claims(id,claimant_user_id,amount_minor,purchase_date,description,event_note,status,org_id,decided_by_membership_id,decided_at,decision_note,payout_bank_name,payout_account_number,payout_account_holder,submitted_at,expires_at,created_at,updated_at) VALUES
+		 (1,'x',12500,'2026-01-04','Printer paper','Meetup Januari','waiting',NULL,NULL,NULL,'',NULL,NULL,NULL,${T0},${T0 + 2592000000},${T0},${T0}),
+		 (2,'u',8000,'2026-01-03','Taxi','','waiting',NULL,NULL,NULL,'',NULL,NULL,NULL,${T0 + 1000},${T0 + 2592001000},${T0},${T0}),
+		 (3,'x',30000,'2026-01-02','Banner','Workshop','approved',1,1,${T0 + 5000},'',  'BNI','9876543210','X Holder',${T0 + 2000},NULL,${T0},${T0}),
+		 (4,'x',7000,'2026-01-02','Snacks','','waiting',2,NULL,NULL,'',NULL,NULL,NULL,${T0 + 3000},NULL,${T0},${T0}),
+		 (5,'x',9000,'2026-01-01','Stickers','','approved',2,2,${T0 + 6000},'Thanks','BNI','9876543210','X Holder',${T0 + 4000},NULL,${T0},${T0}),
+		 (6,'u',4000,'2025-12-30','Parking','','approved',2,5,${T0 + 7000},'OK','BCA','1234567890','User Holder',${T0 + 5000},NULL,${T0},${T0})`,
+		`INSERT INTO claim_files(id,claim_id,kind,r2_key,sha256,filename,content_type,size_bytes,uploaded_by_user_id,created_at) VALUES
+		 (1,1,'receipt','claims/1/k1','${'1'.repeat(64)}','paper.jpg','image/jpeg',64,'x',${T0}),(2,2,'receipt','claims/2/k2','${'2'.repeat(64)}','taxi.pdf','application/pdf',64,'u',${T0}),
+		 (3,3,'receipt','claims/3/k3','${'3'.repeat(64)}','banner.png','image/png',64,'x',${T0}),(4,5,'receipt','claims/5/k5','${'5'.repeat(64)}','stickers.jpg','image/jpeg',64,'x',${T0}),(5,6,'receipt','claims/6/k6','${'6'.repeat(64)}','parking.jpg','image/jpeg',64,'u',${T0})`,
+		`INSERT INTO claim_messages(id,claim_id,author_user_id,author_membership_id,body_md,actor_type,created_at) VALUES(1,3,'x',NULL,'Receipt is the blue one',  'human',${T0 + 1000}),(2,3,'u',1,'Approved, will transfer','human',${T0 + 2000})`,
+		`INSERT INTO claim_events(id,claim_id,actor_user_id,org_id,action,previous_status,new_status,details,actor_type,created_at) VALUES
+		 (1,3,'x',NULL,'submitted',NULL,'waiting','{}','human',${T0}),(2,3,'u',1,'approved','waiting','approved','{"purposeId":9}','human',${T0 + 5000}),(3,6,'u',NULL,'submitted',NULL,'waiting','{}','human',${T0}),(4,6,'x',2,'approved','waiting','approved','{}','human',${T0 + 7000})`,
+		`INSERT INTO mcp_grants(id,user_id,org_id,client_id,scope,scope_json,created_at,all_orgs) VALUES('gAll','u',1,'AI','${SCOPES.join(' ')}','${JSON.stringify(SCOPES)}',${Date.now()},1),('gLegacy','u',2,'AI','${SCOPES.join(' ')}','${JSON.stringify(SCOPES)}',${Date.now()},0),
+		 ('gOld','u',1,'AI','${FINANCE_SCOPES.join(' ')}','${JSON.stringify(FINANCE_SCOPES)}',${Date.now()},1),('gRead','u',1,'AI','finance:read claims:read','["finance:read","claims:read"]',${Date.now()},1)`
 	];
 	for (const statement of sql) await db.prepare(statement).run();
-	const tokens: Record<string, string> = { all: 'a'.repeat(43), legacy: 'l'.repeat(43) };
-	await db.prepare('INSERT INTO mcp_tokens(token_hash,grant_id,resource,expires_at) VALUES(?1,?2,?3,?4),(?5,?6,?3,?4)').bind(hashToken(tokens.all!), 'gAll', url.href, Date.now() + 600000, hashToken(tokens.legacy!), 'gLegacy').run();
+	const tokens = { all: 'a'.repeat(43), legacy: 'l'.repeat(43), old: 'o'.repeat(43), read: 'r'.repeat(43) };
+	for (const [which, grant] of [['all', 'gAll'], ['legacy', 'gLegacy'], ['old', 'gOld'], ['read', 'gRead']] as const) {
+		await db.prepare('INSERT INTO mcp_tokens(token_hash,grant_id,resource,expires_at) VALUES(?1,?2,?3,?4)').bind(hashToken(tokens[which]), grant, url.href, Date.now() + 600000).run();
+	}
 	const post = (token: string, body: unknown, headers: Record<string, string> = {}) =>
 		POST({ url, platform: { env }, request: new Request(url, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers }, body: JSON.stringify(body) }) } as any);
-	async function client(which: 'all' | 'legacy') {
-		const token = tokens[which]!;
+	async function client(which: keyof typeof tokens) {
+		const token = tokens[which];
 		const init = await post(token, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'AI', version: '1' } } });
 		const headers = { 'mcp-session-id': init.headers.get('mcp-session-id')!, 'mcp-protocol-version': '2025-11-25' };
 		await post(token, { jsonrpc: '2.0', method: 'notifications/initialized' }, headers);
@@ -60,7 +85,7 @@ async function setup() {
 		const call = async (name: string, args: unknown = {}) => rpc('tools/call', { name, arguments: args });
 		return { rpc, call, tools: async () => (await rpc('tools/list')).tools as any[] };
 	}
-	return { db, client };
+	return { db, client, objects, post, tokens };
 }
 
 /** Calls a tool, asserts success, and validates BOTH the text payload and structuredContent against the contract. */
@@ -107,7 +132,7 @@ describe('tool registry', () => {
 	it('declares every tool once, with an input and an output schema', () => {
 		const names = TOOLS.map((tool) => tool.name);
 		expect(new Set(names).size).toBe(names.length);
-		expect(names.sort()).toEqual(['allocate_transaction', 'approve_expense', 'finance_summary', 'list_organizations', 'list_purposes', 'list_transactions', 'purpose_details', 'request_expense_changes', 'set_income_notes', 'set_transaction_tag', 'transaction_details']);
+		expect(names.sort()).toEqual(['allocate_transaction', 'approve_expense', 'claim_details', 'comment_on_claim', 'finance_summary', 'list_claims', 'list_organizations', 'list_purposes', 'list_transactions', 'purpose_details', 'request_expense_changes', 'set_income_notes', 'set_transaction_tag', 'submit_claim', 'transaction_details']);
 		expect(READ_TOOLS.length + WRITE_TOOLS.length).toBe(names.length);
 	});
 	it('names every input and output field by the unit rules', () => {
@@ -194,17 +219,17 @@ describe('multi-organization OAuth connection', () => {
 		for (const statement of [
 			// x (membership 6) is the claimant; u approved the claim. Transaction 6 was approved through it with a Rp 25 fee;
 			// transaction 7 is a mismatched payout of the same purpose in a normal round, x excluded as claimant.
-			"INSERT INTO claims(id,claimant_user_id,amount_minor,purchase_date,description,status,org_id,decided_by_membership_id,submitted_at,created_at,updated_at) VALUES(1,'x',7000,'2026-01-04','Snacks','paid',1,1,0,0,0)",
-			"INSERT INTO purposes(id,org_id,name,kind,notes,created_by_membership_id,created_at,updated_at,claim_id) VALUES(5,1,'Reimburse: Snacks','expense','Snacks',1,0,0,1)",
-			"UPDATE claims SET purpose_id=5 WHERE id=1",
+			"INSERT INTO claims(id,claimant_user_id,amount_minor,purchase_date,description,status,org_id,decided_by_membership_id,submitted_at,created_at,updated_at) VALUES(9,'x',7000,'2026-01-04','Snacks','paid',1,1,0,0,0)",
+			"INSERT INTO purposes(id,org_id,name,kind,notes,created_by_membership_id,created_at,updated_at,claim_id) VALUES(5,1,'Reimburse: Snacks','expense','Snacks',1,0,0,9)",
+			"UPDATE claims SET purpose_id=5 WHERE id=9",
 			"INSERT INTO purpose_responsibles(purpose_id,membership_id,since) VALUES(5,1,0)",
 			"INSERT INTO transactions(id,org_id,pocket_id,txn_date,counterparty,amount_minor,responsible_membership_id,status,created_at,updated_at) VALUES(6,1,1,'2026-01-06','x payout',-9500,1,'approved',0,0),(7,1,1,'2026-01-07','x payout 2',-100,1,'pending',0,0)",
 			"INSERT INTO allocations(id,org_id,purpose_id,transaction_id,amount_minor,created_at) VALUES(3,1,5,6,7000,0),(4,1,5,7,100,0)",
 			"INSERT INTO expense_review_requests(id,org_id,transaction_id,revision,requested_at,requested_by_membership_id,outcome,decided_at,basis,transfer_fee_minor) VALUES('rq6',1,6,0,1000,1,'approved',2000,'claims',2500),('rq7',1,7,0,1000,1,NULL,NULL,'reviewer',0)",
-			"INSERT INTO expense_review_claims(request_id,claim_id) VALUES('rq6',1)"
+			"INSERT INTO expense_review_claims(request_id,claim_id) VALUES('rq6',9)"
 		]) await db.prepare(statement).run();
 		const approved = await callValid(c, 'transaction_details', { id: 6 });
-		expect(approved.data.review).toMatchObject({ state: 'approved', decision: { outcome: 'approved', decidedBy: null, basis: 'claims', claimIds: [1], transferFeeMinor: 2500, decidedAt: new Date(2000).toISOString() } });
+		expect(approved.data.review).toMatchObject({ state: 'approved', decision: { outcome: 'approved', decidedBy: null, basis: 'claims', claimIds: [9], transferFeeMinor: 2500, decidedAt: new Date(2000).toISOString() } });
 		const pending = await callValid(c, 'transaction_details', { id: 7 });
 		expect(pending.data.review.excludedReviewers).toEqual(expect.arrayContaining([expect.objectContaining({ membershipId: 6, excludedReason: 'claimant_of_claim_purpose', purposeIds: [5] })]));
 		await callValid(c, 'purpose_details', { id: 5 });
@@ -216,6 +241,150 @@ describe('multi-organization OAuth connection', () => {
 		const missing = await c.call('transaction_details', { id: 999 });
 		expect(missing).toMatchObject({ isError: true, content: [{ type: 'text', text: 'Transaction not found' }] });
 		expect(missing.structuredContent).toBeUndefined();
+	});
+});
+
+describe('reimbursement claim tools (multi-organization connection)', () => {
+	const jpeg = (salt: number) => Buffer.from([0xff, 0xd8, 0xff, 0xe0, ...Array(60).fill(salt)]).toString('base64');
+
+	it('list_claims returns own, pool (redacted like the web pool) and owning-organization claims', async () => {
+		const { db, client } = await setup(), c = await client('all');
+		const listed = await callValid(c, 'list_claims');
+		const { mine, pool, organizations } = listed.data;
+		expect(mine.map((claim: any) => [claim.id, claim.status, claim.orgName])).toEqual([[6, 'approved', 'Beta'], [2, 'waiting', null]]);
+		// Pooled claims: the exact key set of the web pool projection, and nothing identifying beyond it.
+		const web = await listPoolClaims(db, 'u');
+		expect(pool.map((claim: any) => claim.id)).toEqual(web.map((claim) => claim.id));
+		for (const [index, claim] of pool.entries()) {
+			expect(Object.keys(claim).sort()).toEqual(Object.keys(web[index]!).sort());
+			expect(Object.keys(claim.claimant).sort()).toEqual(['approvedClaimCount', 'avatarUrl', 'emailDomain', 'name']);
+		}
+		expect(pool[0]).toMatchObject({ id: 1, amountMinor: 12500, claimant: { name: 'Other', emailDomain: '@example.test', approvedClaimCount: 2 }, isOwn: false, receipt: { contentType: 'image/jpeg' } });
+		expect(pool[1]).toMatchObject({ id: 2, isOwn: true });
+		const poolJson = JSON.stringify(pool);
+		for (const secret of ['x@example.test', 'X Holder', '9876543210', 'Alpha', 'Beta', 'paper.jpg']) expect(poolJson).not.toContain(secret);
+		// Organizations u may view; the owning organization sees the claimant's email.
+		expect(organizations.map((entry: any) => [entry.org.slug, entry.claims.map((claim: any) => claim.id)])).toEqual([['alpha', [3]], ['beta', [6, 5, 4]]]);
+		expect(organizations[0].claims[0]).toMatchObject({ status: 'approved', amountMinor: 30000, claimant: { email: 'x@example.test', name: 'Other' } });
+		// Pool and filters.
+		const waiting = await callValid(c, 'list_claims', { status: 'waiting', limit: 1 });
+		expect(waiting.data.mine.map((claim: any) => claim.id)).toEqual([2]);
+		expect(waiting.data.pool).toHaveLength(1);
+		const approved = await callValid(c, 'list_claims', { status: 'approved' });
+		expect(approved.data.pool).toEqual([]);
+		expect(approved.data.mine.map((claim: any) => claim.id)).toEqual([6]);
+		for (const payload of [listed, waiting, approved]) expectNamingRules(payload.data);
+		expect((await db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE action='ai.mcp.read' AND target='list_claims' AND actor_type='AI'").first<{ n: number }>())!.n).toBe(9);
+	});
+
+	it('claim_details is shaped by the viewer: pool reviewer, claimant, owning member (payout only for approvers)', async () => {
+		const { client } = await setup(), c = await client('all');
+		const pooled = (await callValid(c, 'claim_details', { id: 1 })).data;
+		expect(pooled).toMatchObject({ role: 'pool_reviewer', claim: null, claimant: null, org: null, files: [], messages: [], payout: null, purpose: null, canComment: false, pool: { id: 1, claimant: { emailDomain: '@example.test' } } });
+		const own = (await callValid(c, 'claim_details', { id: 6 })).data;
+		expect(own).toMatchObject({ role: 'claimant', pool: null, claimant: null, org: { id: 2, name: 'Beta', slug: null }, claim: { id: 6, status: 'approved', decisionNote: 'OK' }, payout: { bankName: 'BCA', accountHolder: 'User Holder', accountNumberMasked: '•••• 7890' }, canComment: true });
+		// A claimant never learns who reviewed: other actors' names are hidden.
+		expect(own.events.map((event: any) => [event.action, event.actorName])).toEqual([['submitted', 'User'], ['approved', null]]);
+		const owned = (await callValid(c, 'claim_details', { id: 3 })).data;
+		expect(owned).toMatchObject({ role: 'owner', org: { id: 1, name: 'Alpha', slug: 'alpha' }, claimant: { name: 'Other', email: 'x@example.test' }, payout: { bankName: 'BNI', accountNumberMasked: '•••• 3210' }, changedPayout: null, canComment: true });
+		expect(owned.messages.map((m: any) => [m.authorRole, m.bodyMd])).toEqual([['claimant', 'Receipt is the blue one'], ['member', 'Approved, will transfer']]);
+		expect(owned.files).toMatchObject([{ kind: 'receipt', filename: 'banner.png', superseded: false }]);
+		expect(JSON.stringify(owned)).not.toContain('9876543210');
+		// u is only a Member (no ApproveTransactions) in beta: sees the claim, not the bank details.
+		const member = (await callValid(c, 'claim_details', { id: 5 })).data;
+		expect(member).toMatchObject({ role: 'owner', claimant: { email: 'x@example.test' }, payout: null, changedPayout: null });
+		for (const payload of [pooled, own, owned, member]) expectNamingRules(payload);
+		// A claim u may not see (not pooled, not owned by an organization u views, not own) is "not found".
+		for (const id of [999]) expect(await c.call('claim_details', { id })).toMatchObject({ isError: true, content: [{ type: 'text', text: 'Claim not found.' }] });
+	});
+
+	it('submit_claim files an AI-attributed claim in the pool; comment_on_claim posts an AI-attributed message', async () => {
+		const { db, client, objects } = await setup(), c = await client('all');
+		const submitted = await callValid(c, 'submit_claim', { amount_minor: 45000, purchase_date: '2026-01-05', description: '  Lunch for volunteers  ', event_note: 'Workshop', receipt_filename: 'lunch.jpg', receipt_base64: jpeg(7) });
+		expect(submitted).toMatchObject({ actorType: 'AI', onBehalfOf: 'User', claimId: 7, status: 'waiting', duplicates: { sameReceipt: false, sameDetails: false, possibleDuplicate: false } });
+		expect(await db.prepare('SELECT status,org_id,description,amount_minor,claimant_user_id FROM claims WHERE id=7').first()).toEqual({ status: 'waiting', org_id: null, description: 'Lunch for volunteers', amount_minor: 45000, claimant_user_id: 'u' });
+		expect(objects.size).toBe(1);
+		expect(await db.prepare("SELECT actor_type,client_id,actor_user_id FROM claim_events WHERE claim_id=7").first()).toEqual({ actor_type: 'AI', client_id: 'AI', actor_user_id: 'u' });
+		expect(await db.prepare("SELECT actor_type,delegated_user_id,client_id,actor_id FROM audit_events WHERE target='claim:7' AND action='claim.submit'").first()).toEqual({ actor_type: 'AI', delegated_user_id: 'u', client_id: 'AI', actor_id: null });
+		expect((await callValid(c, 'claim_details', { id: 7 })).data).toMatchObject({ role: 'claimant', claim: { id: 7, amountMinor: 45000, eventNote: 'Workshop' } });
+		// Same amount and date again: a warning, not a block.
+		const again = await callValid(c, 'submit_claim', { amount_minor: 45000, purchase_date: '2026-01-05', description: 'Same', receipt_filename: 'again.jpg', receipt_base64: jpeg(8) });
+		expect(again.duplicates).toMatchObject({ sameDetails: true, possibleDuplicate: true });
+
+		const commented = await callValid(c, 'comment_on_claim', { id: 3, body: 'Transfer scheduled for Friday' });
+		expect(commented).toMatchObject({ actorType: 'AI', onBehalfOf: 'User', claimId: 3, message: { authorName: 'User', authorRole: 'member', bodyMd: 'Transfer scheduled for Friday', actorType: 'AI' } });
+		expect(await db.prepare("SELECT actor_type,author_membership_id FROM claim_messages WHERE id=?1").bind(commented.message.id).first()).toEqual({ actor_type: 'AI', author_membership_id: 1 });
+		expect(await db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE action='ai.mcp.claim_comment' AND target='claim:3' AND actor_type='AI'").first()).toEqual({ n: 1 });
+		const thread = (await callValid(c, 'claim_details', { id: 3 })).data.messages;
+		expect(thread.at(-1)).toMatchObject({ bodyMd: 'Transfer scheduled for Friday', actorType: 'AI' });
+		for (const payload of [submitted, again, commented]) expectNamingRules(payload);
+	});
+
+	it('domain failures are plain tool errors with the service status text', async () => {
+		const { db, client } = await setup(), c = await client('all');
+		const failed = async (name: string, args: unknown) => { const result = await c.call(name, args); expect(result.isError, name).toBe(true); expect(result.structuredContent).toBeUndefined(); return result.content[0].text as string; };
+		const good = { amount_minor: 1000, purchase_date: '2026-01-05', description: 'x', receipt_filename: 'r.jpg', receipt_base64: jpeg(1) };
+		expect(await failed('submit_claim', { ...good, receipt_base64: Buffer.from('plain text, not an image').toString('base64') })).toMatch(/PDF, PNG, JPEG or WEBP/);
+		expect(await failed('submit_claim', { ...good, receipt_base64: 'data:image/jpeg;base64,/9j/' })).toMatch(/standard base64/);
+		expect(await failed('submit_claim', { ...good, receipt_base64: 'A'.repeat(RECEIPT_BASE64_MAX_LENGTH + 8) })).toMatch(/larger than 5 MB/);
+		expect(await failed('submit_claim', { ...good, amount_minor: 0 })).toMatch(/positive whole number/);
+		expect(await failed('submit_claim', { ...good, purchase_date: '2999-01-01' })).toMatch(/not in the future/);
+		expect(await failed('submit_claim', { ...good, extra: 1 })).toMatch(/Unknown argument extra/);
+		expect(await failed('comment_on_claim', { id: 1, body: 'pool claims have no thread' })).toMatch(/thread/);
+		expect(await failed('comment_on_claim', { id: 999, body: 'x' })).toBe('Claim not found.');
+		expect(await failed('list_claims', { org: 'alpha' })).toMatch(/Unknown argument org/);
+		// The 10-open-claims cap protects submit_claim (no Turnstile over MCP).
+		for (let salt = 20; salt < 29; salt += 1) await callValid(c, 'submit_claim', { ...good, receipt_base64: jpeg(salt) });
+		expect((await db.prepare("SELECT COUNT(*) AS n FROM claims WHERE claimant_user_id='u' AND status IN ('waiting','changes_requested')").first<{ n: number }>())!.n).toBe(10);
+		expect(await failed('submit_claim', { ...good, receipt_base64: jpeg(40) })).toMatch(/at most 10 open claims/);
+		// A user without saved payout details cannot submit.
+		await db.prepare("UPDATE users SET payout_account_number=NULL WHERE id='u'").run();
+		await db.prepare("UPDATE claims SET status='withdrawn',closed_at=0,expires_at=NULL WHERE claimant_user_id='u' AND id>6").run();
+		expect(await failed('submit_claim', good)).toMatch(/bank name, account number and account holder/);
+	});
+
+	it('advertises claim tools without an org argument, with strict schemas', async () => {
+		const { client } = await setup(), tools = await (await client('all')).tools();
+		for (const name of ['list_claims', 'claim_details', 'submit_claim', 'comment_on_claim']) {
+			const tool = tools.find((entry) => entry.name === name);
+			expect(tool.inputSchema.properties.org, name).toBeUndefined();
+			expect(tool.inputSchema.additionalProperties, name).toBe(false);
+			for (const property of Object.values(tool.inputSchema.properties) as any[]) expect(property.description, name).toBeTruthy();
+			expect(tool.annotations.readOnlyHint, name).toBe(name === 'list_claims' || name === 'claim_details');
+			expect(tool.annotations.destructiveHint, name).toBe(false);
+		}
+		// Decisions are web-only: no tool approves, declines, requests changes on, pays or links a claim.
+		expect(tools.map((tool) => tool.name).filter((name) => /claim/.test(name)).sort()).toEqual(['claim_details', 'comment_on_claim', 'list_claims', 'submit_claim']);
+	});
+
+	it('existing grants do not gain claim tools; a read-only claims grant cannot write', async () => {
+		const { client } = await setup();
+		const old = await client('old');
+		expect((await old.tools()).map((tool) => tool.name)).not.toEqual(expect.arrayContaining(['list_claims']));
+		expect(await old.call('list_claims', {})).toMatchObject({ isError: true, content: [{ type: 'text', text: 'Delegated scope denied.' }] });
+		expect(await old.call('submit_claim', { amount_minor: 1, purchase_date: '2026-01-05', description: 'x', receipt_filename: 'r.jpg', receipt_base64: jpeg(1) })).toMatchObject({ isError: true });
+		const reader = await client('read');
+		expect((await reader.tools()).map((tool) => tool.name).filter((name) => /claim/.test(name)).sort()).toEqual(['claim_details', 'list_claims']);
+		expect(await reader.call('comment_on_claim', { id: 3, body: 'x' })).toMatchObject({ isError: true, content: [{ type: 'text', text: 'Delegated scope denied.' }] });
+		await callValid(reader, 'list_claims');
+	});
+
+	it('known limitation: a claimant without any membership cannot connect an MCP client', async () => {
+		const { db, post } = await setup();
+		await db.prepare("INSERT INTO users(id,email,name,created_at) VALUES('z','z@example.test','Claimant only',0)").run();
+		await db.prepare("INSERT INTO mcp_grants(id,user_id,org_id,client_id,scope,scope_json,created_at,all_orgs) VALUES('gZ','z',1,'AI','claims:read claims:write','[\"claims:read\",\"claims:write\"]',?1,1)").bind(Date.now()).run();
+		await db.prepare('INSERT INTO mcp_tokens(token_hash,grant_id,resource,expires_at) VALUES(?1,?2,?3,?4)').bind(hashToken('z'.repeat(43)), 'gZ', 'https://finance.example.test/mcp', Date.now() + 600000).run();
+		expect((await post('z'.repeat(43), { jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(401);
+	});
+
+	it('only a connection with claims:write may exceed the 16 KB message limit', async () => {
+		const { post, tokens } = await setup();
+		const big = (name: string, token: string) => post(token, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: { padding: 'x'.repeat(20000) } } });
+		await expect(big('list_claims', tokens.old)).rejects.toMatchObject({ status: 413 });
+		await expect(big('list_claims', tokens.read)).rejects.toMatchObject({ status: 413 });
+		// Past the size check; no session yet, so the transport answers 400 (not 413).
+		expect((await big('list_claims', tokens.all)).status).toBe(400);
+		await expect(post(tokens.all, { jsonrpc: '2.0', id: 1, method: 'ping', params: { padding: 'x'.repeat(RECEIPT_BASE64_MAX_LENGTH + 5000) } })).rejects.toMatchObject({ status: 413 });
 	});
 });
 
@@ -239,6 +408,13 @@ describe('legacy single-organization OAuth grant', () => {
 		const names = (await c.tools()).map((tool) => tool.name);
 		expect(names).toEqual(['finance_summary', 'transaction_details', 'list_transactions', 'list_purposes', 'purpose_details', 'list_organizations']);
 	});
+	it('never gets claim tools, even when the grant carries claim scopes (ADR 0005: legacy grants stay org-bound)', async () => {
+		const { client } = await setup(), c = await client('legacy');
+		expect((await c.tools()).map((tool) => tool.name)).not.toEqual(expect.arrayContaining(['list_claims']));
+		for (const name of ['list_claims', 'claim_details', 'submit_claim', 'comment_on_claim']) {
+			expect(await c.call(name, { id: 1 }), name).toMatchObject({ isError: true, content: [{ type: 'text', text: expect.stringContaining('user-wide connection') }] });
+		}
+	});
 });
 
 describe('legacy static credential (no user, one organization)', () => {
@@ -248,6 +424,9 @@ describe('legacy static credential (no user, one organization)', () => {
 		const call = async (name: string, args = {}) => (await mcpMessage(db, credential, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) as any).result;
 		const list = (await mcpMessage(db, credential, { jsonrpc: '2.0', id: 1, method: 'tools/list' }) as any).result.tools;
 		expect(list.map((tool: any) => tool.name)).toEqual(['finance_summary', 'transaction_details']);
+		// Claim tools are for user-wide OAuth connections only.
+		const claims = (await mcpMessage(db, credential, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_claims', arguments: {} } }) as any).result;
+		expect(claims.isError).toBe(true);
 		for (const tool of list) { expect(tool.outputSchema.type).toBe('object'); expect(tool.inputSchema.properties.org).toBeUndefined(); }
 		for (const [name, args] of [['finance_summary', {}], ['transaction_details', { id: 1 }]] as const) {
 			const result = await call(name, args);

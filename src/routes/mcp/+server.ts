@@ -2,15 +2,16 @@ import { error, json } from '@sveltejs/kit';
 import { bindings } from '#lib/server/auth.ts';
 import { mcpMessage, rpcError, MCP_VERSION, validInitialize } from '#lib/server/mcp.ts';
 import { qOne, exec, nowMs } from '#lib/server/db.ts';
+import { MCP_CLAIM_MESSAGE_BYTES } from '#lib/server/mcp_contract.ts';
 import type { RequestHandler } from './$types';
 
-import { MCP_SCOPES, delegatedCredential } from '#lib/server/mcp_oauth.ts';
+import { MCP_CHALLENGE_SCOPES, delegatedCredential } from '#lib/server/mcp_oauth.ts';
 async function credentialFor(event:Parameters<RequestHandler>[0]) {
  if(event.url.protocol!=='https:' && !['127.0.0.1','localhost'].includes(event.url.hostname))throw error(403,'HTTPS required.');
  const origin=event.request.headers.get('origin');if(origin && origin!==event.url.origin)throw error(403,'Untrusted MCP Origin.');
  return delegatedCredential(event);
 }
-const unauthorized=(url:URL)=>json({error:'unauthorized'},{status:401,headers:{'WWW-Authenticate':`Bearer resource_metadata="${url.origin}/.well-known/oauth-protected-resource", scope="${MCP_SCOPES.join(' ')}"`}});
+const unauthorized=(url:URL)=>json({error:'unauthorized'},{status:401,headers:{'WWW-Authenticate':`Bearer resource_metadata="${url.origin}/.well-known/oauth-protected-resource", scope="${MCP_CHALLENGE_SCOPES.join(' ')}"`}});
 export const POST: RequestHandler = async (event) => {
  const {request,url,platform}=event;
  const env=bindings(platform),credential=await credentialFor(event);
@@ -20,12 +21,14 @@ export const POST: RequestHandler = async (event) => {
  if(!request.headers.get('content-type')?.startsWith('application/json')) throw error(415,'JSON required.');
  const accept=request.headers.get('accept') ?? '';
  if(!accept.includes('application/json') || !accept.includes('text/event-stream')) throw error(406,'Accept application/json and text/event-stream required.');
- if(Number(request.headers.get('content-length'))>16384) throw error(413,'MCP message too large.');
+ // 16 KB normally; a connection with claims:write may carry a base64 receipt (submit_claim, up to 5 MB decoded).
+ const limit=credential.scopes?.includes('claims:write')?MCP_CLAIM_MESSAGE_BYTES:16384;
+ if(Number(request.headers.get('content-length'))>limit) throw error(413,'MCP message too large.');
  const reader=request.body?.getReader();
  let text='',size=0;
  if(reader) {
  const decoder=new TextDecoder();
- for(;;) { const {value,done}=await reader.read(); if(done) break; size+=value.byteLength; if(size>16384){await reader.cancel();throw error(413,'MCP message too large.');} text+=decoder.decode(value,{stream:true}); }
+ for(;;) { const {value,done}=await reader.read(); if(done) break; size+=value.byteLength; if(size>limit){await reader.cancel();throw error(413,'MCP message too large.');} text+=decoder.decode(value,{stream:true}); }
  text+=decoder.decode();
  }
  let body:any;
