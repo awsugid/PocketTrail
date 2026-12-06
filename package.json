@@ -13,7 +13,7 @@
 		"test": "node scripts/test.mjs",
 		"test:fast": "node scripts/test.mjs --fast",
 		"i18n:compile": "node scripts/paraglide-compile.mjs",
-		"test:unit": "vitest run",
+		"test:unit": "node scripts/paraglide-compile.mjs && vitest run",
 		"test:extraction": "node static/extraction.test.cjs",
 		"test:e2e": "node e2e/run.mjs",
 		"test:journeys": "node e2e/journeys/runner.mjs",
@@ -23,6 +23,7 @@
 		"test:email-history": "node e2e/email-history.mjs",
 		"test:org-logo": "node e2e/org-logo.mjs",
 		"preview:approval": "node scripts/preview-approval.mjs",
+		"preview:emails": "node scripts/preview-emails.mjs",
 		"db:migrate:local": "wrangler d1 migrations apply DB --local",
 		"db:seed:local": "wrangler d1 execute DB --local --file tests/fixtures/seed.sql",
 		"brand:assets": "node --experimental-strip-types --no-warnings scripts/brand-assets.mjs"

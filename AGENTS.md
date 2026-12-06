@@ -24,6 +24,8 @@ non-zero exit means something failed. Details: README, "Checks".
 - Do not invent a new test entry point: add e2e scripts to `SUITES` in
   `scripts/test.mjs` and report with `createSuite` from `e2e/report.mjs`.
 - `npm run preview:approval` is an interactive preview server, not a test.
+- `npm run preview:emails` renders every email (id + en) to `test-results/email-previews/` with 390px
+  screenshots in light, simulated Gmail dark and `prefers-color-scheme` dark; open its `index.html`.
 
 ## Conventions
 

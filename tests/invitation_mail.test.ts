@@ -37,7 +37,7 @@ describe('durable invitation SMTP delivery', () => {
 	it('sends the correct recipient, role, expiry and token link, then records acceptance', async () => {
 		expect(await deliverMail(env, database.db, args)).toEqual({ sent: true, disabled: false, error: null });
 		expect(sendSmtp).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
-			to: 'guest@example.test', subject: 'Join Synthetic Org on PocketTrail',
+			to: 'guest@example.test', subject: 'Kamu diundang gabung ke Synthetic Org di PocketTrail',
 			body: expect.stringContaining(`${args.baseUrl}/invitations/accept?token=${args.token}`)
 		}), expect.anything(), undefined, expect.any(Function));
 				const log = database.sqlite.prepare('SELECT text_body, html_body FROM email_log').get();
@@ -45,8 +45,8 @@ describe('durable invitation SMTP delivery', () => {
 				expect(JSON.stringify(log)).not.toContain(args.token);
 		const message = vi.mocked(sendSmtp).mock.calls[0]![1];
 		expect(message.body).toContain('Inventory Maintainer');
-		expect(message.body).toContain('expires');
-		expect(message.html).toContain('Accept invitation</a>');
+		expect(message.body).toContain('berlaku sampai');
+		expect(message.html).toContain('Terima undangan</a>');
 		expect(message.html).toContain(`${args.baseUrl}/invitations/accept?token=${args.token}`);
 		expect(row()).toEqual({ status: 'sent', error: null, attempts: 1, sent_at: expect.any(Number) });
 		expect(JSON.stringify(database.sqlite.prepare('SELECT * FROM invitation_mail').all())).not.toContain(args.token);

@@ -6,7 +6,8 @@ const invitation = {
 	organization: 'Synthetic Community',
 	role: 'Inventory Maintainer',
 	expiresAt: Date.UTC(2026, 10, 23, 7, 35),
-	acceptUrl: 'https://pocket.example.test/invitations/accept?token=synthetic-token'
+	acceptUrl: 'https://pocket.example.test/invitations/accept?token=synthetic-token',
+	locale: 'en' as const
 };
 
 describe('invitation email', () => {
@@ -24,6 +25,8 @@ describe('invitation email', () => {
 			expect(content).toContain('Financial details stay in PocketTrail');
 		}
 		expect(message.body).toContain(invitation.acceptUrl);
+		// The raw link shows only in the small fallback line.
+		expect(message.html!.split(`>${invitation.acceptUrl}<`).length).toBe(2);
 		expect(message.html).toContain('role="presentation"');
 		expect(message.html).not.toMatch(/<script|<img|<link|@import/i);
 	});
@@ -35,10 +38,17 @@ describe('invitation email', () => {
 		}
 	});
 
-	it('uses the shared branded shell: PocketTrail lockup, organization monogram, trail accent', () => {
+	it('is written in Indonesian by default', () => {
+		const message = invitationMessage({ ...invitation, locale: undefined });
+		expect(message.subject).toBe('Kamu diundang gabung ke Synthetic Community di PocketTrail');
+		expect(message.html).toContain('Terima undangan</a>');
+		expect(message.body).toContain('23 Nov 2026, 14.35 WIB');
+		expect(message.html).toContain('<html lang="id">');
+	});
+
+	it('uses the shared branded shell: PocketTrail lockup, organization monogram', () => {
 		const { html } = invitationMessage(invitation);
 		expect(html).toContain('white-space:nowrap;">PocketTrail</td>');
-		expect(html).toContain('border-top:3px solid #b45309');
 		// No uploaded logo: the organization gets its initials, not an image.
 		expect(html).toContain('>SC</td>');
 		expect(html).toContain('Synthetic Community</td>');

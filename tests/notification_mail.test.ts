@@ -28,8 +28,8 @@ beforeEach(() => {
 	vi.mocked(sendSmtp).mockReset().mockResolvedValue();
 	database = testDatabase();
 	database.sqlite.exec(`
-		INSERT INTO users(id,email,name,google_sub,created_at) VALUES('alice','alice@example.test','Alice','g-alice',0),('bob','bob@example.test','Bob','g-bob',0);
-		INSERT INTO users(id,email,name,created_at) VALUES('invite:abc','guest@example.test','guest@example.test',0);
+		INSERT INTO users(id,email,name,google_sub,created_at,language) VALUES('alice','alice@example.test','Alice','g-alice',0,'en'),('bob','bob@example.test','Bob','g-bob',0,'en');
+		INSERT INTO users(id,email,name,created_at,language) VALUES('invite:abc','guest@example.test','guest@example.test',0,'en');
 		INSERT INTO organizations(id,slug,name,notifications_enabled,notification_cutoff_date,created_at) VALUES(1,'synthetic','Synthetic Org',1,'2025-01-01',0);
 		INSERT INTO roles(id,org_id,name,permissions) VALUES(1,1,'Member','["ViewTransactions"]');
 		INSERT INTO memberships(id,org_id,user_id,role_id,handle,created_at,invited) VALUES(1,1,'alice',1,'alice',0,0),(2,1,'bob',1,'bob',0,0),(3,1,'invite:abc',1,'invite:abc',0,1);
@@ -89,7 +89,7 @@ describe('notification outbox email delivery', () => {
 		expect(alice.subject).toBe('3 transactions need your documentation — Synthetic Org');
 		expect(alice.body).toContain(`${base}/org/synthetic/transactions/1`);
 		expect(alice.body).toContain(`${base}/org/synthetic/transactions/3`);
-		expect(alice.body).toContain('4 Mar 2025 · Toko Maju · -Rp 15.000');
+		expect(alice.body).toContain('Toko Maju · -Rp 15.000 · 4 Mar 2025');
 		expect(alice.body).toContain('Rp 25.000');
 		expect(alice.html).toContain('-Rp 15.000');
 		expect(alice.body).not.toContain('invited');
@@ -101,8 +101,8 @@ describe('notification outbox email delivery', () => {
 
 	it('caps the listed assignments with an "and N more" line', () => {
 		const items = Array.from({ length: ASSIGNMENT_LIST_CAP + 7 }, (_, i) => ({ txnId: i + 1, date: '2025-01-02', counterparty: 'X', amountMinor: -100 }));
-		const message = assignmentMessage({ name: 'Org', slug: 'org' }, { email: 'a@example.test', name: 'A', invited: false }, items, base);
-		expect(message.body).toContain('and 7 more');
+		const message = assignmentMessage({ name: 'Org', slug: 'org' }, { email: 'a@example.test', name: 'A', invited: false, locale: 'en' }, items, base);
+		expect(message.body).toContain('And 7 more — see all');
 		expect(message.body).toContain(`${base}/org/org/transactions/${ASSIGNMENT_LIST_CAP}\n`);
 		expect(message.body).not.toContain(`/transactions/${ASSIGNMENT_LIST_CAP + 1}\n`);
 	});
@@ -116,16 +116,19 @@ describe('notification outbox email delivery', () => {
 		for (const message of sentMessages()) {
 			expect(message.to).toBe('guest@example.test');
 			expect(message.body).toContain("You've been invited to Synthetic Org");
-			expect(message.body).toContain(`sign in with Google using guest@example.test at ${base}/login`);
+			expect(message.body).toContain('sign in with Google using guest@example.test.');
+			expect(message.body).toContain(`Sign in to PocketTrail: ${base}/login`);
 			expect(message.html).toContain(`${base}/login`);
 			expect(message.body).not.toMatch(/token|invitations\/accept/i);
 			expect(message.html).not.toMatch(/token=|invitations\/accept/i);
 		}
-		const digest = sentMessages().find((m) => m.subject.startsWith('Documentation digest'))!;
-		expect(digest.body).toContain(`Documentation task — ${base}/org/synthetic/transactions/1`);
-		expect(digest.body).not.toContain('Rp');
+		// Digest facts are read at send time: counterparty, amount, date and reason.
+		const digest = sentMessages().find((m) => m.subject.includes('still needs your documentation'))!;
+		expect(digest.body).toContain('Toko Maju · -Rp 15.000 · 4 Mar 2025 · Needs evidence');
+		expect(digest.body).toContain(`${base}/org/synthetic/transactions/1`);
 		const mention = sentMessages().find((m) => m.subject.startsWith('You were mentioned'))!;
-		expect(mention.body).not.toContain('Rp');
+		expect(mention.body).toContain('Toko Maju · -Rp 15.000');
+		expect(mention.body).not.toContain('stored body');
 	});
 
 	it('sends one email per mention and per digest row', async () => {

@@ -1,6 +1,10 @@
 import type { SmtpMessage } from './smtp';
-import { brandedEmailHtml, emailButtonHtml, escapeHtml } from './email_layout';
-import { BASE_LOCALE, type Locale } from '#lib/i18n.ts';
+import {
+	brandedEmailHtml, emailButtonHtml, emailHeadingHtml, emailLeadHtml, emailLocale, emailMoment, emailText, escapeHtml,
+	noteBoxHtml, strongHtml
+} from './email_layout';
+import type { Locale } from '#lib/i18n.ts';
+import * as m from '#lib/paraglide/messages.js';
 
 export interface InvitationEmail {
 	email: string;
@@ -14,48 +18,50 @@ export interface InvitationEmail {
 	locale?: Locale;
 }
 
-
-/** Branded, self-contained email (email_layout.ts): inline styles and
- * presentation tables, no remote fonts or tracking, and an image only for an
- * uploaded organization logo; with an equivalent plain-text alternative. */
+/** Branded, self-contained email (email_layout.ts) in the invitee's locale:
+ * one button to accept, the Google account to use and the expiry; the raw link
+ * appears only as the small fallback line. With an equivalent plain-text part. */
 export function invitationMessage(invitation: InvitationEmail): SmtpMessage {
 	const { email, organization, role, expiresAt, acceptUrl } = invitation;
 	if (!['https:', 'http:'].includes(new URL(acceptUrl).protocol)) {
 		throw new Error('Invalid invitation URL.');
 	}
+	const locale = emailLocale(invitation.locale);
 	// Invitees may not have an account yet, and no recipient timezone is stored.
 	// Use the agreed Jakarta fallback, never the sender's or server's timezone.
-	const expires = new Intl.DateTimeFormat('en-GB', {
-		day: 'numeric', month: 'short', year: 'numeric',
-		hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Jakarta'
-	}).format(expiresAt) + ' WIB (UTC+07:00)';
-	const orgHtml = escapeHtml(organization);
-	const roleHtml = escapeHtml(role);
-	const emailHtml = escapeHtml(email);
-	const urlHtml = escapeHtml(acceptUrl);
-	const expiresHtml = escapeHtml(expires);
+	const expires = emailMoment(expiresAt, locale);
+	const subject = m.email_invitation_subject({ org: organization }, { locale });
+	const heading = m.email_invitation_heading({ org: organization }, { locale });
+	const lead = m.email_invitation_lead({ role }, { locale });
+	const leadHtml = escapeHtml(m.email_invitation_lead({ role: '\u0001' }, { locale })).replace('\u0001', strongHtml(role));
+	const accountLabel = m.email_invitation_account_label({}, { locale });
+	const expiry = m.email_invitation_expiry({ expires }, { locale });
+	const ignore = m.email_invitation_ignore({}, { locale });
+	const button = { url: acceptUrl, label: m.email_invitation_button({}, { locale }) };
+	const footer = {
+		reasonText: m.email_invitation_footer_reason({ org: organization, email }, { locale }),
+		fallbackUrl: acceptUrl
+	};
 	return {
 		to: email,
-		subject: `Join ${organization} on PocketTrail`,
-		body: `You're invited to join ${organization} on PocketTrail as ${role}.\n\nAccept invitation:\n${acceptUrl}\n\nSign in with the Google account for ${email}.\nThis single-use invitation expires ${expires}.\n\nIf you weren't expecting this invitation, you can safely ignore it.\nFinancial details stay in PocketTrail; this email carries none.\n`,
+		subject,
+		body: emailText({
+			locale, heading, lead, button, footer, orgName: organization,
+			blocks: [`${accountLabel}: ${email}`, `${expiry}\n${ignore}`]
+		}),
 		html: brandedEmailHtml({
-			title: 'PocketTrail invitation',
-			locale: invitation.locale ?? BASE_LOCALE,
-			preheader: `Your invitation to ${organization}. Accept to join as ${role}.`,
+			title: m.email_invitation_title({}, { locale }),
+			locale,
+			preheader: m.email_invitation_preheader({ org: organization, role }, { locale }),
 			orgName: organization,
 			orgLogoUrl: invitation.orgLogoUrl,
-			bodyHtml: `<h1 style="margin:0 0 12px;font-size:26px;line-height:34px;font-weight:700;letter-spacing:-0.5px;color:#18181b;">You're invited.</h1>
-<p style="margin:0 0 24px;font-size:16px;line-height:26px;color:#62626b;">Join <strong style="color:#18181b;overflow-wrap:anywhere;">${orgHtml}</strong> on PocketTrail as <strong style="color:#18181b;overflow-wrap:anywhere;">${roleHtml}</strong>.</p>
-<p style="margin:0 0 4px;font-size:14px;line-height:22px;color:#62626b;">Sign in with your Google account</p>
-<p style="margin:0;font-size:16px;line-height:24px;font-weight:700;color:#18181b;word-break:break-all;">${emailHtml}</p>
-${emailButtonHtml(acceptUrl, 'Accept invitation')}
-<p style="margin:20px 0 0;font-size:13px;line-height:21px;color:#62626b;">This invitation works once and expires <strong style="color:#18181b;">${expiresHtml}</strong>.</p>`,
-			extraRowsHtml: `<tr><td style="padding:20px 24px;border-top:1px solid #e4e4e7;">
-<p style="margin:0 0 8px;font-size:13px;line-height:21px;color:#62626b;">Button not working? Copy this link into your browser:</p>
-<p style="margin:0;font-size:12px;line-height:20px;word-break:break-all;overflow-wrap:anywhere;"><a href="${urlHtml}" style="color:#9a4614;text-decoration:underline;word-break:break-all;overflow-wrap:anywhere;">${urlHtml}</a></p>
-<p style="margin:12px 0 0;font-size:13px;line-height:21px;color:#62626b;">If you weren't expecting this invitation, you can safely ignore it.</p>
-</td></tr>`,
-			footerNote: 'Financial details stay in PocketTrail. This email carries none.'
+			bodyHtml: `${emailHeadingHtml(heading)}
+${emailLeadHtml(leadHtml)}
+${noteBoxHtml(`<span class="pt-muted" style="display:block;font-size:13px;line-height:20px;color:#52525b;">${escapeHtml(accountLabel)}</span><span style="display:block;font-size:16px;line-height:24px;font-weight:700;word-break:break-all;">${escapeHtml(email)}</span>`)}
+${emailButtonHtml(acceptUrl, button.label)}
+<p class="pt-muted" style="margin:20px 0 0;font-size:14px;line-height:22px;color:#52525b;">${escapeHtml(expiry)}</p>
+<p class="pt-muted" style="margin:8px 0 0;font-size:14px;line-height:22px;color:#52525b;">${escapeHtml(ignore)}</p>`,
+			footer
 		})
 	};
 }

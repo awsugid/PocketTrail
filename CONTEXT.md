@@ -157,7 +157,10 @@ to one transaction for everyone.
 
 **Digest**:
 A weekly per-organization summary email sent to members who still owe
-documentation on open transactions, containing links to those items.
+documentation on open transactions: counts per reason (changes requested, needs
+evidence, needs notes, needs details) with their total value, then the most
+urgent items (counterparty, amount, statement date, reason), each linking to
+the transaction, and one link to the member's work list.
 
 **MCP connection / grant**:
 An OAuth delegation letting an AI client act on a user's behalf within granted

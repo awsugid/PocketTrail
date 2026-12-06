@@ -43,9 +43,9 @@ describe('recipient locale reaches the email shell', () => {
 });
 
 describe('emailLang', () => {
-	it('only claims a language the templates are written in (English until id is translated)', () => {
+	it('claims the recipient language now that both are translated, default id', () => {
 		expect(emailLang('en')).toBe('en');
-		expect(emailLang('id')).toBe('en');
-		expect(emailLang(undefined)).toBe('en');
+		expect(emailLang('id')).toBe('id');
+		expect(emailLang(undefined)).toBe('id');
 	});
 });

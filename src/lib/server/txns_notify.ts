@@ -6,9 +6,10 @@
 //
 // Stored outbox bodies never carry financial details or attachments: they name
 // the organization, the fact of a task/mention, and the in-app link only. The
-// email built from assignment rows (notification_mail.ts) MAY add each
-// transaction's date, counterparty and signed IDR amount plus an absolute
-// link (product decision); mention and digest emails stay link-only. Rows
+// emails built from assignment, mention and digest rows
+// (notification_templates.ts) MAY add each transaction's date, counterparty
+// and signed IDR amount plus an absolute link (product decision); comment text
+// never leaves the app. Rows
 // queued here are emailed when the caller runs scheduleDelivery.
 
 import { extractMentions, membershipMentionKey } from '#lib/mentions.ts';
