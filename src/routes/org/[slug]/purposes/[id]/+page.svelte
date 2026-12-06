@@ -10,6 +10,7 @@
 	import MarkdownView from '#lib/components/MarkdownView.svelte';
 		import { mentionNameMap } from '#lib/mentions.ts';
 	import EvidenceGallery from '#lib/components/EvidenceGallery.svelte';
+	import PurposeClaimPanel from '#lib/components/claims/PurposeClaimPanel.svelte';
 	import { page } from '$app/state';
 	import Notice from '#lib/components/Notice.svelte';
 	import OrgShell from '#lib/components/OrgShell.svelte';
@@ -75,6 +76,7 @@
 		{/snippet}
 	</PageHead></div>
  <p class="linked-transactions">Linked transaction{purpose.allocations.length === 1 ? '' : 's'}: {#each purpose.allocations as allocation, index}{#if index > 0} · {/if}<a href={allocation.url}>{allocation.counterparty}</a>{:else}<span class="muted">None yet</span>{/each}</p>
+ {#if data.claim}<PurposeClaimPanel claim={data.claim} />{/if}
  <div>
 
 		<div class="header-actions">

@@ -645,3 +645,27 @@ sidebar gets a "Reimburse" section with the same two entries. Deviations, each d
   `total` adds the claim count. The page's older English strings stay English (not converted).
 - The account menu keeps its two claimant entries; the pool entry lives in the nav, not the menu.
 - e2e: `entry` suite (`e2e/entry.mjs`, seeds `e2e/fixtures/claims.sql`), screenshots in `test-results/entry/`.
+
+## 13. As built: package G (reviewer UI)
+
+Routes: `/reimburse/masuk` (Reimburse masuk: pool cards, `?dilewati=1` for skipped claims), `/org/[slug]/reimburse`
+(the organization's queue, tabs by status, claimant's full email), `/reimburse/[id]` extended with the owner and
+pool-reviewer views (`OwnerView.svelte`, `PoolView.svelte`; F's page is now `ClaimantView.svelte`), and a claim panel on
+`/org/[slug]/purposes/[id]` for purposes created from a claim. Form adapters in `src/lib/server/claims/reviewer.ts`;
+components `ClaimDecisionForm`, `PoolClaimCard`, `PurposeClaimPanel` in `src/lib/components/claims/`. e2e: the `claims`
+suite. Deviations, each deliberate:
+
+- **Every decision posts to `/reimburse/[id]`** (`?/approve`, `?/changes`, `?/decline`, `?/reject`, `?/pay`,
+  `?/refreshPayout`, `?/ignore`, `?/unignore`), from the pool's dialog as well; the pool page has no actions of its
+  own. Without JavaScript the pool's buttons are links to the claim page (`?aksi=setujui|revisi|tolak`), whose inline
+  forms work as plain POSTs; Lewati redirects back to the pool.
+- **The adapter checks the cheap things first** (organization picked, proof attached when "Sudah ditransfer" is
+  ticked) with two form-only codes, `org_required` and `proof_required`, mapped like every `ClaimErrorCode`.
+- **`/reimburse/masuk` answers 404** to users who cannot see the pool, like any page that is not theirs.
+- **The queue page sets `active="reimburse"` on OrgShell** but adds no navigation item: the shell entry and the pool
+  badge are package H's.
+- The pool and owner views use the account shell (no organization chrome), like F's pages; the queue and purpose
+  pages are organization pages.
+- e2e screenshots scroll to the top before a full-page capture: Playwright paints the sticky top bar and the
+  off-screen "Skip to content" link at the current scroll offset, which made F's `submit-filled-390.png` look broken.
+  The layout itself is fine (asserted at 390 while scrolled).

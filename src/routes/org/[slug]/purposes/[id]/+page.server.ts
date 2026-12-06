@@ -9,6 +9,7 @@ import {
 import { error, fail, redirect } from '@sveltejs/kit';
 import { qOne, nowMs } from '#lib/server/db.ts';
 import { committedIfChanged } from '#lib/server/audit.ts';
+import { purposeClaim } from '#lib/server/claims/reviewer.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -18,6 +19,8 @@ export const load: PageServerLoad = async (event) => {
 		shell: await txnShell(ctx),
 		purpose,
 		historicalAdmin: ctx.can('ManageRoles') && ctx.can('ApproveTransactions'),
+		// A purpose created from a reimbursement claim shows that claim (package G).
+		claim: await purposeClaim(ctx.db, ctx.org.id, purpose.id),
 		exemption: await qOne<{id:number;source_reference:string;reason:string}>(ctx.db,'SELECT id,source_reference,reason FROM historical_approval_exemptions WHERE org_id=?1 AND purpose_id=?2 AND revoked_at IS NULL',[ctx.org.id,numericPathId(event.params.id)]),
 		msg: event.url.searchParams.get('msg')
 	};

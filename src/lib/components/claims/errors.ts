@@ -43,3 +43,23 @@ export interface ClaimFormFailureData {
 	field?: string;
 	values?: { amount: string; purchaseDate: string; description: string; eventNote: string };
 }
+
+/** A reviewer's form failure (pool, claim page, purpose page) → its message; reviewer-only codes first. */
+export function reviewErrorText(code: unknown): string {
+	switch (code) {
+		case 'org_required':
+			return m.claim_review_error_org_required();
+		case 'proof_required':
+			return m.claim_review_error_proof_required();
+		case 'note_required':
+			return m.claim_review_error_note_required();
+		case 'conflict':
+			return m.claim_review_error_conflict();
+		case 'has_allocation':
+			return m.claim_review_error_has_allocation();
+		case 'payout_details_missing':
+			return m.claim_review_error_payout_missing();
+		default:
+			return claimErrorText(code);
+	}
+}

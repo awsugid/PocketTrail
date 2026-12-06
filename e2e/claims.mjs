@@ -6,6 +6,10 @@
 // and writes in its thread; nobody else can open either claim or its receipt.
 // Turnstile runs with Cloudflare's always-pass test keys; the widget script is
 // stubbed (like Google sign-in in ui.mjs) so nothing depends on the network.
+// Reviewers (package G): the pool is redacted, Lewati, Tolak, Minta revisi → the
+// claimant revises → back in the organization's queue, Setujui with the org picker
+// creates the purpose, "rekening berubah", mark paid, approve+paid in one step,
+// reject after approval, and a claimant-reviewer can never act on their own claim.
 // Screenshots: test-results/claims/ in the repo.
 
 import assert from 'node:assert/strict';
@@ -88,6 +92,10 @@ async function newPage(browser, uid, width) {
 
 async function shot(page, name) {
 	assert.ok(await overflow(page), `${name} overflows horizontally`);
+	// A full-page capture paints fixed and sticky layers (the top bar, the off-screen
+	// "Skip to content" link) at the current scroll offset, i.e. mid-page when a field
+	// near the bottom has focus. Capture from the top so the image matches the page.
+	await page.evaluate(() => window.scrollTo(0, 0));
 	await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
 }
 
@@ -290,6 +298,7 @@ await suite.run(() => withWorker(async () => {
 		await suite.step('the Profile page saves payout details', async () => {
 			const prof = await newPage(browser, 'erin', 390);
 			await prof.page.goto(`${ORIGIN}/account#payout`);
+			await prof.page.waitForLoadState('networkidle');
 			assert.equal(await prof.page.locator('#profile-payout-number').inputValue(), '1234567890');
 			await prof.page.locator('#profile-payout-number').fill('99');
 			await prof.page.getByRole('button', { name: 'Simpan rekening' }).click();
@@ -298,6 +307,293 @@ await suite.run(() => withWorker(async () => {
 			await prof.page.getByRole('button', { name: 'Simpan rekening' }).click();
 			await prof.page.getByText('Rekening tersimpan.').waitFor();
 			await prof.context.close();
+		});
+
+		// ================================================= reviewers (package G)
+		/** Submits a claim the way the form does (Turnstile's dummy token passes with the test keys). */
+		async function submitAs(uid, { amount, description, note = '', seed, payout = null }) {
+			const { cookie, csrf } = session(uid);
+			const form = new FormData();
+			form.set('csrf_token', csrf);
+			form.set('amount', amount);
+			form.set('purchase_date', '2026-11-30');
+			form.set('description', description);
+			form.set('event_note', note);
+			form.set('cf-turnstile-response', 'XXXX.DUMMY.TOKEN.XXXX');
+			if (payout) {
+				form.set('payout_edit', '1');
+				form.set('payout_bank_name', payout.bank);
+				form.set('payout_account_number', payout.number);
+				form.set('payout_account_holder', payout.holder);
+			}
+			form.set('receipt', new Blob([receiptPng(seed)], { type: 'image/png' }), `struk-${seed}.png`);
+			const response = await fetch(`${ORIGIN}/reimburse/baru?/submit`, { method: 'POST', body: form, redirect: 'manual', headers: { cookie, origin: ORIGIN, accept: 'application/json', 'x-sveltekit-action': 'true' } });
+			const body = await response.json();
+			assert.equal(body.type, 'success', `${uid} submits "${description}": ${JSON.stringify(body)}`);
+		}
+		/** Posts a form action as an enhanced form would and returns SvelteKit's JSON answer. */
+		async function actionAs(uid, path, fields) {
+			const { cookie, csrf } = session(uid);
+			const form = new FormData();
+			form.set('csrf_token', csrf);
+			for (const [key, value] of Object.entries(fields)) form.set(key, value);
+			const response = await fetch(`${ORIGIN}${path}`, { method: 'POST', body: form, redirect: 'manual', headers: { cookie, origin: ORIGIN, accept: 'application/json', 'x-sveltekit-action': 'true' } });
+			return { status: response.status, body: await response.json() };
+		}
+		const card = (page, text) => page.locator('.pool-card', { hasText: text });
+		const claimIdOf = async (page, text) => Number(await card(page, text).getAttribute('data-claim-id'));
+		const PRIVATE = ['dina@example.test', 'erin@example.test', 'carol@example.test', 'bob@example.test', '4455667788', '9988776655', '0000000000', '7778889990'];
+
+		await suite.step('claims from two people (one of them a reviewer) land in the pool', async () => {
+			await submitAs('dina', { amount: '350.000', description: 'Sewa proyektor', note: 'Meetup Desember', seed: 20 });
+			await submitAs('dina', { amount: '180.000', description: 'Cetak banner', note: 'Meetup Desember', seed: 21 });
+			await submitAs('bob', { amount: '95.000', description: 'Kabel HDMI', note: 'Workshop', seed: 0, payout: { bank: 'DEMO Bank', number: '7778889990', holder: 'Bob Fixture' } });
+		});
+
+		const alice = await newPage(browser, 'alice', 390);
+		let projector = 0;
+		let banner = 0;
+		let cable = 0;
+		await suite.step('Reimburse masuk shows the pool redacted: name, @domain, approved count, never the email or account', async () => {
+			assert.equal((await alice.page.goto(`${ORIGIN}/reimburse/masuk`)).status(), 200);
+			await alice.page.waitForLoadState('networkidle');
+			await alice.page.getByRole('heading', { name: 'Reimburse masuk' }).waitFor();
+			for (const text of ['Sewa proyektor', 'Cetak banner', 'Kabel HDMI', 'DEMO: snacks', 'Snack lagi']) await card(alice.page, text).waitFor();
+			projector = await claimIdOf(alice.page, 'Sewa proyektor');
+			banner = await claimIdOf(alice.page, 'Cetak banner');
+			cable = await claimIdOf(alice.page, 'Kabel HDMI');
+			const html = await alice.page.content();
+			for (const secret of PRIVATE) assert.ok(!html.includes(secret), `the pool never shows ${secret}`);
+			const projectorCard = card(alice.page, 'Sewa proyektor');
+			await projectorCard.getByText('Dina (fixture)').waitFor();
+			await projectorCard.getByText('@example.test').waitFor();
+			await projectorCard.getByText('Baru pertama').waitFor();
+			await projectorCard.getByText('Meetup Desember').waitFor();
+			await projectorCard.getByText('Rp 350.000').waitFor();
+			// Bob's receipt is the same image as Erin's "Snack lagi": both warn.
+			await card(alice.page, 'Snack lagi').getByText('Mungkin dobel').waitFor();
+			await card(alice.page, 'Kabel HDMI').getByText('Mungkin dobel').waitFor();
+			await alice.page.waitForLoadState('networkidle');
+			assert.ok(await projectorCard.locator('.pool-card__receipt img').evaluate((img) => img.complete && img.naturalWidth > 0), 'the receipt thumbnail loads');
+			await shot(alice.page, 'pool-390');
+		});
+
+		await suite.step('Lewati hides a claim only for this reviewer, and it can be brought back', async () => {
+			await card(alice.page, 'DEMO: snacks').getByRole('button', { name: 'Lewati' }).click();
+			await alice.page.getByText('Dilewati. Bisa dilihat lagi', { exact: false }).waitFor();
+			await card(alice.page, 'DEMO: snacks').waitFor({ state: 'detached' });
+			assert.match(await (await get('/reimburse/masuk', 'bob')).text(), /DEMO: snacks/, 'another reviewer still sees it');
+			await alice.page.getByRole('link', { name: /Dilewati/ }).click();
+			await card(alice.page, 'DEMO: snacks').getByText('Dilewati').first().waitFor();
+			await card(alice.page, 'DEMO: snacks').getByRole('button', { name: 'Balikin' }).click();
+			await alice.page.getByText('Udah balik ke daftar kamu.').waitFor();
+			await alice.page.getByRole('link', { name: /Belum dicek/ }).click();
+			await card(alice.page, 'DEMO: snacks').waitFor();
+		});
+
+		await suite.step('Tolak needs a reason, then closes the claim for everyone', async () => {
+			await card(alice.page, 'Snack lagi').getByRole('link', { name: 'Tolak' }).click();
+			const dialog = alice.page.getByRole('dialog');
+			await dialog.getByRole('heading', { name: 'Tolak reimburse ini' }).waitFor();
+			await dialog.getByRole('button', { name: 'Tolak reimburse' }).click();
+			await dialog.getByText('Tulis pesannya dulu ya.').waitFor();
+			await dialog.locator('textarea[name="note"]').fill('Struknya sama dengan yang udah kamu batalin.');
+			await dialog.getByRole('button', { name: 'Tolak reimburse' }).click();
+			await alice.page.getByText('Ditolak. Alasannya udah dikirim ke Erin', { exact: false }).waitFor();
+			await card(alice.page, 'Snack lagi').waitFor({ state: 'detached' });
+			assert.doesNotMatch(await (await get('/reimburse/masuk', 'bob')).text(), /Snack lagi/);
+			assert.match(await (await get('/reimburse', 'erin')).text(), /data-status="declined"/);
+		});
+
+		await suite.step('Minta revisi moves the claim into the reviewer\'s organization with a message', async () => {
+			await card(alice.page, 'Cetak banner').getByRole('link', { name: 'Minta revisi' }).click();
+			const dialog = alice.page.getByRole('dialog');
+			await dialog.getByText('Jakarta — synthetic demo yang pegang', { exact: false }).waitFor();
+			await dialog.locator('textarea[name="note"]').fill('Ukuran bannernya berapa? Tolong tulis di deskripsi ya.');
+			await dialog.getByRole('button', { name: 'Kirim permintaan revisi' }).click();
+			await alice.page.getByText('Permintaan revisi terkirim ke Dina (fixture)', { exact: false }).waitFor();
+			await card(alice.page, 'Cetak banner').waitFor({ state: 'detached' });
+			assert.doesNotMatch(await (await get('/reimburse/masuk', 'bob')).text(), /Cetak banner/, 'it left the pool for everyone');
+		});
+		await alice.context.close();
+
+		await suite.step('the claimant revises; the claim goes back to its organization\'s queue, not the pool', async () => {
+			const dina = await newPage(browser, 'dina', 390);
+			await dina.page.goto(`${ORIGIN}/reimburse/${banner}`);
+			await dina.page.waitForLoadState('networkidle');
+			await dina.page.getByText('Jakarta — synthetic demo minta kamu revisi', { exact: false }).waitFor();
+			await dina.page.getByText('Ukuran bannernya berapa?').waitFor();
+			await dina.page.locator('#revise-description').fill('Cetak banner 2x1 m');
+			await dina.page.getByRole('button', { name: 'Kirim ulang' }).click();
+			await dina.page.getByText('Revisi terkirim.', { exact: false }).waitFor();
+			await dina.context.close();
+			assert.doesNotMatch(await (await get('/reimburse/masuk', 'alice')).text(), /Cetak banner/);
+		});
+
+		await suite.step('the organization queue lists its claims by status with the claimant\'s full email', async () => {
+			const queue = await newPage(browser, 'alice', 390);
+			assert.equal((await queue.page.goto(`${ORIGIN}/org/demo-jakarta/reimburse`)).status(), 200);
+			await queue.page.waitForLoadState('networkidle');
+			await queue.page.locator('.tabs a[aria-current="page"]', { hasText: 'Perlu dicek' }).waitFor();
+			const row = queue.page.locator('.queue-row', { hasText: 'Cetak banner 2x1 m' });
+			await row.getByText('dina@example.test').waitFor();
+			await row.locator('.claim-status[data-status="waiting"]').waitFor();
+			await queue.page.locator('.queue-row', { hasText: 'DEMO: printed name tags' }).getByText('carol@example.test').waitFor();
+			await queue.page.waitForLoadState('networkidle');
+			await shot(queue.page, 'queue-390');
+			assert.equal((await get('/org/demo-jakarta/reimburse', 'dina')).status, 403, 'a non-member cannot open the queue');
+			assert.equal((await get('/reimburse/masuk', 'erin')).status, 404, 'a non-reviewer has no pool');
+			await queue.context.close();
+		});
+
+		const bob = await newPage(browser, 'bob', 390);
+		await suite.step('a claimant who is also a reviewer sees their claim read-only, and the server refuses it', async () => {
+			await bob.page.goto(`${ORIGIN}/reimburse/masuk`);
+			await bob.page.waitForLoadState('networkidle');
+			const own = card(bob.page, 'Kabel HDMI');
+			await own.getByText('Punya kamu').waitFor();
+			await own.getByText('Ini reimburse kamu sendiri.', { exact: false }).waitFor();
+			assert.equal(await own.getByRole('link', { name: 'Setujui' }).count(), 0);
+			const refused = await actionAs('bob', `/reimburse/${cable}?/approve`, { revision: '1', org_id: '2' });
+			assert.equal(refused.body.type, 'failure');
+			assert.equal(refused.body.status, 403);
+			assert.match(JSON.stringify(refused.body.data), /claimant_cannot_decide/);
+		});
+
+		await suite.step('Setujui offers only the reviewer\'s own organizations and needs one picked', async () => {
+			await card(bob.page, 'Sewa proyektor').getByRole('link', { name: 'Setujui' }).click();
+			const dialog = bob.page.getByRole('dialog');
+			await dialog.getByRole('heading', { name: 'Setujui reimburse ini' }).waitFor();
+			assert.equal(await dialog.locator('input[name="org_id"][type="radio"]').count(), 2);
+			await dialog.getByText('Indonesia — synthetic demo').waitFor();
+			await dialog.getByText('Jakarta — synthetic demo').waitFor();
+			await dialog.getByRole('button', { name: 'Setujui', exact: true }).click();
+			await dialog.getByText('Pilih dulu organisasinya.').waitFor();
+			await dialog.getByText('Indonesia — synthetic demo').click();
+			await dialog.locator('textarea[name="note"]').fill('Makasih udah nalangin!');
+			await shot(bob.page, 'approve-dialog-390');
+			await dialog.getByRole('button', { name: 'Setujui', exact: true }).click();
+			await bob.page.getByText('Disetujui dan masuk ke Indonesia — synthetic demo', { exact: false }).waitFor();
+			await card(bob.page, 'Sewa proyektor').waitFor({ state: 'detached' });
+		});
+
+		let purposeUrl = '';
+		await suite.step('approving created the purpose; the owner sees email, account and the purpose link', async () => {
+			await bob.page.getByRole('link', { name: 'Buka', exact: true }).click();
+			await bob.page.waitForURL(new RegExp(`/reimburse/${projector}$`));
+			await bob.page.locator('.page-head .claim-status[data-status="approved"]').waitFor();
+			await bob.page.getByText('dina@example.test').waitFor();
+			await bob.page.locator('.owner-payout__number', { hasText: '4455667788' }).waitFor();
+			purposeUrl = await bob.page.getByRole('link', { name: 'Reimburse: Sewa proyektor' }).getAttribute('href');
+			assert.match(purposeUrl, /^\/org\/demo-indonesia\/purposes\/\d+$/);
+			assert.equal((await get(`/reimburse/${projector}`, 'alice')).status, 404, 'a reviewer of another organization lost access');
+		});
+
+		await suite.step('the purpose page shows where it came from: claimant, amount, receipt, status', async () => {
+			await bob.page.goto(`${ORIGIN}${purposeUrl}`);
+			await bob.page.waitForLoadState('networkidle');
+			const panel = bob.page.locator('.purpose-claim');
+			await panel.getByText(`Dari reimburse #${projector}`).waitFor();
+			await panel.getByText('dina@example.test').waitFor();
+			await panel.getByText('Rp 350.000').waitFor();
+			await panel.locator('.claim-status[data-status="approved"]').waitFor();
+			await panel.getByRole('link', { name: 'Buka reimburse' }).waitFor();
+			await bob.page.locator('.purpose-claim__receipt').waitFor();
+		});
+
+		await suite.step('"rekening berubah": the claimant changed accounts after approval, the approver picks the new one', async () => {
+			const changed = await actionAs('dina', '/account?/payout', { payout_bank_name: 'Bank Baru', payout_account_number: '1122334455', payout_account_holder: 'Dina Fixture' });
+			assert.equal(changed.body.type, 'success', JSON.stringify(changed.body));
+			await bob.page.goto(`${ORIGIN}/reimburse/${projector}`);
+			await bob.page.waitForLoadState('networkidle');
+			const box = bob.page.locator('.owner-changed');
+			await box.getByText('Rekening berubah').waitFor();
+			await box.getByText('1122334455').waitFor();
+			await bob.page.waitForLoadState('networkidle');
+			await shot(bob.page, 'owner-detail-390');
+			await box.getByRole('button', { name: 'Pakai rekening baru' }).click();
+			await bob.page.getByText('Sekarang pakai rekening yang baru.').waitFor();
+			await bob.page.locator('.owner-payout__number', { hasText: '1122334455' }).waitFor();
+			assert.equal(await bob.page.locator('.owner-changed').count(), 0);
+		});
+
+		await suite.step('transfer proof marks it "Sudah dibayar"; the claimant can open the proof', async () => {
+			await bob.page.getByRole('button', { name: 'Tandai sudah dibayar' }).click();
+			await bob.page.getByText('Upload dulu bukti transfernya.').waitFor();
+			await bob.page.setInputFiles('#owner-pay-proof', { name: 'bukti-transfer.png', mimeType: 'image/png', buffer: receiptPng(30) });
+			await bob.page.getByRole('button', { name: 'Tandai sudah dibayar' }).click();
+			await bob.page.getByText('Udah ditandai sudah dibayar', { exact: false }).waitFor();
+			await bob.page.locator('.page-head .claim-status[data-status="paid"]').waitFor();
+			const proof = await bob.page.locator('.owner-files a', { hasText: 'bukti-transfer.png' }).getAttribute('href');
+			assert.equal((await get(proof, 'dina')).status, 200, 'the claimant can open the transfer proof');
+			assert.equal((await get(proof, 'alice')).status, 404);
+			assert.match(await (await get(`/reimburse/${projector}`, 'dina')).text(), /data-status="paid"/);
+		});
+
+		await suite.step('a resubmitted claim is approved from its organization, paid in the same step', async () => {
+			await bob.page.goto(`${ORIGIN}/org/demo-jakarta/reimburse`);
+			await bob.page.waitForLoadState('networkidle');
+			await bob.page.locator('.queue-row', { hasText: 'Cetak banner 2x1 m' }).click();
+			await bob.page.waitForURL(new RegExp(`/reimburse/${banner}$`));
+			await bob.page.getByText('Dina (fixture) udah kirim revisi', { exact: false }).waitFor();
+			await bob.page.locator('.owner-choices').getByRole('button', { name: 'Setujui' }).click();
+			await bob.page.getByText('Masuk ke Jakarta — synthetic demo').waitFor();
+			await bob.page.getByText('Udah ditransfer? Sekalian upload bukti transfernya').click();
+			await bob.page.setInputFiles('#owner-approve-proof', { name: 'bukti-banner.png', mimeType: 'image/png', buffer: receiptPng(31) });
+			await bob.page.getByRole('button', { name: 'Setujui & tandai sudah dibayar' }).click();
+			await bob.page.locator('.page-head .claim-status[data-status="paid"]').waitFor();
+			await bob.page.getByText('bukti-banner.png').waitFor();
+		});
+		await bob.context.close();
+
+		await suite.step('reject after approval while nothing is allocated', async () => {
+			const reviewer = await newPage(browser, 'alice', 390);
+			await reviewer.page.goto(`${ORIGIN}/reimburse/${cable}`);
+			await reviewer.page.waitForLoadState('networkidle');
+			await reviewer.page.getByRole('heading', { name: 'Keputusan kamu' }).waitFor();
+			assert.ok(!(await reviewer.page.content()).includes('bob@example.test'), 'a pool reviewer\'s claim page stays redacted');
+			await reviewer.page.getByRole('button', { name: 'Setujui' }).click();
+			await reviewer.page.getByRole('button', { name: 'Setujui', exact: true }).last().click();
+			await reviewer.page.getByText('Disetujui. Sekarang udah jadi Keperluan di Jakarta', { exact: false }).waitFor();
+			await reviewer.page.getByText('bob@example.test').waitFor();
+			await reviewer.page.getByText('Batalkan persetujuan').first().click();
+			await reviewer.page.locator('#owner-reject-note').fill('Kabelnya ternyata dipinjemin, nggak dibeli.');
+			await reviewer.page.getByRole('button', { name: 'Batalkan persetujuan' }).click();
+			await reviewer.page.getByText('Persetujuan dibatalin.', { exact: false }).waitFor();
+			await reviewer.page.locator('.page-head .claim-status[data-status="declined"]').waitFor();
+			await reviewer.context.close();
+		});
+
+		await suite.step('pool, queue and claim page at 1440', async () => {
+			const desk = await newPage(browser, 'bob', 1440);
+			await desk.page.goto(`${ORIGIN}/reimburse/masuk`);
+			await desk.page.waitForLoadState('networkidle');
+			await shot(desk.page, 'pool-1440');
+			await desk.page.goto(`${ORIGIN}/org/demo-jakarta/reimburse?status=paid`);
+			await desk.page.waitForLoadState('networkidle');
+			await desk.page.locator('.queue-row', { hasText: 'Cetak banner' }).waitFor();
+			await desk.page.waitForLoadState('networkidle');
+			await shot(desk.page, 'queue-1440');
+			await desk.page.goto(`${ORIGIN}/reimburse/${projector}`);
+			await desk.page.waitForLoadState('networkidle');
+			await shot(desk.page, 'owner-detail-1440');
+			await desk.context.close();
+		});
+
+		await suite.step('at 390 the top bar stays pinned and "Skip to content" stays off-screen while scrolled', async () => {
+			const phone = await newPage(browser, 'erin', 390);
+			await phone.page.goto(`${ORIGIN}/reimburse/baru`);
+			await phone.page.waitForLoadState('networkidle');
+			await phone.page.getByRole('button', { name: 'Kirim reimburse' }).focus();
+			const layout = await phone.page.evaluate(() => ({
+				scrolled: window.scrollY,
+				skipBottom: document.querySelector('.skip-link').getBoundingClientRect().bottom,
+				topbarTop: document.querySelector('.topbar').getBoundingClientRect().top
+			}));
+			assert.ok(layout.scrolled > 0, 'the page scrolled to the focused field');
+			assert.ok(layout.skipBottom <= 0, `skip link hidden above the viewport (bottom ${layout.skipBottom})`);
+			assert.equal(layout.topbarTop, 0, 'top bar pinned to the top');
+			await phone.context.close();
 		});
 	} finally {
 		await browser.close();

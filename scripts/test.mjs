@@ -86,7 +86,7 @@ const SUITES = [
 	{ name: 'redesign', group: 'e2e', command: ['node', 'e2e/redesign.mjs'], describe: 'whole-expense review flow and responsive screenshots (Playwright)' },
 	{ name: 'mentions', group: 'e2e', command: ['node', 'e2e/mentions.mjs'], describe: 'discussion @-mention picker and notifications (Playwright)' },
 	{ name: 'org-logo', group: 'e2e', command: ['node', 'e2e/org-logo.mjs'], describe: 'organization logo upload/replace/remove, public image route, shell and switcher (Playwright)' },
-	{ name: 'claims', group: 'e2e', command: ['node', 'e2e/claims.mjs'], describe: 'claimant reimbursement flow: submit on a phone, list, withdraw, revise, thread, file access (Playwright)' },
+	{ name: 'claims', group: 'e2e', command: ['node', 'e2e/claims.mjs'], describe: 'reimbursement claims: claimant flow (submit, withdraw, revise, thread) and reviewers (pool, Lewati/Tolak/Minta revisi/Setujui, org queue, mark paid) at 390 and 1440 (Playwright)' },
 	{ name: 'entry', group: 'e2e', command: ['node', 'e2e/entry.mjs'], describe: 'reimbursement entry points: claimant home and shell, reviewer badge, My work claims, member home unchanged (Playwright)' },
 	{ name: 'email-history', group: 'e2e', command: ['node', 'e2e/email-history.mjs'], describe: 'email history list, preview and permissions (Playwright)' }
 ];
