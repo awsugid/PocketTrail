@@ -33,8 +33,59 @@ _Avoid_: Pending user or guest, which suggest an account or partial access.
 **Role / Permission**:
 A **role** is a configurable, per-organization bundle of named **permissions**
 (such as viewing, documenting, or approving transactions) assigned to a member.
-Permissions never cross organization boundaries.
+Permissions never cross organization boundaries; the claim pool is the one
+shared surface, and acting on a claim there moves it into one organization.
 _Avoid_: Global role, when describing access granted within one organization.
+
+**Claimant**:
+Anyone signed in to PocketTrail (no membership needed) who submits reimbursement
+claims. A claimant sees only their own claims, their status and each claim's
+thread, never any ledger, and is shown to reviewers by name only. Their **payout
+details** (bank, account number, account holder) live on their profile and
+prefill every claim.
+_UI_: "Reimburse kamu"; "dari Budi".
+_Avoid_: Member, which implies a role in an organization.
+
+**Reimbursement claim**:
+A claimant's request to be paid back for one receipt they paid with their own
+money: exactly one receipt, one amount, a purchase date, a description and an
+optional note on what it was for. It is submitted to no organization: it waits in
+the claim pool until an organization takes it on. Once an organization approves
+it, the claim belongs to that organization and automatically becomes a purpose
+there, with the approver as its responsible member and the payout details
+snapshotted. The money paid back is an ordinary expense (the **payout**)
+allocated to that purpose; one payout can cover several claims. A payout
+allocated wholly to approved claims with matching amounts is approved through
+those claims; see [ADR 0001](docs/adr/0001-whole-expense-approval.md). A claimant
+can never approve their own claim.
+_UI_: "Reimburse"; "Ajukan reimburse"; the note is "Buat acara apa?".
+_Avoid_: Expense, which is the bank movement; Reimbursement tag, which records nothing before payment.
+
+**Claim status**:
+Where a reimbursement claim stands, one of: **waiting** (in the pool, or back in
+its organization's queue after a resubmission), **changes requested** (the
+claimant must revise and resubmit), **approved**, **paid** (transfer proof is
+attached), **declined** (closed with a reason), **expired** (nobody picked it up
+within 30 days) or **withdrawn** (the claimant took it back while it was waiting
+or changes were requested; after approval only the organization can close it).
+_UI_: Menunggu · Perlu revisi · Disetujui · Sudah dibayar · Ditolak · Hangus · Dibatalkan.
+
+**Claim pool**:
+Where reimbursement claims belonging to no organization wait, visible to anyone
+who can approve transactions in at least one organization. This is the only
+surface that crosses organization boundaries, and it shows the claimant's name,
+the amount, date, description, note and receipt, never their email or payout
+details. A reviewer may **ignore** a claim (hides it only for them), **decline**
+it (closes it for everyone, with a reason), **approve** it, or **request
+changes**. Approving or requesting changes moves the claim into the reviewer's
+chosen organization and out of the pool for good.
+_UI_: "Reimburse masuk"; Setujui · Minta revisi · Tolak · Lewati.
+
+**Possible duplicate**:
+A warning on a reimbursement claim whose receipt image matches another claim's,
+or whose claimant, amount and purchase date match another claim's. It never
+blocks submission or approval.
+_UI_: "Mungkin dobel".
 
 **Pocket**:
 A bank pocket holding community funds tracked for an organization. Its
