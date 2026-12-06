@@ -544,3 +544,36 @@ Still open:
 - Pool section in the digest: one org's digest per user (proposed) or a separate user-level weekly email?
 - Daily cap value for pool email (proposed: 1 email per reviewer per day, listing that day's new claims).
 - Should the fee allowance be configurable per organization, or is a fixed Rp 6,500 enough?
+
+## 9. As built: package B (claim services)
+
+`src/lib/server/claims/` (tests: `claims.test.ts`, `claims_access.test.ts`, `claims_dupes.test.ts`,
+`claims_expire.test.ts`). Deviations from §3, each deliberate:
+
+- **No SvelteKit event or `TenantContext`.** Services take `ClaimsEnv` (`db`, `documents` bucket, injectable
+  clock) and `ClaimActor` (`userId`, optional `actorType: 'AI'` + `clientId` for MCP). Authorization reads
+  memberships and roles itself, through the same `expense_review_candidates` view the write statements use
+  (not `userTenantContexts()`), so it runs under SQLite in tests and in MCP without a request. Failures throw
+  `ClaimError` (`code`, `status`); routes map `code` to a Paraglide key.
+- **First-submission receipt key is `claims/new/<token>`** (the claim id does not exist before the INSERT, and
+  the object is written first so the D1 write is one batch). Later objects (revision receipt, transfer proof)
+  use `claims/<claim id>/<token>`.
+- **Payout details are required on the profile at submit** and snapshotted at approval from the profile.
+  There is no `bankChoice` on approve: a waiting claim never has a snapshot. "Rekening berubah" is
+  `refreshPayoutSnapshot` (approver, while `approved`, before payment); keeping the old one is doing nothing.
+- **Approve with a transfer proof** ("Sudah ditransfer") makes the claim `paid` in the same batch and queues
+  only `claim_paid` (not also `claim_decided`).
+- **The thread opens when an organization owns the claim** (a pooled claim has no counterpart) and closes on
+  declined, expired and withdrawn. A claimant message on a change request restarts the 30 days and re-arms the
+  day-23 reminder; an organization member's message does not.
+- **A claimant is never an approver or payer of their own claim**, including as a member of the owning
+  organization: enforced in `claimCapabilities` and in the `claimant_user_id <>` guard of every write.
+- **Reject after approval clears `claims.purpose_id`** (the 0028 CHECK allows it only on approved/paid); the
+  purpose keeps `purposes.claim_id`, is suppressed with the reason, and the event details record its id.
+- **Outbox rows are queued, not filtered**: pool mail goes to every pool reviewer once (claimant excluded),
+  org mail to the owning organization's approvers. Opt-outs, the daily cap and sending are package E's
+  delivery. `expiry.ts` has `expireDueClaims`, `queueDueReminders` and `runClaimExpiry` (events + outbox only)
+  for E to call from `runScheduled()`; the date math is pure in `src/lib/claims.ts`.
+- Pool listing and the org queue throw `forbidden` for non-viewers; single-claim lookups return null/`not_found`
+  (uniform 404). Boundary mapping (`claimRecord`, `claimFileRecord`, `claimMessageRecord`, `claimEventRecord`,
+  `poolClaim`) is in `records.ts` and `pool.ts`; `PoolClaim`'s key set is pinned by a test.

@@ -49,6 +49,12 @@ export const canOpenAnotherClaim = (openClaims: number): boolean => openClaims <
 export const CLAIM_TRANSFER_FEE_MAX_MINOR = 650000;
 
 export const CLAIM_DESCRIPTION_MAX_LENGTH = 500;
+/** "Buat acara apa?" note, in characters. */
+export const CLAIM_EVENT_NOTE_MAX_LENGTH = 200;
+/** A reviewer's decision note (reason to decline, what to change), in characters. */
+export const CLAIM_DECISION_NOTE_MAX_LENGTH = 1000;
+/** One thread message, in characters. */
+export const CLAIM_MESSAGE_MAX_LENGTH = 4000;
 
 /** Receipt uploads: PDF, PNG, JPEG or WEBP, 1 byte to 5 MB. */
 export const CLAIM_RECEIPT_MAX_BYTES = 5 * 1024 * 1024;
@@ -81,3 +87,39 @@ export const poolExpiresAtMs = (submittedAtMs: number): number => submittedAtMs 
 export const changesExpiresAtMs = (atMs: number): number => atMs + CLAIM_CHANGES_EXPIRY_DAYS * DAY_MS;
 /** A reminder is due once the expiry is within this many days. */
 export const CLAIM_REMINDER_LEAD_DAYS = CLAIM_CHANGES_EXPIRY_DAYS - CLAIM_REMINDER_DAY;
+
+// --- Expiry rules (pure; the cron and the services feed them rows and a clock) ---
+
+/** What the expiry rules need from a claim row. */
+export interface ClaimExpiryFacts {
+	status: ClaimStatus;
+	expiresAtMs: number | null;
+	remindedAtMs: number | null;
+}
+
+/**
+ * Only an open claim with a clock can expire. A pooled claim carries
+ * `submitted + 30 d`; a change request carries `request (or claimant reply) + 30 d`;
+ * a resubmitted claim in its organization's queue has no clock and never expires.
+ */
+export const claimExpiryDue = (claim: ClaimExpiryFacts, nowMs: number): boolean =>
+	isOpenClaimStatus(claim.status) && claim.expiresAtMs !== null && claim.expiresAtMs <= nowMs;
+
+/** The instant the day-23 reminder becomes due for a change request expiring at `expiresAtMs`. */
+export const reminderDueAtMs = (expiresAtMs: number): number => expiresAtMs - CLAIM_REMINDER_LEAD_DAYS * DAY_MS;
+
+/**
+ * A reminder is due for a change request that has not been reminded since it was
+ * (re)started, is not expired yet, and is within 7 days of its expiry (day 23 of 30).
+ * Expiry wins over a reminder at the same instant.
+ */
+export const claimReminderDue = (claim: ClaimExpiryFacts, nowMs: number): boolean =>
+	claim.status === 'changes_requested' &&
+	claim.expiresAtMs !== null &&
+	claim.remindedAtMs === null &&
+	!claimExpiryDue(claim, nowMs) &&
+	reminderDueAtMs(claim.expiresAtMs) <= nowMs;
+
+/** Whole days left before expiry, never negative; null when the claim has no clock. */
+export const daysUntilClaimExpiry = (claim: Pick<ClaimExpiryFacts, 'expiresAtMs'>, nowMs: number): number | null =>
+	claim.expiresAtMs === null ? null : Math.max(0, Math.ceil((claim.expiresAtMs - nowMs) / DAY_MS));
