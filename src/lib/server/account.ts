@@ -1,12 +1,15 @@
-// The signed-in user's own profile: today the interface/email language.
-// One column on users (migration 0027); NULL = never chosen = Bahasa Indonesia.
+// The signed-in user's own profile: the interface/email language (one column on
+// users, migration 0027; NULL = never chosen = Bahasa Indonesia) and email
+// notification preferences (opt-outs in user_notification_optouts, migration 0030).
 
 import { error, redirect, type RequestEvent } from '@sveltejs/kit';
 import { LOCALES, LOCALE_COOKIE, LOCALE_NAMES, isLocale, userLocale } from '#lib/i18n.ts';
 import { assertFormCsrf, assertSameOrigin, type LoginState } from '#lib/server/auth.ts';
 import { exec } from '#lib/server/db.ts';
+import { NOTIFICATION_CATEGORIES, optOutsOf, saveNotificationPreferences } from '#lib/server/notification_prefs.ts';
 
-export function accountPageData(login: LoginState, url: URL) {
+export async function accountPageData(login: LoginState, url: URL) {
+	const optOuts = await optOutsOf(login.db, login.user.id);
 	return {
 		user: {
 			name: login.user.name,
@@ -15,9 +18,22 @@ export function accountPageData(login: LoginState, url: URL) {
 		},
 		language: userLocale(login.user.language),
 		languages: LOCALES.map((code) => ({ code, name: LOCALE_NAMES[code] })),
+		notifications: NOTIFICATION_CATEGORIES.map((category) => ({ category, enabled: !optOuts.has(category) })),
 		csrfToken: login.session.csrf,
-		saved: url.searchParams.get('saved') === '1'
+		saved: url.searchParams.get('saved') === '1',
+		notificationsSaved: url.searchParams.get('saved') === 'notifications'
 	};
+}
+
+/** Saves the notification switches: every checked category is on, every other
+ * is an opt-out (a plain form POST, so it works without JavaScript). */
+export async function saveNotifications(event: Pick<RequestEvent, 'request' | 'url'>, login: LoginState): Promise<never> {
+	assertSameOrigin(event.request, event.url);
+	const form = await event.request.formData();
+	assertFormCsrf(form.get('csrf_token'), login.session);
+	const enabled = new Set(form.getAll('category').filter((value): value is string => typeof value === 'string'));
+	await saveNotificationPreferences(login.db, login.user.id, enabled);
+	throw redirect(303, '/account?saved=notifications#notifications');
 }
 
 /** Saves the chosen language, refreshes the sign-in-page cookie to match, and

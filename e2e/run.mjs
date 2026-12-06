@@ -457,6 +457,18 @@ async function runChecks() {
 	check('the profile shows the saved choice', /name="language" value="en" checked/.test(await (await alice.get('/account')).text()));
 	const saveIndonesian = await alice.postForm('/account?/language', { csrf_token: languageCsrf, language: 'id' });
 	check('switching back to Indonesian works', saveIndonesian.status === 303 && (await orgsLang({ 'accept-language': 'en' })) === 'id');
+	// Notification preferences: CSRF + same-origin like the language form; unknown categories ignored.
+	const noteCsrf = extractCsrf(await (await alice.get('/account')).text()) ?? '';
+	check('the profile renders the six notification switches', (await (await alice.get('/account')).text()).split('name="category"').length === 7);
+	check('notification change without CSRF is rejected', (await alice.postForm('/account?/notifications', { category: 'digest' })).status === 403);
+	const noteCrossOrigin = await alice.postForm('/account?/notifications', { csrf_token: noteCsrf, category: 'digest' }, { origin: 'https://evil.example' });
+	check('notification change from another origin is rejected', noteCrossOrigin.status === 403, String(noteCrossOrigin.status));
+	const noteSave = await alice.postForm('/account?/notifications', [['csrf_token', noteCsrf], ['category', 'mentions'], ['category', 'bogus']]);
+	check('saving notifications redirects back to the profile section', noteSave.status === 303 && noteSave.headers.get('location') === '/account?saved=notifications#notifications', `${noteSave.status} ${noteSave.headers.get('location')}`);
+	const noteHtml = await (await alice.get('/account')).text();
+	check('only the checked category stays on', (noteHtml.match(/name="category" value="[a-z_]+"[^>]*checked/g) ?? []).length === 1 && /name="category" value="mentions"[^>]*checked/.test(noteHtml));
+	check('unauthenticated notification save is refused', (await new Client().postForm('/account?/notifications', { category: 'digest' })).status !== 200);
+	await alice.postForm('/account?/notifications', [['csrf_token', noteCsrf], ...['claim_pool', 'claim_updates', 'claim_queue', 'digest', 'mentions', 'assignments'].map((category) => ['category', category])]);
 	check('unauthenticated /account redirects to /login', (await new Client().get('/account')).status === 303);
 
 	// -------------------------------------------------------------------- logout

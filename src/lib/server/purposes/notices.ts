@@ -1,5 +1,6 @@
 // Link-only purpose notification enqueueing and recipient resolution.
 import { exec, nowMs } from '../db';
+import { notOptedOutSql } from '../notification_prefs';
 import { memActive, type MemRow } from '../rows';
 import { mentionRecipients } from '../txns_notify';
 import type { D1Database } from '#lib/d1.ts';
@@ -21,7 +22,8 @@ JOIN memberships m ON m.org_id = o.id AND m.id = ?3
 JOIN roles r ON r.id = m.role_id AND r.org_id = o.id
 JOIN purposes p ON p.id = ?4 AND p.org_id = o.id
 WHERE o.id = ?1 AND o.notifications_enabled = 1 AND m.removed_at IS NULL AND p.suppressed = 0
-  AND EXISTS (SELECT 1 FROM json_each(r.permissions) WHERE value = 'ViewTransactions')`;
+  AND EXISTS (SELECT 1 FROM json_each(r.permissions) WHERE value = 'ViewTransactions')
+  AND ${notOptedOutSql('m.user_id', '?2')}`;
 
 export async function enqueuePurposeNotices(
 	db: D1Database,

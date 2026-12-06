@@ -243,6 +243,13 @@ export async function checks(ctx) {
 		/unique items?/.test(previewHtml) && /recipient assignments?/.test(previewHtml) && previewToken !== '',
 		'no preview token or summary'
 	);
+	// Alice (a digest recipient in the seed) switches the digest off on her profile:
+	// enabling notifications and a capture then queue nothing for her; turning it back on queues the digest again.
+	const aliceAccountCsrf = csrfFrom(await (await alice.get('/account')).text()) ?? '';
+	const notificationFields = (categories) => [['csrf_token', aliceAccountCsrf], ...categories.map((category) => ['category', category])];
+	const othersOn = ['claim_pool', 'claim_updates', 'claim_queue', 'mentions', 'assignments'];
+	const optOutDigest = await alice.postForm('/account?/notifications', notificationFields(othersOn));
+	check('a member can turn the weekly digest off on their profile', optOutDigest.status === 303, String(optOutDigest.status));
 	const enabled = await alice.postForm('/org/demo-jakarta/settings/notifications?/saveNotifications', {
 		csrf_token: csrf,
 		enabled: 'on',
@@ -250,10 +257,17 @@ export async function checks(ctx) {
 		preview_token: previewToken
 	});
 	check('notifications can be enabled with a previewed cutoff', enabled.status === 303, String(enabled.status));
+	const optedOutCapture = await alice.postForm('/org/demo-jakarta/notifications/digest', { csrf_token: csrf });
+	check('a digest capture is accepted when a recipient opted out', optedOutCapture.status === 303, String(optedOutCapture.status));
+	const optedOutOutbox = await (await alice.get('/org/demo-jakarta/settings/notifications')).text();
+	const digestFor = (html, name) => new RegExp(`<td data-label="Kind">digest</td><td data-label="To">${name}`).test(html);
+	check('an opted-out member gets no digest in the outbox', !digestFor(optedOutOutbox, 'Alice \\(fixture\\)'));
+	await alice.postForm('/account?/notifications', notificationFields([...othersOn, 'digest']));
 	const digest = await alice.postForm('/org/demo-jakarta/notifications/digest', { csrf_token: csrf });
 	check('a digest capture is accepted', digest.status === 303, String(digest.status));
 	const afterDigest = await (await alice.get('/org/demo-jakarta/settings/notifications')).text();
 	check('the outbox is shown', /Outbox/.test(afterDigest));
+	check('turning the digest back on queues it for the member again', digestFor(afterDigest, 'Alice \\(fixture\\)'));
 	check('disabled email delivery is reported, not claimed', /Email delivery is disabled/i.test(afterDigest));
 	const bobNotify = await bob.postForm('/org/demo-jakarta/settings/notifications?/saveNotifications', {
 		csrf_token: bobCsrf,

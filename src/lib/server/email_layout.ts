@@ -27,6 +27,12 @@ export function emailLang(locale: Locale | undefined): Locale {
 	return locale && TRANSLATED_EMAIL_LOCALES.has(locale) ? locale : 'en';
 }
 
+/** Footer link text for notification preferences (email templates are English until translated). */
+export const PREFERENCES_LINK_LABEL = 'Choose which emails you get';
+
+/** Where the footer link points: the Notifications section of the profile page. */
+export const preferencesUrl = (baseUrl: string): string => `${baseUrl}/account#notifications`;
+
 export const EMAIL_COLORS = {
 	ink: '#27272a',
 	paper: '#fafafa',
@@ -60,6 +66,9 @@ export interface EmailShell {
 	extraRowsHtml?: string;
 	/** Plain sentence for the footer, after "PocketTrail · Org". */
 	footerNote: string;
+	/** Absolute link to the recipient's notification preferences (/account#notifications).
+	 * Shown in the footer of every opt-out-able email; omitted for invitations. */
+	preferencesUrl?: string;
 }
 
 function markHtml(): string {
@@ -112,7 +121,8 @@ ${shell.bodyHtml}
 ${shell.extraRowsHtml ?? ''}
 <tr><td style="padding:16px 24px;border-top:1px solid ${c.border};background-color:${c.footerBg};border-radius:0 0 12px 12px;font-size:12px;line-height:20px;color:${c.secondary};">
 <p style="margin:0;font-weight:700;">${who}</p>
-<p style="margin:0;">${escapeHtml(shell.footerNote)}</p>
+<p style="margin:0;">${escapeHtml(shell.footerNote)}</p>${shell.preferencesUrl ? `
+<p style="margin:0;"><a href="${escapeHtml(shell.preferencesUrl)}" style="color:${c.attentionText};text-decoration:underline;">${PREFERENCES_LINK_LABEL}</a></p>` : ''}
 </td></tr>
 </table>
 <!--[if mso]></td></tr></table><![endif]-->

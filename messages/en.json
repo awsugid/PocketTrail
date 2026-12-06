@@ -121,5 +121,23 @@
 	"profile_language_legend": "Language for PocketTrail",
 	"profile_language_help": "Used for pages and for emails sent to you. It follows you to every organization and device.",
 	"profile_language_save": "Save language",
-	"profile_language_saved": "Language saved."
+	"profile_language_saved": "Language saved.",
+
+	"profile_notifications_heading": "Email notifications",
+	"profile_notifications_legend": "Email me about",
+	"profile_notifications_help": "Every kind of email is on until you turn it off. Your choice applies to all your organizations. Invitations and sign-in emails always arrive.",
+	"profile_notifications_save": "Save notifications",
+	"profile_notifications_saved": "Notification settings saved.",
+	"profile_notifications_claim_pool_label": "New reimbursement claims in the pool",
+	"profile_notifications_claim_pool_help": "When someone sends in a reimbursement claim that reviewers can pick up.",
+	"profile_notifications_claim_updates_label": "Updates on my claims",
+	"profile_notifications_claim_updates_help": "Decisions, payouts, reminders, expiry and messages about claims you sent in.",
+	"profile_notifications_claim_queue_label": "Claims waiting in my organizations",
+	"profile_notifications_claim_queue_help": "Resubmitted claims and messages from claimants for your organizations to review.",
+	"profile_notifications_digest_label": "Weekly digest",
+	"profile_notifications_digest_help": "A weekly list of transactions that still need your documentation.",
+	"profile_notifications_mentions_label": "Mentions and discussions",
+	"profile_notifications_mentions_help": "When someone mentions you, or a discussion you follow has a new message.",
+	"profile_notifications_assignments_label": "Assignments",
+	"profile_notifications_assignments_help": "When you become responsible for a transaction or a purpose."
 }

@@ -13,6 +13,8 @@
 //
 // Delivery rules: rows are sent only while the recipient membership is active
 // (removed_at NULL; invited members included), org notifications are on, the
+// recipient has not opted out of the row's category (notification_prefs.ts; such
+// rows are cancelled, never retried), the
 // row is neither cancelled nor sent, and a transaction-bound row's transaction
 // is unsuppressed (and at/after the cutoff, mentions excepted). Assignment rows
 // are batched into one email per recipient; mention and digest rows are one
@@ -32,8 +34,9 @@ import { parseRolePermissions } from './permissions';
 import { counterpartyDisplay } from './ledger';
 import { sendSmtp, smtpConfig, SmtpError, type SmtpConnect, type SmtpMessage } from './smtp';
 import { usableBaseUrl, workerConnect, type MailEnv } from './invitation_mail';
-import { brandedEmailHtml, emailButtonHtml, escapeHtml } from './email_layout';
+import { brandedEmailHtml, emailButtonHtml, escapeHtml, PREFERENCES_LINK_LABEL, preferencesUrl } from './email_layout';
 import { userLocale, type Locale } from '#lib/i18n.ts';
+import { cancelOptedOutRows, notOptedOutSql } from './notification_prefs';
 
 /** Delivery attempts per row before it is left for good. */
 export const MAX_ATTEMPTS = 3;
@@ -105,6 +108,8 @@ interface Layout {
 	button: { url: string; label: string } | null;
 	inviteHtml: string;
 	footer: string;
+	/** Link base URL; the footer links to the recipient's notification preferences. */
+	baseUrl: string;
 }
 
 /** Notification body inside the shared branded shell (email_layout.ts). */
@@ -120,9 +125,12 @@ function layoutHtml(l: Layout): string {
 ${l.contentHtml}
 ${l.button ? emailButtonHtml(l.button.url, l.button.label) : ''}`,
 		extraRowsHtml: l.inviteHtml,
-		footerNote: l.footer
+		footerNote: l.footer,
+		preferencesUrl: preferencesUrl(l.baseUrl)
 	});
 }
+
+const preferencesText = (baseUrl: string) => `${PREFERENCES_LINK_LABEL}: ${preferencesUrl(baseUrl)}\n`;
 
 const linkStyle = 'color:#9a4614;text-decoration:underline;word-break:break-all;overflow-wrap:anywhere;';
 
@@ -146,7 +154,8 @@ export function assignmentMessage(org: OrgRef, recipient: Recipient, items: read
 	for (const line of lines) text += `- ${line.dateLabel} · ${line.who} · ${line.amountLabel}\n  ${line.url}\n`;
 	if (more > 0) text += `\n...and ${more} more. See all in PocketTrail: ${baseUrl}/org/${encodeURIComponent(org.slug)}\n`;
 	if (recipient.invited) text += `\n${inviteText(org, recipient, baseUrl)}\n`;
-	text += '\nYou receive this because transactions were assigned to you in PocketTrail.\n';
+	text += '\nYou receive this because transactions were assigned to you in PocketTrail.\n'
+	text += preferencesText(baseUrl);
 	const rows = lines.map((line) => `<tr>
 <td style="padding:10px 8px 10px 0;border-top:1px solid #e4e4e7;font-size:13px;line-height:20px;color:#62626b;white-space:nowrap;vertical-align:top;">${escapeHtml(line.dateLabel)}</td>
 <td style="padding:10px 8px;border-top:1px solid #e4e4e7;font-size:14px;line-height:20px;color:#18181b;vertical-align:top;overflow-wrap:anywhere;"><a href="${escapeHtml(line.url)}" style="${linkStyle}">${escapeHtml(line.who)}</a></td>
@@ -162,6 +171,7 @@ export function assignmentMessage(org: OrgRef, recipient: Recipient, items: read
 		html: layoutHtml({
 			locale: recipient.locale,
 			org,
+			baseUrl,
 			title: subject,
 			preheader: `${count} ${noun} your documentation in ${org.name}.`,
 			heading: count === 1 ? 'A transaction needs your documentation' : `${count} transactions need your documentation`,
@@ -180,7 +190,8 @@ export function mentionMessage(org: OrgRef, recipient: Recipient, txnId: number,
 	const subject = `You were mentioned — ${org.name}`;
 	let text = `You were mentioned in a discussion in ${org.name}. Sign in to read it:\n${url}\n`;
 	if (recipient.invited) text += `\n${inviteText(org, recipient, baseUrl)}\n`;
-	text += '\nThe discussion stays in PocketTrail; this email does not include it.\n';
+	text += '\nThe discussion stays in PocketTrail; this email does not include it.\n'
+	text += preferencesText(baseUrl);
 	return {
 		to: recipient.email,
 		subject,
@@ -188,6 +199,7 @@ export function mentionMessage(org: OrgRef, recipient: Recipient, txnId: number,
 		html: layoutHtml({
 			locale: recipient.locale,
 			org,
+			baseUrl,
 			title: subject,
 			preheader: `You were mentioned in ${org.name}.`,
 			heading: 'You were mentioned',
@@ -208,7 +220,8 @@ export function purposeMessage(org: OrgRef, recipient: Recipient, purposeId: num
 	const fact = assigned ? 'You are now responsible for a purpose' : 'A purpose discussion has a new message';
 	let text = `${fact} in ${org.name}. Sign in to open it:\n${url}\n`;
 	if (recipient.invited) text += `\n${inviteText(org, recipient, baseUrl)}\n`;
-	text += '\nThe details stay in PocketTrail; this email does not include them.\n';
+	text += '\nThe details stay in PocketTrail; this email does not include them.\n'
+	text += preferencesText(baseUrl);
 	return {
 		to: recipient.email,
 		subject,
@@ -216,6 +229,7 @@ export function purposeMessage(org: OrgRef, recipient: Recipient, purposeId: num
 		html: layoutHtml({
 			locale: recipient.locale,
 			org,
+			baseUrl,
 			title: subject,
 			preheader: `${fact} in ${org.name}.`,
 			heading: assigned ? 'A purpose needs you' : 'New discussion message',
@@ -235,7 +249,8 @@ export function explainMessage(org: OrgRef, recipient: Recipient, baseUrl: strin
 	const subject = `Please explain your assigned expenses — ${org.name}`;
 	let text = `Why did these expenses happen? Please explain their purpose in My work: ${url}\n`;
 	if (recipient.invited) text += `\n${inviteText(org, recipient, baseUrl)}\n`;
-	text += '\nFinancial details stay in PocketTrail; this email carries none.\n';
+	text += '\nFinancial details stay in PocketTrail; this email carries none.\n'
+	text += preferencesText(baseUrl);
 	return {
 		to: recipient.email,
 		subject,
@@ -243,6 +258,7 @@ export function explainMessage(org: OrgRef, recipient: Recipient, baseUrl: strin
 		html: layoutHtml({
 			locale: recipient.locale,
 			org,
+			baseUrl,
 			title: subject,
 			preheader: `Some expenses in ${org.name} need your explanation.`,
 			heading: 'Why did these expenses happen?',
@@ -275,7 +291,8 @@ export function digestMessage(org: OrgRef, recipient: Recipient, txnIds: readonl
 	let text = `Weekly digest — ${org.name}: ${txnIds.length} item(s) still await your documentation.\n\n`;
 	for (const url of urls) text += `Documentation task — ${url}\n`;
 	if (recipient.invited) text += `\n${inviteText(org, recipient, baseUrl)}\n`;
-	text += '\nFinancial details stay in PocketTrail; this email carries none.\n';
+	text += '\nFinancial details stay in PocketTrail; this email carries none.\n'
+	text += preferencesText(baseUrl);
 	const list = urls
 		.map((url, index) => `<tr><td width="20" valign="top" style="padding:${index ? '12px' : '0'} 0 12px;${index ? 'border-top:1px solid #e4e4e7;' : ''}"><div style="width:7px;height:7px;margin-top:7px;border-radius:4px;background-color:#b45309;font-size:0;line-height:0;">&nbsp;</div></td><td style="padding:${index ? '12px' : '0'} 0 12px;${index ? 'border-top:1px solid #e4e4e7;' : ''}"><p style="margin:0;font-size:15px;line-height:22px;font-weight:700;color:#18181b;">Add documentation</p><p style="margin:2px 0 0;font-size:12px;line-height:18px;"><a href="${escapeHtml(url)}" style="${linkStyle}">${escapeHtml(url)}</a></p></td></tr>`)
 		.join('\n');
@@ -286,6 +303,7 @@ export function digestMessage(org: OrgRef, recipient: Recipient, txnIds: readonl
 		html: layoutHtml({
 			locale: recipient.locale,
 			org,
+			baseUrl,
 			title: subject,
 			preheader: `${txnIds.length} item(s) still await your documentation in ${org.name}.`,
 			heading: 'Your weekly digest',
@@ -394,6 +412,7 @@ LEFT JOIN purposes pu ON pu.id=n.purpose_id AND pu.org_id=o.id
 WHERE n.org_id=?1 AND o.notifications_enabled=1 AND n.cancelled_at IS NULL AND n.sent_at IS NULL
   AND n.attempts<?2 AND n.created_at>=?3 AND m.removed_at IS NULL
   AND (n.last_error IS NULL OR substr(n.last_error,1,${LEASE_PREFIX.length})<>'${LEASE_PREFIX}' OR CAST(substr(n.last_error,${LEASE_PREFIX.length + 1}) AS INTEGER)<?4)
+  AND ${notOptedOutSql('m.user_id', 'n.kind')}
   AND (n.purpose_id IS NULL OR (pu.id IS NOT NULL AND pu.suppressed=0))
   AND (n.transaction_id IS NULL OR (t.id IS NOT NULL AND t.suppressed=0 AND (n.kind='mention' OR o.notification_cutoff_date IS NULL OR t.txn_date>=o.notification_cutoff_date)))
 ORDER BY n.id LIMIT ${SCAN_LIMIT}`;
@@ -433,6 +452,8 @@ export async function deliverOutbox(
 	if (env.EMAIL_DELIVERY_ENABLED !== 'true') return { sent: 0, failed: 0, disabled: true };
 	if (!usableBaseUrl(baseUrl)) return { sent: 0, failed: 0, disabled: false };
 	const now = nowMs();
+	// Authoritative opt-out check: rows queued before the user opted out are cancelled, not retried.
+	await cancelOptedOutRows(db, orgId, now);
 	const rows = await qAll<OutboxMailRow>(db, DELIVERABLE_SQL, [orgId, MAX_ATTEMPTS, now - MAX_ROW_AGE_MS, now]);
 	const jobs = planEmails(rows);
 	if (jobs.length === 0) return { sent: 0, failed: 0, disabled: false };

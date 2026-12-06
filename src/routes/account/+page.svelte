@@ -8,6 +8,16 @@
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
+
+	// Paraglide messages are static functions (tree-shaken), so each category maps to its two keys here.
+	const notificationText = {
+		claim_pool: { label: m.profile_notifications_claim_pool_label, help: m.profile_notifications_claim_pool_help },
+		claim_updates: { label: m.profile_notifications_claim_updates_label, help: m.profile_notifications_claim_updates_help },
+		claim_queue: { label: m.profile_notifications_claim_queue_label, help: m.profile_notifications_claim_queue_help },
+		digest: { label: m.profile_notifications_digest_label, help: m.profile_notifications_digest_help },
+		mentions: { label: m.profile_notifications_mentions_label, help: m.profile_notifications_mentions_help },
+		assignments: { label: m.profile_notifications_assignments_label, help: m.profile_notifications_assignments_help }
+	} as const;
 </script>
 
 <svelte:head>
@@ -18,6 +28,7 @@
 	<PageHead title={m.profile_heading()} icon="user" />
 
 	{#if data.saved}<Notice tone="success">{m.profile_language_saved()}</Notice>{/if}
+	{#if data.notificationsSaved}<Notice tone="success">{m.profile_notifications_saved()}</Notice>{/if}
 
 	<div class="stack">
 		<section class="panel" aria-labelledby="account-heading">
@@ -53,5 +64,43 @@
 				</form>
 			</div>
 		</section>
+
+		<section class="panel" id="notifications" aria-labelledby="notifications-heading">
+			<div class="panel__head"><Icon name="bell" size={16} /><h2 id="notifications-heading">{m.profile_notifications_heading()}</h2></div>
+			<div class="panel__body">
+				<!-- A plain POST like the language form: works without JavaScript. -->
+				<form method="POST" action="/account?/notifications" class="form">
+					<input type="hidden" name="csrf_token" value={data.csrfToken} />
+					<fieldset class="field">
+						<legend>{m.profile_notifications_legend()}</legend>
+						{#each data.notifications as item (item.category)}
+							{@const text = notificationText[item.category]}
+							<label class="check notif">
+								<input type="checkbox" role="switch" name="category" value={item.category} checked={item.enabled} />
+								<span>{text.label()}<span class="hint notif__help">{text.help()}</span></span>
+							</label>
+						{/each}
+						<p class="hint">{m.profile_notifications_help()}</p>
+					</fieldset>
+					<div class="form-actions">
+						<Button class="" type="submit" variant="default"><Icon name="check" size={16} />{m.profile_notifications_save()}</Button>
+					</div>
+				</form>
+			</div>
+		</section>
 	</div>
 </AccountShell>
+
+<style>
+	.notif {
+		align-items: flex-start;
+		padding-block: 6px;
+	}
+	.notif input {
+		margin-top: 4px;
+	}
+	.notif__help {
+		display: block;
+		margin: 0;
+	}
+</style>

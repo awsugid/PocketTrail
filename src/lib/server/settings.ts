@@ -40,6 +40,7 @@ import {
 } from './rows';
 import { LOGO_PERMISSION } from './org_logo';
 import { enqueueAssignment } from './txns_notify';
+import { notOptedOutSql, optedOutUserIds } from './notification_prefs';
 import { csrfForSecret } from './session';
 import { withdrawInvitedStatements } from './invited';
 import { randomHex } from './tokens';
@@ -699,9 +700,13 @@ export async function queueDigest(db: D1Database, org: SettingsCtx['org'], membe
 	if (!org.notifications_enabled) return 0;
 	const targets = await digestTargets(db, org, members, await rolesOfOrg(db, org.id));
 	const last = await lastDigestMs(db, org.id);
+	// A member who switched the digest off (notification preference) is skipped here;
+	// insertRow re-checks, and delivery cancels anything queued before they opted out.
+	const optedOutDigest = await optedOutUserIds(db, targets.groups.map(([member]) => member.user_id), 'digest');
 	let queued = 0;
 	const now = nowMs();
 	for (const [member, items] of targets.groups) {
+		if (optedOutDigest.has(member.user_id)) continue;
 		if (!digestDue(last.get(member.id) ?? null, now)) continue;
 		queued += await insertRow(
 			db,
@@ -766,7 +771,7 @@ export async function insertRow(
 	expectedRevision: number | null
 	): Promise<number> {
 		return (await db.prepare(
-		"INSERT INTO notification_outbox (org_id, kind, to_membership_id, transaction_id, subject, body, created_at) SELECT ?1,?2,?3,?4,?5,?6,?7 FROM organizations o JOIN memberships m ON m.org_id=o.id JOIN roles r ON r.id=m.role_id AND r.org_id=o.id LEFT JOIN transactions t ON t.id=?4 AND t.org_id=o.id WHERE o.id=?1 AND o.notifications_enabled=1 AND m.id=?3 AND m.removed_at IS NULL AND (?8 IS NULL OR o.notification_revision=?8) AND (EXISTS(SELECT 1 FROM json_each(r.permissions) WHERE value='ViewTransactions') OR (?4 IS NULL AND ?2='digest' AND (m.role_id=o.income_explanation_role_id OR (NOT EXISTS(SELECT 1 FROM memberships im WHERE im.org_id=o.id AND im.role_id=o.income_explanation_role_id AND im.removed_at IS NULL) AND EXISTS(SELECT 1 FROM pockets p WHERE p.org_id=o.id AND p.owner_membership_id=m.id)))) OR (t.amount_minor>0 AND ((m.role_id=o.income_explanation_role_id) OR (NOT EXISTS(SELECT 1 FROM memberships im WHERE im.org_id=o.id AND im.role_id=o.income_explanation_role_id AND im.removed_at IS NULL) AND m.id=(SELECT p.owner_membership_id FROM pockets p WHERE p.id=t.pocket_id AND p.org_id=o.id))))) AND (?4 IS NULL OR (t.id IS NOT NULL AND t.suppressed=0 AND (?2='mention' OR o.notification_cutoff_date IS NULL OR t.txn_date>=o.notification_cutoff_date)))",
+		"INSERT INTO notification_outbox (org_id, kind, to_membership_id, transaction_id, subject, body, created_at) SELECT ?1,?2,?3,?4,?5,?6,?7 FROM organizations o JOIN memberships m ON m.org_id=o.id JOIN roles r ON r.id=m.role_id AND r.org_id=o.id LEFT JOIN transactions t ON t.id=?4 AND t.org_id=o.id WHERE o.id=?1 AND o.notifications_enabled=1 AND m.id=?3 AND m.removed_at IS NULL AND (?8 IS NULL OR o.notification_revision=?8) AND (EXISTS(SELECT 1 FROM json_each(r.permissions) WHERE value='ViewTransactions') OR (?4 IS NULL AND ?2='digest' AND (m.role_id=o.income_explanation_role_id OR (NOT EXISTS(SELECT 1 FROM memberships im WHERE im.org_id=o.id AND im.role_id=o.income_explanation_role_id AND im.removed_at IS NULL) AND EXISTS(SELECT 1 FROM pockets p WHERE p.org_id=o.id AND p.owner_membership_id=m.id)))) OR (t.amount_minor>0 AND ((m.role_id=o.income_explanation_role_id) OR (NOT EXISTS(SELECT 1 FROM memberships im WHERE im.org_id=o.id AND im.role_id=o.income_explanation_role_id AND im.removed_at IS NULL) AND m.id=(SELECT p.owner_membership_id FROM pockets p WHERE p.id=t.pocket_id AND p.org_id=o.id))))) AND (?4 IS NULL OR (t.id IS NOT NULL AND t.suppressed=0 AND (?2='mention' OR o.notification_cutoff_date IS NULL OR t.txn_date>=o.notification_cutoff_date)))" + ` AND ${notOptedOutSql('m.user_id', '?2')}`,
 		).bind(orgId, kind, toMid, txnId, subject, body, now, expectedRevision).run()).meta?.changes ?? 0;
 }
 

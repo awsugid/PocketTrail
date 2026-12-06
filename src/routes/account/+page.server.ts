@@ -3,10 +3,11 @@
 
 import type { Actions, PageServerLoad } from './$types';
 import { requireLogin } from '#lib/server/auth.ts';
-import { accountPageData, saveLanguage } from '#lib/server/account.ts';
+import { accountPageData, saveLanguage, saveNotifications } from '#lib/server/account.ts';
 
-export const load: PageServerLoad = async (event) => accountPageData(await requireLogin(event), event.url);
+export const load: PageServerLoad = async (event) => await accountPageData(await requireLogin(event), event.url);
 
 export const actions: Actions = {
-	language: async (event) => saveLanguage(event, await requireLogin(event))
+	language: async (event) => saveLanguage(event, await requireLogin(event)),
+	notifications: async (event) => saveNotifications(event, await requireLogin(event))
 };
