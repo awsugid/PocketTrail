@@ -24,7 +24,7 @@ Any material edit—to explanation, evidence-unavailable reason, amount, respons
 
 ## Amendment (2026-12-06): approved reimbursement claims
 
-Status: Proposed, with [ADR 0012](0012-cross-org-claim-pool.md).
+Status: Accepted, with [ADR 0012](0012-cross-org-claim-pool.md).
 
 An approved reimbursement claim is a decision on the same money its payout later moves, taken by an eligible
 reviewer before the payout exists. Reviewing the payout again would ask the same question twice and, because
@@ -35,17 +35,19 @@ eligible reviewer at all.
 
 - every allocation of the expense points to a purpose created from a reimbursement claim (`purposes.claim_id`)
   whose claim is approved or paid and owned by the expense's organization;
-- each allocation's amount equals its claim's amount, and the allocations add up exactly to the bank amount
-  (no fee or other money in the same transaction);
+- each allocation's amount equals its claim's amount, and the bank amount equals the allocations' total or
+  exceeds it by at most Rp 6,500 (650,000 minor), the **transfer fee**, which is recorded and shown on the
+  expense as such (organizations usually pay with fee-free transfers, so this is an edge case);
 - no other expense is allocated to any of those claim purposes; and
 - the usual gates still pass (suppression, responsibility gaps, purpose readiness).
 
 The round is still one `expense_review_requests` row with one committed `approved` outcome, so "one bank
 transaction, one review, one decision" holds; it records `basis = 'claims'` and links the claims it relied on
-instead of a deciding reviewer. Any mismatch (a fee in the same transaction, a partial payout, a non-claim
+instead of a deciding reviewer. Any mismatch (a difference above the fee allowance or below the claims' total, a partial payout, a non-claim
 purpose, a claim not yet approved) falls back to a normal review, in which the claim approvers are excluded
 as responsible members ([ADR 0002](0002-separation-of-duties.md), unchanged) and so is the claimant if they
-are a member. A material edit invalidates a claims-basis round exactly like any other round.
+are a member. The same person may approve a claim and make (or be responsible for) its payout transfer; that
+does not block approval through claims. A material edit invalidates a claims-basis round exactly like any other round.
 
 **Consequences.** `expenseReviews()` and the MCP `review.decision` shape gain a basis and the relied-on claims;
 `decideExpense()` is unchanged; the claims path is a separate function in `src/lib/server/expense_reviews.ts`

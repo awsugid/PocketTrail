@@ -9,10 +9,10 @@ Product rules (authoritative):
    not enough.
 3. **Zero eligible reviewers means blocked** (`no_eligible_reviewer`), never waived.
 4. **Income never needs approval** (`not_required`); it is complete once explained.
-5. **An approved reimbursement claim covers its payout** (proposed; [ADR 0001 amendment](adr/0001-whole-expense-approval.md#amendment-2026-12-06-approved-reimbursement-claims),
+5. **An approved reimbursement claim covers its payout** ( [ADR 0001 amendment](adr/0001-whole-expense-approval.md#amendment-2026-12-06-approved-reimbursement-claims),
    [ADR 0012](adr/0012-cross-org-claim-pool.md)). A payout allocated wholly to approved-claim purposes, each
-   allocation equal to its claim's amount and summing exactly to the bank amount, is approved through those
-   claims at submission (`basis = 'claims'`), with no second reviewer. Anything else gets a normal review in
+   allocation equal to its claim's amount, the bank amount equal to their total or above it by at most a
+   Rp 6,500 transfer fee, is approved through those claims at submission (`basis = 'claims'`), with no second reviewer. Anything else gets a normal review in
    which claim approvers (responsible for the claim purposes) and a claimant who is a member are excluded.
    It is still one request and one decision per expense.
 

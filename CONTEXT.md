@@ -40,9 +40,8 @@ _Avoid_: Global role, when describing access granted within one organization.
 **Claimant**:
 Anyone signed in to PocketTrail (no membership needed) who submits reimbursement
 claims. A claimant sees only their own claims, their status and each claim's
-thread, never any ledger, and is shown to reviewers by name only. Their **payout
-details** (bank, account number, account holder) live on their profile and
-prefill every claim.
+thread, never any ledger. Their **payout details** (bank, account number,
+account holder) live on their profile and prefill every claim.
 _UI_: "Reimburse kamu"; "dari Budi".
 _Avoid_: Member, which implies a role in an organization.
 
@@ -55,9 +54,10 @@ it, the claim belongs to that organization and automatically becomes a purpose
 there, with the approver as its responsible member and the payout details
 snapshotted. The money paid back is an ordinary expense (the **payout**)
 allocated to that purpose; one payout can cover several claims. A payout
-allocated wholly to approved claims with matching amounts is approved through
-those claims; see [ADR 0001](docs/adr/0001-whole-expense-approval.md). A claimant
-can never approve their own claim.
+allocated wholly to approved claims with matching amounts (plus at most a small
+**transfer fee**) is approved through those claims; see
+[ADR 0001](docs/adr/0001-whole-expense-approval.md). A claimant can never approve
+their own claim.
 _UI_: "Reimburse"; "Ajukan reimburse"; the note is "Buat acara apa?".
 _Avoid_: Expense, which is the bank movement; Reimbursement tag, which records nothing before payment.
 
@@ -66,19 +66,22 @@ Where a reimbursement claim stands, one of: **waiting** (in the pool, or back in
 its organization's queue after a resubmission), **changes requested** (the
 claimant must revise and resubmit), **approved**, **paid** (transfer proof is
 attached), **declined** (closed with a reason), **expired** (nobody picked it up
-within 30 days) or **withdrawn** (the claimant took it back while it was waiting
-or changes were requested; after approval only the organization can close it).
+within 30 days, or the claimant did not answer a change request within 30 days)
+or **withdrawn** (the claimant took it back while it was waiting or changes were
+requested; after approval only the organization can close it).
 _UI_: Menunggu · Perlu revisi · Disetujui · Sudah dibayar · Ditolak · Hangus · Dibatalkan.
 
 **Claim pool**:
 Where reimbursement claims belonging to no organization wait, visible to anyone
 who can approve transactions in at least one organization. This is the only
-surface that crosses organization boundaries, and it shows the claimant's name,
-the amount, date, description, note and receipt, never their email or payout
-details. A reviewer may **ignore** a claim (hides it only for them), **decline**
-it (closes it for everyone, with a reason), **approve** it, or **request
-changes**. Approving or requesting changes moves the claim into the reviewer's
-chosen organization and out of the pool for good.
+surface that crosses organization boundaries. It shows the claimant's name,
+Google avatar, email domain only (such as @gmail.com) and number of previously
+approved claims, plus the amount, date, description, note and receipt; never the
+full email or payout details. A reviewer may **ignore** a claim (hides it only
+for them), **decline** it (closes it for everyone, with a reason), **approve**
+it, or **request changes**. Approving or requesting changes moves the claim into
+the reviewer's chosen organization and out of the pool for good; from then on
+that organization's members also see the claimant's email.
 _UI_: "Reimburse masuk"; Setujui · Minta revisi · Tolak · Lewati.
 
 **Possible duplicate**:
@@ -143,6 +146,14 @@ an eligible reviewer when it is pending review.
 From the viewing member's perspective, a transaction pending review by someone
 else (including when no eligible reviewer is currently available); no action is
 required from the viewer.
+
+**Notification preference**:
+A user's own opt-out from one category of email, such as new claims in the claim
+pool, weekly digests, mentions, or decisions on their claims. Every category is
+on until the user turns it off on their Profile page, and the choice applies
+across all their organizations.
+_Avoid_: Transaction notification suppression, which an authorized member applies
+to one transaction for everyone.
 
 **Digest**:
 A weekly per-organization summary email sent to members who still owe

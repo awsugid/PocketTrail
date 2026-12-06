@@ -19,4 +19,4 @@ contributor conventions (units in names, one MCP contract, tests) see [AGENTS.md
 | [0009](0009-pre-auth-privacy-and-return-paths.md) | Pre-auth pages never name an organization; return paths travel in cookies | Accepted |
 | [0010](0010-organization-logo.md) | Organization logo: hash-addressed public image in R2, strict upload validation | Accepted |
 | [0011](0011-bahasa-indonesia-default-ui-paraglide.md) | Bahasa Indonesia default UI with per-user English; Paraglide; MCP stays English | Accepted |
-| [0012](0012-cross-org-claim-pool.md) | Reimbursement claims wait in one cross-organization pool | Proposed |
+| [0012](0012-cross-org-claim-pool.md) | Reimbursement claims wait in one cross-organization pool | Accepted |

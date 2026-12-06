@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-12-06). Implementation plan: [docs/plans/reimbursement-claims.md](../plans/reimbursement-claims.md).
+Accepted (2026-12-06). Implementation plan: [docs/plans/reimbursement-claims.md](../plans/reimbursement-claims.md).
 
 ## Context
 
@@ -19,7 +19,7 @@ organization ([ADR 0009](0009-pre-auth-privacy-and-return-paths.md)).
 ## Decision
 
 1. **Anyone signed in can claim.** A **claimant** is any user with a verified Google sign-in; no membership
-   is needed. One reimbursement claim is one receipt (image or PDF, at most 5 MB) plus amount (minor units),
+   is needed. One reimbursement claim is one receipt (PDF, PNG, JPEG or WEBP, at most 5 MB) plus amount (minor units),
    purchase date, description and an optional "what was it for" note. Payout details (bank, account number,
    holder) live on the claimant's profile and prefill each claim.
 2. **Claims belong to no organization until one takes them.** A new claim waits in a single shared **claim
@@ -27,16 +27,19 @@ organization ([ADR 0009](0009-pre-auth-privacy-and-return-paths.md)).
    membership whose role does not grant `ExplainOwnActions`) in at least one organization. This is the only
    cross-organization surface; it is an explicit exception to "permissions never cross organization
    boundaries", limited to reading pooled claims and taking them.
-3. **The pool hides contact and payout data.** Pool reviewers see the claimant's display name, amount,
-   purchase date, description, note and receipt, plus a "possible duplicate" warning. They never see the
-   claimant's email or payout details. Payout details become visible only to the owning organization, and
-   only as a snapshot taken at approval.
+3. **The pool hides contact and payout data.** Pool reviewers see the claimant's display name, Google
+   avatar, email domain only (`@gmail.com`) and count of previously approved claims, so two people with the
+   same name can be told apart, plus amount, purchase date, description, note, receipt and a "possible
+   duplicate" warning. They never see the full email or payout details. Once an organization owns the claim
+   (after Approve or Request changes), its members see the claimant's email; payout details are visible only
+   to that organization, as a snapshot taken at approval.
 4. **Acting on a pooled claim moves it into one organization, permanently.** Approve or Request changes
    requires choosing one of the reviewer's own organizations where they hold `ApproveTransactions`; the
    claim then leaves the pool, only that organization sees it, and resubmissions return to that
    organization's queue. The move is a compare-and-swap on "still pooled", so the first reviewer wins.
    Decline (with a reason) closes the claim for everyone. Ignore hides it only for that reviewer. A claimant
-   can never act on their own claim. A claim nobody picks up within 30 days expires.
+   can never act on their own claim. A claim nobody picks up within 30 days expires, and so does a claim whose
+   change request goes unanswered for 30 days (the claimant is reminded on day 23).
 5. **Approval creates the purpose.** Approving creates an expense purpose in the chosen organization with
    the receipt as evidence and the approver as responsible member; the payout expense is then allocated to
    it like any other allocation. How that payout's review is satisfied is recorded in the
@@ -48,6 +51,10 @@ organization ([ADR 0009](0009-pre-auth-privacy-and-return-paths.md)).
    claim submission (and resubmission), a claimant may hold at most 10 open claims (waiting or changes
    requested), uploads are validated by magic bytes and size like evidence, and duplicates warn rather than
    block.
+8. **Every approver hears about new claims, unless they opt out.** Each new pooled claim emails every user
+   who can see the pool, deduplicated per user and capped per day. Users can turn this category off (and
+   others) through per-user notification preferences on the Profile page; pool emails go live only with that
+   opt-out in place.
 
 ## Alternatives considered
 
@@ -71,7 +78,10 @@ organization ([ADR 0009](0009-pre-auth-privacy-and-return-paths.md)).
 - An organization learns of claims addressed to the community at large, including ones another organization
   later takes. Reviewers in organization A can see a claim that organization B approves; after the move they
   lose access to it.
-- Name-only display means two claimants with the same name are distinguishable only by their claims.
+- Avatar, email domain and approved-claim count are shown across organizations to every pool reviewer;
+  that is the accepted price of telling same-name claimants apart.
+- A new claim reaches every approver in every organization by email; the per-user opt-out, dedup and daily
+  cap are what keep that from becoming a spam amplifier.
 - MCP needs a pool-aware scope; user-wide grants are anchored to one organization today
   (`mcp_grants.org_id NOT NULL`), so a claimant with no membership cannot connect an MCP client until that
   changes (see the plan).
