@@ -33,6 +33,7 @@ import { counterpartyDisplay } from './ledger';
 import { sendSmtp, smtpConfig, SmtpError, type SmtpConnect, type SmtpMessage } from './smtp';
 import { usableBaseUrl, workerConnect, type MailEnv } from './invitation_mail';
 import { brandedEmailHtml, emailButtonHtml, escapeHtml } from './email_layout';
+import { userLocale, type Locale } from '#lib/i18n.ts';
 
 /** Delivery attempts per row before it is left for good. */
 export const MAX_ATTEMPTS = 3;
@@ -60,6 +61,9 @@ export interface Recipient {
 	name: string;
 	/** Invited (not yet accepted) member: the email adds a sign-in note. */
 	invited: boolean;
+	/** The recipient's locale (users.language, default `id`). Templates are still
+	 * English; they receive the locale so they can be translated (docs/i18n.md). */
+	locale?: Locale;
 }
 
 export interface AssignmentItem {
@@ -92,6 +96,7 @@ function inviteHtml(org: OrgRef, recipient: Recipient, baseUrl: string): string 
 
 interface Layout {
 	org: OrgRef;
+	locale?: Locale;
 	title: string;
 	preheader: string;
 	heading: string;
@@ -106,6 +111,7 @@ interface Layout {
 function layoutHtml(l: Layout): string {
 	return brandedEmailHtml({
 		title: l.title,
+		locale: l.locale,
 		preheader: l.preheader,
 		orgName: l.org.name,
 		orgLogoUrl: l.org.logoUrl,
@@ -154,6 +160,7 @@ export function assignmentMessage(org: OrgRef, recipient: Recipient, items: read
 		subject,
 		body: text,
 		html: layoutHtml({
+			locale: recipient.locale,
 			org,
 			title: subject,
 			preheader: `${count} ${noun} your documentation in ${org.name}.`,
@@ -179,6 +186,7 @@ export function mentionMessage(org: OrgRef, recipient: Recipient, txnId: number,
 		subject,
 		body: text,
 		html: layoutHtml({
+			locale: recipient.locale,
 			org,
 			title: subject,
 			preheader: `You were mentioned in ${org.name}.`,
@@ -206,6 +214,7 @@ export function purposeMessage(org: OrgRef, recipient: Recipient, purposeId: num
 		subject,
 		body: text,
 		html: layoutHtml({
+			locale: recipient.locale,
 			org,
 			title: subject,
 			preheader: `${fact} in ${org.name}.`,
@@ -232,6 +241,7 @@ export function explainMessage(org: OrgRef, recipient: Recipient, baseUrl: strin
 		subject,
 		body: text,
 		html: layoutHtml({
+			locale: recipient.locale,
 			org,
 			title: subject,
 			preheader: `Some expenses in ${org.name} need your explanation.`,
@@ -274,6 +284,7 @@ export function digestMessage(org: OrgRef, recipient: Recipient, txnIds: readonl
 		subject,
 		body: text,
 		html: layoutHtml({
+			locale: recipient.locale,
 			org,
 			title: subject,
 			preheader: `${txnIds.length} item(s) still await your documentation in ${org.name}.`,
@@ -310,6 +321,8 @@ export interface OutboxMailRow {
 	txn_date: string | null;
 	counterparty: string | null;
 	amount_minor: number | null;
+	/** users.language of the recipient; null = no saved choice (default `id`). */
+	language?: string | null;
 }
 
 export interface EmailJob {
@@ -346,7 +359,7 @@ export function messageFor(job: EmailJob, baseUrl: string): SmtpMessage {
 	const first = job.rows[0]!;
 	// Absolute so a mail client can fetch it; undefined falls back to the initials monogram.
 	const org = { name: first.org_name, slug: first.org_slug, logoUrl: orgLogoUrl({ logo_key: first.org_logo_key }, baseUrl) ?? undefined };
-	const recipient = { email: first.email, name: first.name, invited: first.invited !== 0 };
+	const recipient = { email: first.email, name: first.name, invited: first.invited !== 0, locale: userLocale(first.language) };
 	if (parseRolePermissions(first.role_permissions ?? '[]').has('ExplainOwnActions')) {
 		return explainMessage(org, recipient, baseUrl);
 	}
@@ -370,7 +383,7 @@ export function messageFor(job: EmailJob, baseUrl: string): SmtpMessage {
 	return digestMessage(org, recipient, digestTxnIds(first.body, first.org_slug), baseUrl);
 }
 
-const DELIVERABLE_SQL = `SELECT n.id,n.kind,n.to_membership_id,n.transaction_id,n.purpose_id,n.body,n.attempts,u.email,u.name,m.invited,r.permissions AS role_permissions,o.name AS org_name,o.slug AS org_slug,o.logo_key AS org_logo_key,t.txn_date,t.counterparty,t.amount_minor
+const DELIVERABLE_SQL = `SELECT n.id,n.kind,n.to_membership_id,n.transaction_id,n.purpose_id,n.body,n.attempts,u.email,u.name,u.language,m.invited,r.permissions AS role_permissions,o.name AS org_name,o.slug AS org_slug,o.logo_key AS org_logo_key,t.txn_date,t.counterparty,t.amount_minor
 FROM notification_outbox n
 JOIN organizations o ON o.id=n.org_id
 JOIN memberships m ON m.id=n.to_membership_id AND m.org_id=o.id

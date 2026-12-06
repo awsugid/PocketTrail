@@ -1,5 +1,6 @@
 import type { SmtpMessage } from './smtp';
 import { brandedEmailHtml, emailButtonHtml, escapeHtml } from './email_layout';
+import { BASE_LOCALE, type Locale } from '#lib/i18n.ts';
 
 export interface InvitationEmail {
 	email: string;
@@ -9,6 +10,8 @@ export interface InvitationEmail {
 	acceptUrl: string;
 	/** Uploaded organization logo (public URL) for the header, if any. */
 	orgLogoUrl?: string;
+	/** Recipient's locale (their saved users.language, else the default `id`). */
+	locale?: Locale;
 }
 
 
@@ -37,6 +40,7 @@ export function invitationMessage(invitation: InvitationEmail): SmtpMessage {
 		body: `You're invited to join ${organization} on PocketTrail as ${role}.\n\nAccept invitation:\n${acceptUrl}\n\nSign in with the Google account for ${email}.\nThis single-use invitation expires ${expires}.\n\nIf you weren't expecting this invitation, you can safely ignore it.\nFinancial details stay in PocketTrail; this email carries none.\n`,
 		html: brandedEmailHtml({
 			title: 'PocketTrail invitation',
+			locale: invitation.locale ?? BASE_LOCALE,
 			preheader: `Your invitation to ${organization}. Accept to join as ${role}.`,
 			orgName: organization,
 			orgLogoUrl: invitation.orgLogoUrl,

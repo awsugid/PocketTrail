@@ -8,11 +8,23 @@
 // uploaded logo when `orgLogoUrl` is given (the only image an email carries).
 
 import { initials } from '#lib/components/list/helpers.ts';
+import type { Locale } from '#lib/i18n.ts';
 
 export function escapeHtml(value: string): string {
 	return value.replace(/[&<>"']/g, (character) => ({
 		'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 	})[character]!);
+}
+
+/** Locales whose email templates are actually translated. The recipient's
+ * locale is threaded through every email (so `m.some_key({}, { locale })` can be
+ * used in a template), but `<html lang>` only claims a language the text is
+ * really written in. Add `'id'` here when the templates get Indonesian wording. */
+const TRANSLATED_EMAIL_LOCALES: ReadonlySet<Locale> = new Set<Locale>(['en']);
+
+/** The `lang` attribute for an email written for `locale`. */
+export function emailLang(locale: Locale | undefined): Locale {
+	return locale && TRANSLATED_EMAIL_LOCALES.has(locale) ? locale : 'en';
 }
 
 export const EMAIL_COLORS = {
@@ -33,6 +45,8 @@ const c = EMAIL_COLORS;
 
 export interface EmailShell {
 	title: string;
+	/** The recipient's locale (users.language, default `id`; see docs/i18n.md). */
+	locale?: Locale;
 	/** Inbox preview line (hidden in the body). */
 	preheader: string;
 	/** Organization the email is about; omitted for PocketTrail-only mail. */
@@ -79,7 +93,7 @@ ${org}
 export function brandedEmailHtml(shell: EmailShell): string {
 	const who = shell.orgName ? `PocketTrail · ${escapeHtml(shell.orgName)}` : 'PocketTrail';
 	return `<!doctype html>
-<html lang="en">
+<html lang="${emailLang(shell.locale)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
