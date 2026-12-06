@@ -9,6 +9,12 @@ Product rules (authoritative):
    not enough.
 3. **Zero eligible reviewers means blocked** (`no_eligible_reviewer`), never waived.
 4. **Income never needs approval** (`not_required`); it is complete once explained.
+5. **An approved reimbursement claim covers its payout** (proposed; [ADR 0001 amendment](adr/0001-whole-expense-approval.md#amendment-2026-12-06-approved-reimbursement-claims),
+   [ADR 0012](adr/0012-cross-org-claim-pool.md)). A payout allocated wholly to approved-claim purposes, each
+   allocation equal to its claim's amount and summing exactly to the bank amount, is approved through those
+   claims at submission (`basis = 'claims'`), with no second reviewer. Anything else gets a normal review in
+   which claim approvers (responsible for the claim purposes) and a claimant who is a member are excluded.
+   It is still one request and one decision per expense.
 
 ## TypeScript (single homes)
 
@@ -16,6 +22,7 @@ Product rules (authoritative):
 |---|---|---|
 | Who may decide, review state | `src/lib/server/expense_reviews.ts` `expenseReviews()` / `expenseReview()` | list, detail, My work, MCP |
 | Atomic first-wins decision | `expense_reviews.ts` `decideExpense()` | page actions (`txns/review.ts`), MCP `approve_expense` / `request_expense_changes` |
+| Approval through claims (rule 5, planned) | `expense_reviews.ts` `claimCoverage()` / `approveThroughClaimsStatements()` | submission (`txns/submission.ts`) only; never MCP |
 | Status, label, tone, "needs your action", waiting | `src/lib/review_rules.ts` | `list_data.ts`, `ledger.ts`, `txns/queries.ts`, `mcp_read.ts`, `my_work.ts`, Svelte badges |
 | Review queue / waiting-on-others | `expense_reviews.ts` `reviewQueueEntries()` / `waitingOnOthers()` | `my_work.ts` |
 | Income-vs-expense sign test | `src/lib/domain.ts` `isIncome()` | everything |
@@ -38,6 +45,7 @@ and are **not rewritten**; a rule change needs a new migration and a matching ch
 | view `expense_responsibility_gaps` | approval is refused while a responsible is gone and nobody active remains (change requests still allowed) |
 | triggers `expense_review_invalidated`, `expense_review_txn_edit`, `expense_review_purpose_edit`, `expense_review_allocations_*`, `expense_review_purpose_responsibles_*`, `expense_review_purpose_responsible_history_*`, `expense_review_responsible_history_*`, `expense_review_transaction_splits_*`, `expense_review_documents_*` | any material change (explanation, evidence reason, amount, responsibility, allocations, purpose notes/name/kind, evidence set) invalidates the active round, resets the expense to `pending` and bumps the revision |
 | `purposes.status` (cache) | written by `decideExpense`, submission and `expense_review_invalidated`; derived from the funded expenses' outcomes |
+| `expense_review_requests.basis`, `expense_review_claims`, claimant exclusion in `expense_review_conflicts` (planned migration, see [plans/reimbursement-claims.md](plans/reimbursement-claims.md)) | rule 5: a claims-basis round records the claims it relied on; a claimant who is a member cannot review their own payout |
 | `mcp_write_guard` (0019) | delegated writes re-check grant, token, scope and role inside the decision batch |
 
 Historical purpose-level decisions stay readable (`purpose_audit`, `purposes.approval_*`,

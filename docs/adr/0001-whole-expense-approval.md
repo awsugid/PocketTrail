@@ -21,3 +21,32 @@ Any material edit—to explanation, evidence-unavailable reason, amount, respons
 - Ledger lists, detail pages, My work, and MCP tools share one review projection (`src/lib/server/expense_reviews.ts`) and derived status vocabulary (`src/lib/review_rules.ts`).
 - Purposes hold documentation and cache derived status (`purposes.status`), never independent approval decisions.
 - Changing review semantics requires updating both `src/lib/server/expense_reviews.ts` and a new migration for the SQL views and triggers.
+
+## Amendment (2026-12-06): approved reimbursement claims
+
+Status: Proposed, with [ADR 0012](0012-cross-org-claim-pool.md).
+
+An approved reimbursement claim is a decision on the same money its payout later moves, taken by an eligible
+reviewer before the payout exists. Reviewing the payout again would ask the same question twice and, because
+the claim approver becomes the claim purpose's responsible member, could leave a small organization with no
+eligible reviewer at all.
+
+**Decision.** A payout expense is approved **through claims**, with no second review, when, at submission:
+
+- every allocation of the expense points to a purpose created from a reimbursement claim (`purposes.claim_id`)
+  whose claim is approved or paid and owned by the expense's organization;
+- each allocation's amount equals its claim's amount, and the allocations add up exactly to the bank amount
+  (no fee or other money in the same transaction);
+- no other expense is allocated to any of those claim purposes; and
+- the usual gates still pass (suppression, responsibility gaps, purpose readiness).
+
+The round is still one `expense_review_requests` row with one committed `approved` outcome, so "one bank
+transaction, one review, one decision" holds; it records `basis = 'claims'` and links the claims it relied on
+instead of a deciding reviewer. Any mismatch (a fee in the same transaction, a partial payout, a non-claim
+purpose, a claim not yet approved) falls back to a normal review, in which the claim approvers are excluded
+as responsible members ([ADR 0002](0002-separation-of-duties.md), unchanged) and so is the claimant if they
+are a member. A material edit invalidates a claims-basis round exactly like any other round.
+
+**Consequences.** `expenseReviews()` and the MCP `review.decision` shape gain a basis and the relied-on claims;
+`decideExpense()` is unchanged; the claims path is a separate function in `src/lib/server/expense_reviews.ts`
+with its own guarded batch, documented in [expense-review-rules.md](../expense-review-rules.md).
