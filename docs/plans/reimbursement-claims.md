@@ -602,3 +602,26 @@ Deviations from §3.9, each deliberate:
 - **Reads fail closed on attribution** like the finance reads: one `ai.mcp.read` audit row per call (`org_id` NULL for
   own and pool data, plus one per organization listed).
 - Known limitation unchanged: claimant-only users cannot connect (§3.9, ADR 0012).
+
+## 11. As built: package F (claimant UI + Turnstile)
+
+Routes: `/reimburse` (Reimburse kamu), `/reimburse/baru` (submit; `cek` is the JSON "Mungkin dobel" preview),
+`/reimburse/[id]` (claimant view), `/reimburse/files/[fileId]` (private file stream via `authorizeClaimFile`).
+Form adapters in `src/lib/server/claims/claimant.ts`, Turnstile in `claims/turnstile.ts`, pure helpers in
+`src/lib/claim_form.ts`, components in `src/lib/components/claims/` (`ClaimRow` and `ClaimStatusChip` are meant
+for G's lists). e2e: `claims` suite (`e2e/claims.mjs`). Deviations, each deliberate:
+
+- **`/reimburse/[id]` is claimant-only for now**: owning-organization members and pool reviewers get the same 404
+  as a missing claim until package G adds their view to this page.
+- **Payout details are saved to the profile with the submission** (first claim, or after "Ubah"), after Turnstile
+  passes; `/account` also has a "Rekening buat transfer" section. There is no separate "simpan ke profil" choice.
+- **Amounts accept Indonesian grouping** (`50.000`, `1.250.000,50`) as well as plain digits (`parseClaimAmount`),
+  unlike `parseRupiah`, which reads `.` as a decimal point.
+- **Turnstile test keys answer locally**: `verifyTurnstile` treats Cloudflare's documented always-pass / always-fail
+  test secrets as siteverify documents them, without a network call; e2e stubs the widget script like Google sign-in.
+  Missing keys on a deployment → submission 503; `env.ts` reports them (and test keys) but they do not block the
+  scheduled digest (`blocksScheduled`, only `REQUIRED_VARS` do).
+- **The "Mungkin dobel" preview hashes the receipt in the browser** (Web Crypto) and sends only the SHA-256 with
+  amount and date to `/reimburse/baru/cek`; the file itself goes up only with the submission.
+- No entry on `/` or `/orgs` (package H): the account menu has "Ajukan reimburse" and "Reimburse kamu" for everyone
+  signed in. The app has no dark theme, so there are no dark screenshots.

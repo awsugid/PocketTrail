@@ -115,7 +115,7 @@ it('computes daily cron slots and overdue state', () => {
 });
 
 it('builds the settings status: config problems, last run, next run', async () => {
-	const ok = { ...env(), SECRET_SESSION_KEY: 'k'.repeat(32), GOOGLE_CLIENT_ID: 'g', SMTP_HOST: 'h', SMTP_PORT: '587', SMTP_USERNAME: 'u', SMTP_PASSWORD: 'p', SMTP_FROM: 'f@x.test' };
+	const ok = { ...env(), SECRET_SESSION_KEY: 'k'.repeat(32), GOOGLE_CLIENT_ID: 'g', SMTP_HOST: 'h', SMTP_PORT: '587', SMTP_USERNAME: 'u', SMTP_PASSWORD: 'p', SMTP_FROM: 'f@x.test', TURNSTILE_SITE_KEY: '0x4AAsite', TURNSTILE_SECRET_KEY: '0x4AAsecret' };
 	const now = Date.parse('2026-12-05T17:51:00Z');
 	expect(await digestStatus(world.db, ok, now)).toMatchObject({ configProblems: [], lastRun: null, overdue: false, nextRunLabel: '6 Dec 2026, 08:00' });
 

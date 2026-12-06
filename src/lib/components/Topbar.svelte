@@ -108,6 +108,8 @@
 				{#if user.email}<span>{user.email}</span>{/if}
 			</div>
 			<a class="menu__item" href="/account"><Icon name="user" size={16} />{m.topbar_profile()}</a>
+			<a class="menu__item" href="/reimburse/baru"><Icon name="camera" size={16} />{m.topbar_claim_new()}</a>
+			<a class="menu__item" href="/reimburse"><Icon name="receipt" size={16} />{m.topbar_claims()}</a>
 			{#if user.isPlatformAdmin}
 				<a class="menu__item" href="/platform"><Icon name="platform" size={16} />{m.topbar_platform_admin()}</a>
 			{/if}

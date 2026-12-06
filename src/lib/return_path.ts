@@ -71,6 +71,8 @@ export function returnPageName(path: string | null): string | null {
 			return 'the Platform page';
 		case 'invitations':
 			return 'your invitation';
+		case 'reimburse':
+			return 'your reimbursement claims';
 		case 'oauth':
 			return 'the AI client connection';
 		default:

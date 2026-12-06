@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { checkConfig, describeIssues, isHttpOrigin, reportConfig, resetConfigReport, type ConfigEnv } from '#lib/server/env.ts';
+import { blocksScheduled, checkConfig, describeIssues, isHttpOrigin, reportConfig, resetConfigReport, type ConfigEnv } from '#lib/server/env.ts';
+import { TURNSTILE_TEST_SECRET_KEY, TURNSTILE_TEST_SITE_KEY } from '#lib/server/claims/turnstile.ts';
 
 const good: ConfigEnv = {
 	APP_ORIGIN: 'https://pocket.example.test',
@@ -11,7 +12,9 @@ const good: ConfigEnv = {
 	SMTP_PORT: '587',
 	SMTP_USERNAME: 'user',
 	SMTP_PASSWORD: 'pass',
-	SMTP_FROM: 'from@example.test'
+	SMTP_FROM: 'from@example.test',
+	TURNSTILE_SITE_KEY: '0x4AAAAAAAexample',
+	TURNSTILE_SECRET_KEY: '0x4AAAAAAAexample-secret'
 };
 const names = (env: ConfigEnv) => checkConfig(env).map((issue) => `${issue.name}:${issue.problem}`);
 
@@ -42,6 +45,13 @@ it('requires secrets by name, SMTP ones only while delivery is on', () => {
 		'GOOGLE_CLIENT_ID:missing'
 	]);
 	expect(names({ ...good, SMTP_PASSWORD: undefined, SMTP_FROM: ' ' })).toEqual(['SMTP_PASSWORD:missing', 'SMTP_FROM:missing']);
+});
+
+it('requires real Turnstile keys in a deployment, without blocking the scheduled digest', () => {
+	expect(names({ ...good, TURNSTILE_SITE_KEY: undefined, TURNSTILE_SECRET_KEY: ' ' })).toEqual(['TURNSTILE_SITE_KEY:missing', 'TURNSTILE_SECRET_KEY:missing']);
+	expect(names({ ...good, TURNSTILE_SITE_KEY: TURNSTILE_TEST_SITE_KEY, TURNSTILE_SECRET_KEY: TURNSTILE_TEST_SECRET_KEY })).toEqual(['TURNSTILE_SITE_KEY:invalid', 'TURNSTILE_SECRET_KEY:invalid']);
+	expect(checkConfig({ ...good, TURNSTILE_SITE_KEY: undefined }).filter(blocksScheduled)).toEqual([]);
+	expect(checkConfig({ ...good, APP_ORIGIN: undefined }).filter(blocksScheduled).map((issue) => issue.name)).toEqual(['APP_ORIGIN']);
 });
 
 it('does not require secrets in local development', () => {

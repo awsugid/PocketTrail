@@ -7,9 +7,10 @@ import { LOCALES, LOCALE_COOKIE, LOCALE_NAMES, isLocale, userLocale } from '#lib
 import { assertFormCsrf, assertSameOrigin, type LoginState } from '#lib/server/auth.ts';
 import { exec } from '#lib/server/db.ts';
 import { NOTIFICATION_CATEGORIES, optOutsOf, saveNotificationPreferences } from '#lib/server/notification_prefs.ts';
+import { profilePayoutOf } from '#lib/server/claims/claimant.ts';
 
 export async function accountPageData(login: LoginState, url: URL) {
-	const optOuts = await optOutsOf(login.db, login.user.id);
+	const [optOuts, payout] = await Promise.all([optOutsOf(login.db, login.user.id), profilePayoutOf(login)]);
 	return {
 		user: {
 			name: login.user.name,
@@ -18,6 +19,7 @@ export async function accountPageData(login: LoginState, url: URL) {
 		},
 		language: userLocale(login.user.language),
 		languages: LOCALES.map((code) => ({ code, name: LOCALE_NAMES[code] })),
+		payout,
 		notifications: NOTIFICATION_CATEGORIES.map((category) => ({ category, enabled: !optOuts.has(category) })),
 		csrfToken: login.session.csrf,
 		saved: url.searchParams.get('saved') === '1',

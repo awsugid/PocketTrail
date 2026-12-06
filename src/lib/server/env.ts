@@ -4,12 +4,19 @@
 // .dev.vars locally. Only names and problem categories ever leave this module:
 // a value is never returned, logged or stored.
 
+import { isTurnstileTestSecretKey, isTurnstileTestSiteKey } from './claims/turnstile';
+
 /** Names of required non-secret variables (wrangler.toml [vars]). */
 export const REQUIRED_VARS = ['APP_ORIGIN', 'EMAIL_DELIVERY_ENABLED'] as const;
 /** Secrets needed in every non-local deployment. */
 export const REQUIRED_SECRETS = ['SECRET_SESSION_KEY', 'GOOGLE_CLIENT_ID'] as const;
 /** Secrets needed only while EMAIL_DELIVERY_ENABLED is "true". */
 export const SMTP_SECRETS = ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USERNAME', 'SMTP_PASSWORD', 'SMTP_FROM'] as const;
+/** Cloudflare Turnstile on the reimbursement claim form (src/lib/server/claims/turnstile.ts):
+ * the public site key (a var) and the secret, both needed in every non-local deployment.
+ * Without them claim submission answers 503; nothing else is affected, so they never block the cron. */
+export const TURNSTILE_SITE_KEY_VAR = 'TURNSTILE_SITE_KEY';
+export const TURNSTILE_SECRET = 'TURNSTILE_SECRET_KEY';
 
 export interface ConfigEnv {
 	APP_ORIGIN?: string;
@@ -22,6 +29,8 @@ export interface ConfigEnv {
 	SMTP_USERNAME?: string;
 	SMTP_PASSWORD?: string;
 	SMTP_FROM?: string;
+	TURNSTILE_SITE_KEY?: string;
+	TURNSTILE_SECRET_KEY?: string;
 }
 
 export interface ConfigIssue {
@@ -63,12 +72,19 @@ export function checkConfig(env: ConfigEnv): ConfigIssue[] {
 		if (!present(env.SECRET_SESSION_KEY)) add('SECRET_SESSION_KEY', 'secret', 'missing', '');
 		else if ((env.SECRET_SESSION_KEY as string).length < 32) add('SECRET_SESSION_KEY', 'secret', 'invalid', 'must be at least 32 characters');
 		if (!present(env.GOOGLE_CLIENT_ID)) add('GOOGLE_CLIENT_ID', 'secret', 'missing', '');
+		if (!present(env.TURNSTILE_SITE_KEY)) add(TURNSTILE_SITE_KEY_VAR, 'var', 'missing', '');
+		else if (isTurnstileTestSiteKey(env.TURNSTILE_SITE_KEY as string)) add(TURNSTILE_SITE_KEY_VAR, 'var', 'invalid', 'a Cloudflare test key; use the widget\'s real site key');
+		if (!present(env.TURNSTILE_SECRET_KEY)) add(TURNSTILE_SECRET, 'secret', 'missing', '');
+		else if (isTurnstileTestSecretKey(env.TURNSTILE_SECRET_KEY as string)) add(TURNSTILE_SECRET, 'secret', 'invalid', 'a Cloudflare test key; use the widget\'s real secret');
 	}
 	if (delivery === 'true') {
 		for (const name of SMTP_SECRETS) if (!present(env[name])) add(name, 'secret', 'missing', '');
 	}
 	return issues;
 }
+
+/** Problems that stop the scheduled digest: only the required vars (origin, delivery flag) matter to it. */
+export const blocksScheduled = (issue: ConfigIssue): boolean => (REQUIRED_VARS as readonly string[]).includes(issue.name);
 
 /** One-line summary for logs, D1 `reason` and the UI. */
 export function describeIssues(issues: readonly ConfigIssue[]): string {

@@ -148,7 +148,7 @@ function writeDevVars() {
 	mkdirSync(`${ROOT}/.wrangler`, { recursive: true });
 	writeFileSync(
 		`${ROOT}/.dev.vars`,
-		`LOCAL_DEV=true\nEMAIL_DELIVERY_ENABLED=false\nSECRET_SESSION_KEY=${SECRET}\nGOOGLE_CLIENT_ID=e2e-synthetic.apps.googleusercontent.com\nMCP_OAUTH_CLIENTS='${JSON.stringify([{clientId:'fixture-ai',name:'Synthetic AI client',redirectUris:['https://client.example.test/callback','https://client.example.test/alternate'],scopes:['finance:read','income:write','tags:write']}])}'\n`
+		`LOCAL_DEV=true\nEMAIL_DELIVERY_ENABLED=false\nSECRET_SESSION_KEY=${SECRET}\nGOOGLE_CLIENT_ID=e2e-synthetic.apps.googleusercontent.com\nTURNSTILE_SITE_KEY=1x00000000000000000000AA\nTURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA\nMCP_OAUTH_CLIENTS='${JSON.stringify([{clientId:'fixture-ai',name:'Synthetic AI client',redirectUris:['https://client.example.test/callback','https://client.example.test/alternate'],scopes:['finance:read','income:write','tags:write']}])}'\n`
 	);
 }
 

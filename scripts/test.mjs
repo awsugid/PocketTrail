@@ -86,6 +86,7 @@ const SUITES = [
 	{ name: 'redesign', group: 'e2e', command: ['node', 'e2e/redesign.mjs'], describe: 'whole-expense review flow and responsive screenshots (Playwright)' },
 	{ name: 'mentions', group: 'e2e', command: ['node', 'e2e/mentions.mjs'], describe: 'discussion @-mention picker and notifications (Playwright)' },
 	{ name: 'org-logo', group: 'e2e', command: ['node', 'e2e/org-logo.mjs'], describe: 'organization logo upload/replace/remove, public image route, shell and switcher (Playwright)' },
+	{ name: 'claims', group: 'e2e', command: ['node', 'e2e/claims.mjs'], describe: 'claimant reimbursement flow: submit on a phone, list, withdraw, revise, thread, file access (Playwright)' },
 	{ name: 'email-history', group: 'e2e', command: ['node', 'e2e/email-history.mjs'], describe: 'email history list, preview and permissions (Playwright)' }
 ];
 

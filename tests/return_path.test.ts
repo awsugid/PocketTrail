@@ -38,6 +38,7 @@ describe('returnPageName', () => {
 		expect(returnPageName('/org/aws-user-group-indonesia/settings/people')).toBe('the Settings page');
 		expect(returnPageName('/invitations/accept?token=secret')).toBe('your invitation');
 		expect(returnPageName('/orgs')).toBe('the Organizations page');
+		expect(returnPageName('/reimburse/12')).toBe('your reimbursement claims');
 		expect(returnPageName(null)).toBeNull();
 		for (const path of ['/org/aws-user-group-indonesia/transactions/42', '/org/aws-user-group-indonesia/unknown']) {
 			expect(returnPageName(path)).not.toMatch(/aws|indonesia|42/i);

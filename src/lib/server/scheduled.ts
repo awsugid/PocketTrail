@@ -1,7 +1,7 @@
 import type { D1Database } from '#lib/d1.ts';
 import { membersOfOrg, type OrgRow } from './auth';
 import { qAll } from './db';
-import { describeIssues, reportConfig, type ConfigEnv } from './env';
+import { blocksScheduled, describeIssues, reportConfig, type ConfigEnv } from './env';
 import type { MailEnv } from './invitation_mail';
 import { deliverOutbox } from './notification_mail';
 import { DIGEST_JOB, recordScheduledRun, type ScheduledRunEntry } from './scheduled_runs';
@@ -25,7 +25,7 @@ export async function runScheduled(env: ScheduledEnv) {
 
 	// Without a valid origin or delivery flag, queuing digests would postpone
 	// the weekly cadence without sending anything: skip and say why.
-	const blocking = reportConfig(env, 'scheduled').filter((issue) => issue.kind === 'var');
+	const blocking = reportConfig(env, 'scheduled').filter(blocksScheduled);
 	if (blocking.length > 0) {
 		entry.status = 'skipped';
 		entry.reason = describeIssues(blocking);

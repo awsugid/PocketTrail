@@ -20,3 +20,10 @@ SMTP_PORT=587
 SMTP_USERNAME=
 SMTP_PASSWORD=
 SMTP_FROM=
+
+# Cloudflare Turnstile on the reimbursement claim form. Locally these are
+# Cloudflare's always-pass test keys (also the fallback when LOCAL_DEV=true and
+# they are left empty). Production: TURNSTILE_SITE_KEY in wrangler.toml [vars],
+# TURNSTILE_SECRET_KEY as a dashboard secret (docs/deployment.md).
+TURNSTILE_SITE_KEY=1x00000000000000000000AA
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA

@@ -5,9 +5,13 @@
 	import Notice from '#lib/components/Notice.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
 	import * as m from '#lib/paraglide/messages.js';
-	import type { PageData } from './$types';
+	import { enhance } from '$app/forms';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { claimErrorText } from '#lib/components/claims/errors.ts';
+	import type { ActionData, PageData } from './$types';
 
-	let { data }: { data: PageData } = $props();
+	let { data, form }: { data: PageData; form: ActionData } = $props();
+	const payoutFailure = $derived(form && 'code' in form ? (form as { code: string; field?: string }) : null);
 
 	// Paraglide messages are static functions (tree-shaken), so each category maps to its two keys here.
 	const notificationText = {
@@ -39,6 +43,33 @@
 					<dt>{m.profile_account_email()}</dt><dd>{data.user.email}</dd>
 				</dl>
 				<p class="hint gap-top">{m.profile_account_help()}</p>
+			</div>
+		</section>
+
+		<section class="panel" id="payout" aria-labelledby="payout-heading">
+			<div class="panel__head"><Icon name="bank" size={16} /><h2 id="payout-heading">{m.claim_payout_heading()}</h2></div>
+			<div class="panel__body">
+				<form method="POST" action="/account?/payout" class="form" use:enhance={() => async ({ update }) => update({ reset: false })}>
+					<input type="hidden" name="csrf_token" value={data.csrfToken} />
+					<p class="hint">{m.profile_payout_help()}</p>
+					{#if form && 'payoutSaved' in form}<Notice tone="success">{m.profile_payout_saved()}</Notice>{/if}
+					<div class="field">
+						<label for="profile-payout-bank">{m.claim_payout_bank_label()}</label>
+						<Input id="profile-payout-bank" name="payout_bank_name" value={data.payout?.bankName ?? ''} placeholder={m.claim_payout_bank_placeholder()} maxlength={60} autocomplete="off" aria-invalid={payoutFailure?.field === 'payout_bank_name' || undefined} />
+					</div>
+					<div class="field">
+						<label for="profile-payout-number">{m.claim_payout_number_label()}</label>
+						<Input id="profile-payout-number" name="payout_account_number" value={data.payout?.accountNumber ?? ''} inputmode="numeric" class="mono" maxlength={40} autocomplete="off" aria-invalid={payoutFailure?.field === 'payout_account_number' || undefined} />
+					</div>
+					<div class="field">
+						<label for="profile-payout-holder">{m.claim_payout_holder_label()}</label>
+						<Input id="profile-payout-holder" name="payout_account_holder" value={data.payout?.accountHolder ?? data.user.name} maxlength={100} autocomplete="name" aria-invalid={payoutFailure?.field === 'payout_account_holder' || undefined} />
+					</div>
+					{#if payoutFailure}<p class="form-error" role="alert">{claimErrorText(payoutFailure.code)}</p>{/if}
+					<div class="form-actions">
+						<Button class="" type="submit" variant="default"><Icon name="check" size={16} />{m.profile_payout_save()}</Button>
+					</div>
+				</form>
 			</div>
 		</section>
 

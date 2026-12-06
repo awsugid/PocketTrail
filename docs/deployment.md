@@ -73,6 +73,7 @@ silently drift or go missing:
 | --- | --- | --- |
 | `APP_ORIGIN` | public origin, no trailing slash (`https://pocket.awscommunity.id`) | links in scheduled digest emails |
 | `EMAIL_DELIVERY_ENABLED` | `"true"` or `"false"` | gates all SMTP delivery |
+| `TURNSTILE_SITE_KEY` | the public site key of the Cloudflare Turnstile widget for the app's hostname | the bot check on the reimbursement claim form (`/reimburse/baru`, revise) |
 
 **The Cloudflare dashboard (Settings → Variables and Secrets, or
 `wrangler secret put NAME`) is only for secrets**, never committed:
@@ -80,7 +81,24 @@ silently drift or go missing:
 - `SECRET_SESSION_KEY` (32+ characters), `GOOGLE_CLIENT_ID`
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`
   (required while `EMAIL_DELIVERY_ENABLED="true"`)
+- `TURNSTILE_SECRET_KEY`: the secret of that same Turnstile widget
 - optional AI/MCP access: `MCP_READ_CREDENTIALS`, `MCP_OAUTH_CLIENTS`
+
+**Turnstile (reimbursement claims).** Create one widget in the Cloudflare
+dashboard (Turnstile → Add widget, mode *Managed*, hostname = the `APP_ORIGIN`
+host), put its site key in `wrangler.toml` `[vars]` as `TURNSTILE_SITE_KEY` and
+its secret in the dashboard as `TURNSTILE_SECRET_KEY`. The form renders the
+widget with action `claim_submit`; the server verifies every token with
+siteverify (`src/lib/server/claims/turnstile.ts`) and refuses the submission if
+verification fails. Without both keys, claim submission answers 503 ("can't be
+submitted right now") rather than skipping the check; the rest of the app is
+unaffected and the scheduled digest is not blocked. Cloudflare's test keys
+(`1x00000000000000000000AA` / `1x0000000000000000000000000000000AA`) are what
+local development and the e2e harness use (they are the fallback when
+`LOCAL_DEV=true`); `env.ts` reports them as invalid on a deployed Worker. The
+app sets no Content-Security-Policy on pages, so `challenges.cloudflare.com`
+needs no allowance; if one is added later, allow it in `script-src` and
+`frame-src` for `/reimburse/*`.
 
 `keep_vars = true` stays on so dashboard-managed values are not wiped by a
 deploy, but do not add plain-text variables there. `LOCAL_DEV` is for
@@ -115,7 +133,7 @@ Only after the owning organization authorizes a specific deployment:
 1. Verify the D1 database id and R2 bucket in `wrangler.toml` belong to the
    intended Cloudflare account and environment.
 2. Provide secrets out of band (see *Configuration* above): `SECRET_SESSION_KEY`
-   (32+ chars), `GOOGLE_CLIENT_ID` and the SMTP secrets. Never commit them.
+   (32+ chars), `GOOGLE_CLIENT_ID`, `TURNSTILE_SECRET_KEY` and the SMTP secrets. Never commit them.
    Non-secret variables come from `wrangler.toml`.
 3. Use the Cloudflare Builds commands above so pending migrations run before
    deployment. For an approved manual deployment, build first with

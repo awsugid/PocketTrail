@@ -72,6 +72,9 @@ export interface Bindings extends SmtpEnv {
 	GOOGLE_CLIENT_ID?: string;
 	EMAIL_DELIVERY_ENABLED?: string;
 	APP_ORIGIN?: string;
+	/** Cloudflare Turnstile for the claim form: public site key and secret (src/lib/server/claims/turnstile.ts). */
+	TURNSTILE_SITE_KEY?: string;
+	TURNSTILE_SECRET_KEY?: string;
 	/** Private per-org MCP credential configuration; never exposed to browser. */
 	MCP_READ_CREDENTIALS?: string;
 		/** Private allowlist: [{clientId,name,redirectUris,scopes}]. No client secrets. */
