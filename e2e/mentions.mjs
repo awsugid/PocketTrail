@@ -106,6 +106,8 @@ await suite.run(() => withWorker(async () => {
 		await page.goto(`${ORIGIN}/org/demo-jakarta/purposes/1?chat=1`);
 				const purposeDrawer = page.getByRole('dialog', { name: /Discussion/ });
 				const purposeEditor = purposeDrawer.getByRole('textbox', { name: 'Discussion message' });
+				// The drawer opens after hydration; the other drawers above already wait for it.
+				await page.locator('dialog:modal').waitFor();
 				await purposeEditor.click();
 				await page.keyboard.insertText('@Suhri');
 				await purposeDrawer.getByRole('option', { name: /Mochamad Suhri Ardiansyah/ }).click();
