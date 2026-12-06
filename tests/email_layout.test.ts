@@ -8,10 +8,11 @@ const base = 'https://pocket.example.test';
 const footer = { reasonText: 'why' };
 
 describe('branded email shell', () => {
-	it('co-brands PocketTrail with the organization initials, and a logo only when given', () => {
+	it('leads the header with the organization monogram (or logo) and signs off with PocketTrail in the footer', () => {
 		const html = brandedEmailHtml({ title: 't', preheader: 'p', orgName: org.name, bodyHtml: '<p>x</p>', footer });
-		expect(html).toContain('>PocketTrail</td>');
 		expect(html).toContain('>AU</td>');
+		expect(html).toContain(`>${org.name}</div>`);
+		expect(html).toContain('Dikirim lewat PocketTrail');
 		expect(html).not.toMatch(/<img/);
 		const withLogo = brandedEmailHtml({ title: 't', preheader: 'p', orgName: org.name, orgLogoUrl: `${base}/logo.png`, bodyHtml: '', footer });
 		expect(withLogo).toContain(`<img src="${base}/logo.png"`);
@@ -27,7 +28,7 @@ describe('branded email shell', () => {
 		expect(html).toContain(`href="${base}/account"`);
 		expect(html).not.toContain('javascript:');
 		expect(html).toContain(`Button not working? Open this link: <a href="${base}/go"`);
-		expect(html).toContain('PocketTrail · AWS User Group Indonesia');
+		expect(html).toContain('Sent via PocketTrail');
 	});
 
 	it('puts the explanation request on the shared layout, linking only to My work', () => {

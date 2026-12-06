@@ -51,11 +51,27 @@ describe('weekly digest', () => {
 		expect(mail.html).toContain('Dan 9 lainnya — lihat semua');
 		expect(mail.html).toContain(`href="${PREVIEW_BASE_URL}/org/indonesia/actions"`);
 		expect(mail.html!.match(/\/transactions\/\d+"/g)!.length).toBe(16); // 8 cards x 2 linked cells
+		expect(mail.html).toContain('Total pengeluaran');
 		expect(mail.body).toContain('Hotel Ibis Jakarta Kuningan · -Rp 4.250.000 · 12 Sep 2026 · Perlu revisi');
 		expect(mail.body).toContain('- Butuh bukti: 9');
 		const en = digestMessage(ORG_WITH_LOGO, { email: 'a@example.test', name: 'A', invited: false, locale: 'en' }, DIGEST_17.slice(0, 1), PREVIEW_BASE_URL);
 		expect(en.subject).toBe('1 transaction still needs your documentation — AWS User Group Indonesia');
 		expect(en.html).not.toContain('more — see all');
+		// Two or fewer items: no summary box, the cards say it all.
+		expect(en.html).not.toContain('Total spending');
+		expect(en.html).toContain('Open&nbsp;›');
+	});
+
+	it('totals spending only: income is listed and counted but never added', () => {
+		const mail = digestMessage(ORG_WITH_LOGO, { email: 'a@example.test', name: 'A', invited: false, locale: 'en' }, [
+			{ txnId: 1, date: '2026-01-01', counterparty: 'Shop', amountMinor: -150_000_00, reason: 'needs_evidence' },
+			{ txnId: 2, date: '2026-01-02', counterparty: 'Sponsor', amountMinor: 5_000_000_00, reason: 'needs_notes' },
+			{ txnId: 3, date: '2026-01-03', counterparty: 'Cafe', amountMinor: -50_000_00, reason: 'needs_evidence' }
+		], PREVIEW_BASE_URL);
+		expect(mail.html).toContain('Total spending');
+		expect(mail.html).toContain('Rp 200.000');
+		expect(mail.html).not.toContain('Rp 5.200.000');
+		expect(mail.body).toContain('Total spending: Rp 200.000');
 	});
 
 	it('puts changes requested first, then the oldest', () => {
@@ -87,5 +103,30 @@ describe('email copy', () => {
 			expect(id[key], key).toBeTypeOf('string');
 			expect(id[key], key).not.toBe(en[key]);
 		}
+	});
+});
+
+describe('header and footer', () => {
+	it('lead with the organization; PocketTrail signs off in the footer with one settings link', () => {
+		const mail = PREVIEW_EMAILS.find((email) => email.id === 'digest')!.render('id');
+		expect(mail.html).toContain('text-overflow:ellipsis;">AWS User Group Indonesia</div>');
+		expect(mail.html).toContain('Dikirim lewat PocketTrail');
+		expect(mail.html).toContain(`href="${PREVIEW_BASE_URL}/account#notifications"`);
+		expect(mail.html).not.toContain('Buka AWS User Group Indonesia');
+		expect(mail.body).toContain(`Atur notifikasi: ${PREVIEW_BASE_URL}/account#notifications`);
+		const invite = PREVIEW_EMAILS.find((email) => email.id === 'invitation')!.render('id');
+		expect(invite.html).not.toContain('account#notifications');
+		expect(invite.html).not.toContain('Detail keuangannya');
+	});
+
+	it('names who wrote and the keperluan, never the message text', () => {
+		const mention = PREVIEW_EMAILS.find((email) => email.id === 'mention')!.render('id');
+		expect(mention.subject).toBe('Budi Santoso mention kamu di diskusi — AWS User Group Indonesia');
+		const purpose = PREVIEW_EMAILS.find((email) => email.id === 'purpose-message')!.render('id');
+		expect(purpose.html).toContain('Budi Santoso nulis pesan di keperluan “Meetup Desember”');
+		expect(purpose.html).toContain('Rp 3.250.000');
+		const explain = PREVIEW_EMAILS.find((email) => email.id === 'explain')!.render('en');
+		expect(explain.html).toContain('Sewa Proyektor Bintang');
+		expect(explain.html).not.toContain('/transactions/');
 	});
 });

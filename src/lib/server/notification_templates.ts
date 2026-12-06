@@ -4,18 +4,16 @@
 // in the recipient's locale. Delivery, batching and the outbox live in
 // notification_mail.ts; the branded shell and blocks in email_layout.ts.
 //
-// What leaves the app: assignment, digest and mention emails may carry each
-// transaction's counterparty, signed IDR amount and statement date (people who
-// receive them can see those transactions in the app). Comment and discussion
-// text never leaves the app, and explanation requests (members who may only
-// explain their own expenses) carry no financial details at all. Emails never
-// carry invitation tokens.
+// What leaves the app: emails may carry each transaction's counterparty, signed
+// IDR amount and statement date, a purpose's name and allocated amount, and the
+// name of the member who wrote (product decision). Comment and discussion text
+// never leaves the app, and emails never carry invitation tokens.
 
 import { counterpartyDisplay } from './ledger';
 import type { SmtpMessage } from './smtp';
 import {
 	brandedEmailHtml, emailButtonHtml, emailDate, emailHeadingHtml, emailLeadHtml, emailLocale, emailText, escapeHtml,
-	inlineLinkHtml, itemCardsHtml, moreLinkHtml, noteBoxHtml, sectionLabelHtml, strongHtml, summaryHtml,
+	inlineLinkHtml, itemCardsHtml, moreLinkHtml, noteBoxHtml, preferencesUrl, sectionLabelHtml, strongHtml, summaryHtml,
 	type ChipTone, type EmailFooter, type EmailItem
 } from './email_layout';
 import { fmtMoney } from '#lib/money.ts';
@@ -81,8 +79,6 @@ const orgPath = (baseUrl: string, slug: string) => `${baseUrl}/org/${encodeURICo
 export const txnUrl = (baseUrl: string, slug: string, txnId: number) => `${orgPath(baseUrl, slug)}/transactions/${txnId}`;
 /** My work for one organization: the recipient's needs-action list. */
 const workUrl = (baseUrl: string, slug: string) => `${orgPath(baseUrl, slug)}/actions`;
-/** Notifications section of the profile page (notification_prefs.ts). */
-const settingsUrl = (baseUrl: string) => `${baseUrl}/account#notifications`;
 
 const MARK = '\u0001';
 
@@ -97,15 +93,10 @@ function rich<P extends Record<string, string | number>>(render: (params: P) => 
 	return html;
 }
 
-function footerFor(org: OrgRef, baseUrl: string, locale: Locale, reasonText: string, fallbackUrl?: string): EmailFooter {
-	return {
-		reasonText,
-		links: [
-			{ label: m.email_footer_settings({}, { locale }), url: settingsUrl(baseUrl) },
-			{ label: m.email_footer_open_org({ org: org.name }, { locale }), url: orgPath(baseUrl, org.slug) }
-		],
-		fallbackUrl
-	};
+/** Footer of every opt-out-able email: why, one link to notification settings,
+ * and the button's URL as the fallback line. */
+function footerFor(baseUrl: string, locale: Locale, reasonText: string, fallbackUrl: string): EmailFooter {
+	return { reasonText, links: [{ label: m.email_footer_settings({}, { locale }), url: preferencesUrl(baseUrl) }], fallbackUrl };
 }
 
 function inviteNote(org: OrgRef, recipient: Recipient, baseUrl: string, locale: Locale): { html: string; text: string } {
@@ -124,13 +115,46 @@ function counterpartyName(counterparty: string | null | undefined, locale: Local
 	return (counterparty ? counterpartyDisplay(counterparty).name.trim() : '') || m.email_item_unknown_counterparty({}, { locale });
 }
 
+/** The one card shape every email uses: title, amount, date, optional chip and
+ * the same "Open ›" affordance; the whole card links to `url`. */
+function card(locale: Locale, url: string, title: string, facts: { amountMinor?: number | null; date?: string | null; chip?: EmailItem['chip'] } = {}): EmailItem {
+	return {
+		url,
+		title,
+		amountLabel: facts.amountMinor !== null && facts.amountMinor !== undefined ? fmtMoney(facts.amountMinor) : undefined,
+		dateLabel: facts.date ? emailDate(facts.date, locale) : undefined,
+		chip: facts.chip,
+		actionLabel: m.email_item_open({}, { locale })
+	};
+}
+
+/** Money spent: the sum of expenses only (income is never added to a money total). */
+function spendingMinor(amounts: ReadonlyArray<number | null>): number {
+	return amounts.reduce<number>((sum, amount) => (amount !== null && amount < 0 ? sum - amount : sum), 0);
+}
+
 function moreLabel(count: number, locale: Locale): string {
 	return m.email_list_more({ count }, { locale });
 }
 
-function itemText(index: number, item: EmailItem): string {
+function itemText(index: number | null, item: EmailItem): string {
 	const facts = [item.title, item.amountLabel, item.dateLabel, item.chip?.label].filter(Boolean).join(' · ');
-	return `${index + 1}. ${facts}\n   ${item.url}`;
+	return `${index === null ? '' : `${index + 1}. `}${facts}\n${index === null ? '' : '   '}${item.url}`;
+}
+
+/** Cards (at most `cap`) plus "and N more" in both parts. */
+function cardList(cards: readonly EmailItem[], total: number, moreUrl: string, locale: Locale, label?: string): { html: string; text: string } {
+	const more = total - cards.length;
+	return {
+		html: `${label ? sectionLabelHtml(label) : ''}
+${itemCardsHtml(cards)}
+${more > 0 ? moreLinkHtml(moreUrl, moreLabel(more, locale)) : ''}`,
+		text: [
+			label ? `${label}\n` : '',
+			cards.map((item, index) => itemText(cards.length === 1 && more === 0 ? null : index, item)).join('\n'),
+			more > 0 ? `\n${moreLabel(more, locale)}: ${moreUrl}` : ''
+		].join('')
+	};
 }
 
 interface Composed {
@@ -140,7 +164,7 @@ interface Composed {
 	/** Lead sentence: plain for text, escaped HTML for the body. */
 	lead: string;
 	leadHtml: string;
-	/** HTML placed between the lead and the button (summary). */
+	/** HTML placed between the lead and the button (summary, context card). */
 	beforeButtonHtml?: string;
 	button: { url: string; label: string };
 	/** HTML placed after the button (lists, notes). */
@@ -180,19 +204,14 @@ export function assignmentMessage(org: OrgRef, recipient: Recipient, items: read
 	const locale = emailLocale(recipient.locale);
 	const count = items.length;
 	const one = count === 1;
-	const cards: EmailItem[] = items.slice(0, ASSIGNMENT_LIST_CAP).map((item) => ({
-		url: txnUrl(baseUrl, org.slug, item.txnId),
-		title: counterpartyName(item.counterparty, locale),
-		amountLabel: fmtMoney(item.amountMinor),
-		dateLabel: emailDate(item.date, locale),
-		actionLabel: m.email_item_open({}, { locale })
-	}));
-	const more = count - cards.length;
+	const cards = items.slice(0, ASSIGNMENT_LIST_CAP).map((item) =>
+		card(locale, txnUrl(baseUrl, org.slug, item.txnId), counterpartyName(item.counterparty, locale), { amountMinor: item.amountMinor, date: item.date }));
 	const work = workUrl(baseUrl, org.slug);
 	const button = one
 		? { url: cards[0]!.url, label: m.email_assignment_button_one({}, { locale }) }
 		: { url: work, label: m.email_button_document({}, { locale }) };
-	const totalLabel = fmtMoney(items.reduce((sum, item) => sum + Math.abs(item.amountMinor), 0));
+	const spent = spendingMinor(items.map((item) => item.amountMinor));
+	const list = cardList(cards, count, work, locale, m.email_list_assigned({}, { locale }));
 	const note = inviteNote(org, recipient, baseUrl, locale);
 	const params = { org: org.name, count };
 	const leadRender = (p: typeof params) => (one ? m.email_assignment_lead_one(p, { locale }) : m.email_assignment_lead_other(p, { locale }));
@@ -200,21 +219,14 @@ export function assignmentMessage(org: OrgRef, recipient: Recipient, items: read
 		subject: one ? m.email_assignment_subject_one({ org: org.name }, { locale }) : m.email_assignment_subject_other(params, { locale }),
 		preheader: one
 			? m.email_assignment_preheader_one({ counterparty: cards[0]!.title, amount: cards[0]!.amountLabel! }, { locale })
-			: m.email_assignment_preheader_other({ total: totalLabel, count }, { locale }),
+			: spent > 0 ? m.email_assignment_preheader_other({ total: fmtMoney(spent), count }, { locale }) : leadRender(params),
 		heading: one ? m.email_assignment_heading_one({}, { locale }) : m.email_assignment_heading_other({ count }, { locale }),
 		lead: leadRender(params),
 		leadHtml: rich(leadRender, params, ['org']),
 		button,
-		afterButtonHtml: `${sectionLabelHtml(m.email_list_assigned({}, { locale }))}
-${itemCardsHtml(cards)}
-${more > 0 ? moreLinkHtml(work, moreLabel(more, locale)) : ''}
-${note.html}`,
-		textBlocks: [
-			cards.map((card, index) => itemText(index, card)).join('\n'),
-			more > 0 ? `${moreLabel(more, locale)}: ${work}` : '',
-			note.text
-		],
-		footer: footerFor(org, baseUrl, locale, m.email_assignment_footer_reason({ org: org.name }, { locale }), button.url)
+		afterButtonHtml: `${list.html}\n${note.html}`,
+		textBlocks: [list.text, note.text],
+		footer: footerFor(baseUrl, locale, m.email_assignment_footer_reason({ org: org.name }, { locale }), button.url)
 	});
 }
 
@@ -224,66 +236,107 @@ export interface MentionContext {
 	date: string | null;
 	counterparty: string | null;
 	amountMinor: number | null;
+	/** Display name of the member whose comment mentioned the recipient. */
+	actorName?: string | null;
 }
 
-/** One mention: the fact, the transaction it is on (counterparty, amount,
- * date when known) and the link. Never the comment text. */
+/** One mention: who mentioned the recipient (when known), the transaction it is
+ * on (counterparty, amount, date) and the link. Never the comment text. */
 export function mentionMessage(org: OrgRef, recipient: Recipient, txnId: number, baseUrl: string, context?: MentionContext): SmtpMessage {
 	const locale = emailLocale(recipient.locale);
 	const url = txnUrl(baseUrl, org.slug, txnId);
-	const card: EmailItem | null = context && (context.counterparty || context.amountMinor !== null)
-		? {
-			url,
-			title: counterpartyName(context.counterparty, locale),
-			amountLabel: context.amountMinor !== null ? fmtMoney(context.amountMinor) : undefined,
-			dateLabel: context.date ? emailDate(context.date, locale) : undefined
-		}
-		: null;
+	const known = context && (context.counterparty || context.amountMinor !== null);
+	const item = known ? card(locale, url, counterpartyName(context.counterparty, locale), { amountMinor: context.amountMinor, date: context.date }) : null;
+	const actor = context?.actorName?.trim() || '';
 	const note = inviteNote(org, recipient, baseUrl, locale);
-	const params = { org: org.name };
+	const params = { org: org.name, name: actor };
+	const lead = (p: typeof params) => (actor ? m.email_mention_lead_named(p, { locale }) : m.email_mention_lead({ org: p.org }, { locale }));
+	const context_label = m.email_mention_context({}, { locale });
 	return compose(org, recipient, locale, {
-		subject: m.email_mention_subject(params, { locale }),
-		preheader: m.email_mention_preheader(params, { locale }),
-		heading: m.email_mention_heading({}, { locale }),
-		lead: m.email_mention_lead(params, { locale }),
-		leadHtml: rich((p) => m.email_mention_lead(p, { locale }), params, ['org']),
-		beforeButtonHtml: card ? `${sectionLabelHtml(m.email_mention_context({}, { locale }))}\n${itemCardsHtml([card])}` : '',
+		subject: actor ? m.email_mention_subject_named(params, { locale }) : m.email_mention_subject({ org: org.name }, { locale }),
+		preheader: m.email_mention_preheader({ org: org.name }, { locale }),
+		heading: actor ? m.email_mention_heading_named({ name: actor }, { locale }) : m.email_mention_heading({}, { locale }),
+		lead: lead(params),
+		leadHtml: rich(lead, params, actor ? ['name', 'org'] : ['org']),
+		beforeButtonHtml: item ? `${sectionLabelHtml(context_label)}\n${itemCardsHtml([item])}` : '',
 		button: { url, label: m.email_mention_button({}, { locale }) },
 		afterButtonHtml: note.html,
-		textBlocks: [card ? `${m.email_mention_context({}, { locale })}\n${itemText(0, card).replace(/^1\. /, '')}` : '', note.text],
-		footer: footerFor(org, baseUrl, locale, m.email_mention_footer_reason(params, { locale }), url)
+		textBlocks: [item ? `${context_label}\n${itemText(null, item)}` : '', note.text],
+		footer: footerFor(baseUrl, locale, m.email_mention_footer_reason({ org: org.name }, { locale }), url)
 	});
 }
 
+/** Facts about a purpose, when the outbox row has them. */
+export interface PurposeContext {
+	name: string | null;
+	/** Sum of the purpose's allocations (positive minor units). */
+	allocatedMinor: number | null;
+	/** Display name of the member who wrote the newest message (discussion notices). */
+	actorName?: string | null;
+}
+
 /** One purpose notice (new discussion message, or the purpose was assigned):
- * the fact and the link only. No amounts, notes or message text. */
-export function purposeMessage(org: OrgRef, recipient: Recipient, purposeId: number, baseUrl: string, assigned: boolean): SmtpMessage {
+ * who wrote and in which keperluan (when known), the purpose card (name and
+ * allocated amount) and the link. Never the message text. */
+export function purposeMessage(org: OrgRef, recipient: Recipient, purposeId: number, baseUrl: string, assigned: boolean, context?: PurposeContext): SmtpMessage {
 	const locale = emailLocale(recipient.locale);
 	const url = `${orgPath(baseUrl, org.slug)}/purposes/${purposeId}`;
 	const note = inviteNote(org, recipient, baseUrl, locale);
-	const params = { org: org.name };
-	const lead = assigned ? (p: typeof params) => m.email_purpose_assigned_lead(p, { locale }) : (p: typeof params) => m.email_purpose_message_lead(p, { locale });
+	const purpose = context?.name?.trim() || '';
+	const actor = assigned ? '' : context?.actorName?.trim() || '';
+	const item = purpose ? card(locale, url, purpose, { amountMinor: context?.allocatedMinor ?? null }) : null;
+	const cardHtml = item ? `${sectionLabelHtml(m.email_purpose_context({}, { locale }))}\n${itemCardsHtml([item])}` : '';
+	const cardText = item ? `${m.email_purpose_context({}, { locale })}\n${itemText(null, item)}` : '';
+	const footer = footerFor(baseUrl, locale, assigned
+		? m.email_purpose_assigned_footer_reason({ org: org.name }, { locale })
+		: m.email_purpose_message_footer_reason({ org: org.name }, { locale }), url);
+	if (assigned) {
+		const params = { org: org.name };
+		return compose(org, recipient, locale, {
+			subject: m.email_purpose_assigned_subject(params, { locale }),
+			preheader: m.email_purpose_assigned_preheader(params, { locale }),
+			heading: m.email_purpose_assigned_heading({}, { locale }),
+			lead: m.email_purpose_assigned_lead(params, { locale }),
+			leadHtml: rich((p) => m.email_purpose_assigned_lead(p, { locale }), params, ['org']),
+			beforeButtonHtml: cardHtml,
+			button: { url, label: m.email_purpose_assigned_button({}, { locale }) },
+			afterButtonHtml: note.html,
+			textBlocks: [cardText, note.text],
+			footer
+		});
+	}
+	const params = { org: org.name, name: actor, purpose };
+	const heading = actor && purpose
+		? m.email_purpose_message_heading_named({ name: actor, purpose }, { locale })
+		: purpose ? m.email_purpose_message_heading_purpose({ purpose }, { locale }) : m.email_purpose_message_heading({}, { locale });
+	const subject = actor && purpose
+		? m.email_purpose_message_subject_named(params, { locale })
+		: purpose ? m.email_purpose_message_subject_purpose({ purpose, org: org.name }, { locale }) : m.email_purpose_message_subject({ org: org.name }, { locale });
+	const lead = (p: { org: string }) => (purpose ? m.email_purpose_message_lead_short(p, { locale }) : m.email_purpose_message_lead(p, { locale }));
 	return compose(org, recipient, locale, {
-		subject: assigned ? m.email_purpose_assigned_subject(params, { locale }) : m.email_purpose_message_subject(params, { locale }),
-		preheader: assigned ? m.email_purpose_assigned_preheader(params, { locale }) : m.email_mention_preheader(params, { locale }),
-		heading: assigned ? m.email_purpose_assigned_heading({}, { locale }) : m.email_purpose_message_heading({}, { locale }),
-		lead: lead(params),
-		leadHtml: rich(lead, params, ['org']),
-		button: { url, label: assigned ? m.email_purpose_assigned_button({}, { locale }) : m.email_purpose_message_button({}, { locale }) },
+		subject,
+		preheader: m.email_mention_preheader({ org: org.name }, { locale }),
+		heading,
+		lead: lead({ org: org.name }),
+		leadHtml: rich(lead, { org: org.name }, ['org']),
+		beforeButtonHtml: cardHtml,
+		button: { url, label: m.email_purpose_message_button({}, { locale }) },
 		afterButtonHtml: note.html,
-		textBlocks: [note.text],
-		footer: footerFor(org, baseUrl, locale, assigned
-			? m.email_purpose_assigned_footer_reason(params, { locale })
-			: m.email_purpose_message_footer_reason(params, { locale }), url)
+		textBlocks: [cardText, note.text],
+		footer
 	});
 }
 
 /** Explanation request for members who may only explain their own expenses:
- * one link to My work, no amounts, counterparties or transaction links. */
-export function explainMessage(org: OrgRef, recipient: Recipient, baseUrl: string): SmtpMessage {
+ * the expenses as cards (counterparty, amount, date), every link to My work
+ * (such members cannot open transaction pages). */
+export function explainMessage(org: OrgRef, recipient: Recipient, baseUrl: string, items: readonly AssignmentItem[] = []): SmtpMessage {
 	const locale = emailLocale(recipient.locale);
 	const url = workUrl(baseUrl, org.slug);
 	const note = inviteNote(org, recipient, baseUrl, locale);
+	const cards = items.slice(0, EMAIL_LIST_CAP).map((item) =>
+		card(locale, url, counterpartyName(item.counterparty, locale), { amountMinor: item.amountMinor, date: item.date || null }));
+	const list = cards.length > 0 ? cardList(cards, items.length, url, locale, m.email_list_assigned({}, { locale })) : { html: '', text: '' };
 	const params = { org: org.name };
 	return compose(org, recipient, locale, {
 		subject: m.email_explain_subject(params, { locale }),
@@ -292,9 +345,9 @@ export function explainMessage(org: OrgRef, recipient: Recipient, baseUrl: strin
 		lead: m.email_explain_lead(params, { locale }),
 		leadHtml: rich((p) => m.email_explain_lead(p, { locale }), params, ['org']),
 		button: { url, label: m.email_explain_button({}, { locale }) },
-		afterButtonHtml: note.html,
-		textBlocks: [note.text],
-		footer: footerFor(org, baseUrl, locale, m.email_explain_footer_reason(params, { locale }), url)
+		afterButtonHtml: `${list.html}\n${note.html}`,
+		textBlocks: [list.text, note.text],
+		footer: footerFor(baseUrl, locale, m.email_explain_footer_reason(params, { locale }), url)
 	});
 }
 
@@ -310,8 +363,8 @@ function reasonLabel(reason: DigestReason, locale: Locale): string {
 	}
 }
 
-/** Most urgent first: changes requested, then by reason, then the oldest
- * statement date, then the lowest id. */
+/** Most urgent first: changes requested, then the oldest statement date, then
+ * by reason, then the lowest id. */
 export function sortDigestItems(items: readonly DigestEmailItem[]): DigestEmailItem[] {
 	const rank = (item: DigestEmailItem) => (item.reason ? REASON_ORDER.get(item.reason)! : DIGEST_REASONS.length);
 	return [...items].sort((a, b) => {
@@ -323,7 +376,10 @@ export function sortDigestItems(items: readonly DigestEmailItem[]): DigestEmailI
 	});
 }
 
-/** The weekly digest: what is waiting (counts per reason, total value), one
+/** Digests this small skip the summary box (it would only repeat the cards). */
+export const DIGEST_SUMMARY_MIN = 3;
+
+/** The weekly digest: what is waiting (counts per reason, total spending), one
  * button to My work, then the most urgent items as cards and "and N more". */
 export function digestMessage(org: OrgRef, recipient: Recipient, items: readonly DigestEmailItem[], baseUrl: string): SmtpMessage {
 	const locale = emailLocale(recipient.locale);
@@ -331,21 +387,14 @@ export function digestMessage(org: OrgRef, recipient: Recipient, items: readonly
 	const count = sorted.length;
 	const one = count === 1;
 	const work = workUrl(baseUrl, org.slug);
-	const cards: EmailItem[] = sorted.slice(0, EMAIL_LIST_CAP).map((item) => ({
-		url: txnUrl(baseUrl, org.slug, item.txnId),
-		title: item.counterparty === null
-			? m.email_item_transaction_fallback({ id: item.txnId }, { locale })
-			: counterpartyName(item.counterparty, locale),
-		amountLabel: item.amountMinor !== null ? fmtMoney(item.amountMinor) : undefined,
-		dateLabel: item.date ? emailDate(item.date, locale) : undefined,
-		chip: item.reason ? { label: reasonLabel(item.reason, locale), tone: REASON_TONE.get(item.reason)! } : undefined
-	}));
-	const more = count - cards.length;
+	const cards = sorted.slice(0, EMAIL_LIST_CAP).map((item) => card(locale, txnUrl(baseUrl, org.slug, item.txnId),
+		item.counterparty === null ? m.email_item_transaction_fallback({ id: item.txnId }, { locale }) : counterpartyName(item.counterparty, locale),
+		{ amountMinor: item.amountMinor, date: item.date, chip: item.reason ? { label: reasonLabel(item.reason, locale), tone: REASON_TONE.get(item.reason)! } : undefined }));
 	const reasonRows = DIGEST_REASONS
 		.map(({ reason, tone }) => ({ chip: { label: reasonLabel(reason, locale), tone }, count: sorted.filter((item) => item.reason === reason).length }))
 		.filter((row) => row.count > 0);
-	const known = sorted.filter((item) => item.amountMinor !== null);
-	const totalLabel = known.length > 0 ? fmtMoney(known.reduce((sum, item) => sum + Math.abs(item.amountMinor!), 0)) : undefined;
+	const spent = spendingMinor(sorted.map((item) => item.amountMinor));
+	const totalLabel = spent > 0 ? fmtMoney(spent) : undefined;
 	const breakdown = reasonRows.map((row) => `${row.chip.label} ${row.count}`).join(' · ');
 	const note = inviteNote(org, recipient, baseUrl, locale);
 	const params = { org: org.name, count };
@@ -353,33 +402,27 @@ export function digestMessage(org: OrgRef, recipient: Recipient, items: readonly
 	const countLabel = one ? m.email_digest_count_label_one({}, { locale }) : m.email_digest_count_label_other({}, { locale });
 	const totalTitle = m.email_digest_total_label({}, { locale });
 	const button = { url: work, label: m.email_button_document({}, { locale }) };
-	const summaryText = [
+	const withSummary = count >= DIGEST_SUMMARY_MIN;
+	const summaryText = withSummary ? [
 		`${m.email_digest_summary({}, { locale })}: ${count} ${countLabel}`,
 		...reasonRows.map((row) => `- ${row.chip.label}: ${row.count}`),
 		totalLabel ? `${totalTitle}: ${totalLabel}` : ''
-	].filter(Boolean).join('\n');
+	].filter(Boolean).join('\n') : '';
+	const list = cards.length > 0 ? cardList(cards, count, work, locale, withSummary ? m.email_list_urgent_first({}, { locale }) : undefined) : { html: '', text: '' };
 	return compose(org, recipient, locale, {
 		subject: one ? m.email_digest_subject_one({ org: org.name }, { locale }) : m.email_digest_subject_other(params, { locale }),
 		preheader: totalLabel && breakdown
 			? m.email_digest_preheader({ breakdown, total: totalLabel }, { locale })
-			: leadRender(params),
+			: breakdown || leadRender(params),
 		heading: m.email_digest_heading({}, { locale }),
 		lead: leadRender(params),
 		leadHtml: rich(leadRender, params, ['org']),
-		beforeButtonHtml: summaryHtml({ count, countLabel, totalLabel: totalLabel ? totalTitle : undefined, totalValue: totalLabel, rows: reasonRows }),
+		beforeButtonHtml: withSummary
+			? summaryHtml({ count, countLabel, totalLabel: totalLabel ? totalTitle : undefined, totalValue: totalLabel, rows: reasonRows })
+			: list.html,
 		button,
-		afterButtonHtml: cards.length > 0
-			? `${sectionLabelHtml(m.email_list_urgent_first({}, { locale }))}
-${itemCardsHtml(cards)}
-${more > 0 ? moreLinkHtml(work, moreLabel(more, locale)) : ''}
-${note.html}`
-			: note.html,
-		textBlocks: [
-			summaryText,
-			cards.length > 0 ? `${m.email_list_urgent_first({}, { locale })}\n${cards.map((card, index) => itemText(index, card)).join('\n')}` : '',
-			more > 0 ? `${moreLabel(more, locale)}: ${work}` : '',
-			note.text
-		],
-		footer: footerFor(org, baseUrl, locale, m.email_digest_footer_reason({ org: org.name }, { locale }), work)
+		afterButtonHtml: `${withSummary ? list.html : ''}\n${note.html}`,
+		textBlocks: withSummary ? [summaryText, list.text, note.text] : [list.text, note.text],
+		footer: footerFor(baseUrl, locale, m.email_digest_footer_reason({ org: org.name }, { locale }), work)
 	});
 }

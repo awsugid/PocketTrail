@@ -299,7 +299,8 @@ In `src/lib/server/expense_reviews.ts` (the service of record; the doc block mus
 - `claim_outbox` rows are created in the same batch as the state change; delivery reuses
   `smtp.ts` / `email_layout.ts` / `notification_mail.ts` building blocks through a new
   `deliverClaimOutbox(env, db, baseUrl)`, called from `scheduleDelivery`-style `waitUntil` after the action and
-  from the cron. Bodies are link-only like existing notifications (no amounts or bank details in email).
+  from the cron. Emails may carry claim amounts, dates, descriptions and claimant names (settled 2026-12-06);
+  payout bank account numbers and thread message text never leave the app in email.
 - Submitted → **every** pool reviewer (everyone with `ApproveTransactions` in ≥1 org), **deduplicated per user**
   (one email even if they approve in three orgs) and **capped per user per day** (later claims that day are
   rolled into the next day's single email or the digest; rows marked `skipped_reason='daily_cap'`).
@@ -593,7 +594,7 @@ Deviations from §3.9, each deliberate:
   as null, like the web page. A claimant's `claim` never carries the owning organization's id or the purpose.
 - **Claim tools take no `org` argument** (`orgParam: false` in the contract) and are **user-wide only**
   (`userWide: true`): a legacy org-bound grant or static credential never sees them (ADR 0005).
-- **Scopes are opt-in:** the 401 challenge still lists the five finance scopes; `scopes_supported` lists all seven.
+- **Scopes requested by default:** the 401 challenge asks for all seven scopes (five finance + `claims:read`, `claims:write`); `scopes_supported` lists all seven. Existing grants keep their consented scopes until reconnect.
 - **No per-grant rate limit** on `submit_claim` (§3.9 floated one): consent plus the 10-open-claims cap only.
 - **Request size:** `/mcp` accepts up to ~7 MB bodies for connections with `claims:write` (base64 receipt);
   everyone else keeps 16 KB. Receipts are decoded and validated with the claim file helpers (`validateClaimUpload`).

@@ -106,34 +106,40 @@ export interface EmailShell {
 	footer: EmailFooter;
 }
 
+/** Where the footer's notification link points: the Notifications section of
+ * the profile page (notification_prefs.ts). Invitations carry no such link. */
+export const preferencesUrl = (baseUrl: string): string => `${baseUrl}/account#notifications`;
+
 const webUrl = (url: string) => /^https?:\/\//i.test(url);
 
-function markHtml(): string {
-	// 28px ink tile with the paper "P" and the amber trail dot beneath it.
-	return `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="border-collapse:separate;"><tr><td class="pt-mark" width="28" height="28" align="center" valign="middle" bgcolor="${c.ink}" style="width:28px;height:28px;border-radius:7px;background-color:${c.ink};font-size:15px;line-height:15px;font-weight:700;color:${c.paper};font-family:${EMAIL_FONT};text-align:center;">P<span style="display:block;margin:2px auto 0;width:4px;height:4px;border-radius:2px;background-color:${c.trailOnInk};font-size:0;line-height:0;">&nbsp;</span></td></tr></table>`;
+function markHtml(size = 28): string {
+	// Ink tile with the paper "P" and the amber trail dot beneath it.
+	const font = Math.round(size * 0.54);
+	const dot = size >= 24 ? 4 : 3;
+	return `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="border-collapse:separate;"><tr><td class="pt-mark" width="${size}" height="${size}" align="center" valign="middle" bgcolor="${c.ink}" style="width:${size}px;height:${size}px;border-radius:${Math.round(size / 4)}px;background-color:${c.ink};font-size:${font}px;line-height:${font}px;font-weight:700;color:${c.paper};font-family:${EMAIL_FONT};text-align:center;">P<span style="display:block;margin:${size >= 24 ? 2 : 1}px auto 0;width:${dot}px;height:${dot}px;border-radius:2px;background-color:${c.trailOnInk};font-size:0;line-height:0;">&nbsp;</span></td></tr></table>`;
 }
+
+const BADGE = 32;
 
 function orgBadgeHtml(orgName: string, orgLogoUrl?: string): string {
 	if (orgLogoUrl && webUrl(orgLogoUrl)) {
 		// White frame painted twice (bgcolor + gradient image): Gmail's dark-mode
 		// inversion recolors the first but leaves background images alone, so a
 		// transparent dark logo never lands on a dark card.
-		return `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="border-collapse:separate;"><tr><td width="28" height="28" bgcolor="#ffffff" style="width:28px;height:28px;border-radius:7px;background-color:#ffffff;background-image:linear-gradient(#ffffff,#ffffff);border:1px solid ${c.border};"><img src="${escapeHtml(orgLogoUrl)}" width="28" height="28" alt="" style="display:block;width:28px;height:28px;border-radius:7px;border:0;"></td></tr></table>`;
+		return `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="border-collapse:separate;"><tr><td width="${BADGE}" height="${BADGE}" bgcolor="#ffffff" style="width:${BADGE}px;height:${BADGE}px;border-radius:8px;background-color:#ffffff;background-image:linear-gradient(#ffffff,#ffffff);border:1px solid ${c.border};"><img src="${escapeHtml(orgLogoUrl)}" width="${BADGE}" height="${BADGE}" alt="" style="display:block;width:${BADGE}px;height:${BADGE}px;border-radius:8px;border:0;"></td></tr></table>`;
 	}
-	return `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="border-collapse:separate;"><tr><td width="28" height="28" align="center" valign="middle" bgcolor="${c.trailWash}" style="width:28px;height:28px;border-radius:7px;background-color:${c.trailWash};font-size:11px;line-height:28px;font-weight:700;color:${c.attentionText};font-family:${EMAIL_FONT};text-align:center;">${escapeHtml(initials(orgName))}</td></tr></table>`;
+	return `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="border-collapse:separate;"><tr><td width="${BADGE}" height="${BADGE}" align="center" valign="middle" bgcolor="${c.trailWash}" style="width:${BADGE}px;height:${BADGE}px;border-radius:8px;background-color:${c.trailWash};font-size:12px;line-height:${BADGE}px;font-weight:700;color:${c.attentionText};font-family:${EMAIL_FONT};text-align:center;">${escapeHtml(initials(orgName))}</td></tr></table>`;
 }
 
+/** The header leads with the organization (logo or monogram + name on one
+ * line, truncated with an ellipsis); PocketTrail signs off in the footer. */
 function headerHtml(shell: EmailShell): string {
-	const org = shell.orgName
-		? `<td style="padding:0 10px;"><div style="width:1px;height:24px;background-color:#d4d4d8;font-size:0;line-height:0;">&nbsp;</div></td>
-<td style="padding-right:8px;">${orgBadgeHtml(shell.orgName, shell.orgLogoUrl)}</td>
-<td class="pt-text" style="font-size:14px;line-height:18px;font-weight:600;color:${c.text};overflow-wrap:anywhere;">${escapeHtml(shell.orgName)}</td>`
-		: '';
+	const badge = shell.orgName ? orgBadgeHtml(shell.orgName, shell.orgLogoUrl) : markHtml(BADGE);
+	const name = shell.orgName ?? 'PocketTrail';
 	return `<tr><td class="pt-pad pt-rule" style="padding:18px 28px;border-bottom:1px solid ${c.border};">
-<table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
-<td style="padding-right:8px;">${markHtml()}</td>
-<td class="pt-text" style="font-size:16px;line-height:20px;font-weight:700;letter-spacing:-0.3px;color:${c.text};white-space:nowrap;">PocketTrail</td>
-${org}
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="table-layout:fixed;"><tr>
+<td width="${BADGE + 12}" style="width:${BADGE + 12}px;">${badge}</td>
+<td class="pt-text" style="color:${c.text};"><div class="pt-org" style="font-size:17px;line-height:22px;font-weight:700;letter-spacing:-0.2px;color:${c.text};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(name)}</div></td>
 </tr></table>
 </td></tr>`;
 }
@@ -170,15 +176,14 @@ function footerHtml(shell: EmailShell, locale: Locale): string {
 	const links = (f.links ?? []).filter((link) => webUrl(link.url))
 		.map((link) => `<a href="${escapeHtml(link.url)}" style="color:${c.text};text-decoration:underline;font-weight:600;">${escapeHtml(link.label)}</a>`)
 		.join(`<span style="color:#a1a1aa;">&nbsp;&nbsp;·&nbsp;&nbsp;</span>`);
-	const who = shell.orgName ? `PocketTrail · ${escapeHtml(shell.orgName)}` : 'PocketTrail';
 	const fallback = f.fallbackUrl && webUrl(f.fallbackUrl)
 		? `<p class="pt-muted pt-fallback" style="margin:12px 0 0;font-size:12px;line-height:18px;color:${c.secondary};word-break:break-all;overflow-wrap:anywhere;">${escapeHtml(m.email_footer_fallback({}, { locale }))} <a href="${escapeHtml(f.fallbackUrl)}" style="color:${c.secondary};text-decoration:underline;word-break:break-all;">${escapeHtml(f.fallbackUrl)}</a></p>`
 		: '';
-	return `<tr><td class="pt-pad pt-foot pt-rule" bgcolor="${c.footerBg}" style="padding:20px 28px 24px;border-top:1px solid ${c.border};background-color:${c.footerBg};border-radius:0 0 12px 12px;font-size:13px;line-height:20px;color:${c.secondary};">
+	return `<tr><td class="pt-pad pt-foot pt-rule" bgcolor="${c.footerBg}" style="padding:20px 28px 22px;border-top:1px solid ${c.border};background-color:${c.footerBg};border-radius:0 0 12px 12px;font-size:13px;line-height:20px;color:${c.secondary};">
 <p class="pt-muted" style="margin:0;color:${c.secondary};">${escapeHtml(f.reasonText)}</p>
 ${links ? `<p class="pt-text" style="margin:10px 0 0;color:${c.text};">${links}</p>` : ''}
 ${fallback}
-<p class="pt-muted" style="margin:14px 0 0;font-size:12px;line-height:18px;font-weight:700;color:${c.secondary};">${who}</p>
+<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:16px 0 0;"><tr><td style="padding-right:6px;">${markHtml(16)}</td><td class="pt-muted" style="font-size:12px;line-height:16px;color:${c.secondary};">${escapeHtml(m.email_footer_via({}, { locale }))}</td></tr></table>
 </td></tr>`;
 }
 
@@ -342,7 +347,7 @@ export function emailText(t: {
 	if (t.button) parts.push(`${t.button.label}: ${t.button.url}`);
 	for (const block of t.blocks ?? []) if (block.trim()) parts.push(block.trimEnd());
 	const foot = [t.footer.reasonText, ...(t.footer.links ?? []).map((link) => `${link.label}: ${link.url}`)];
-	foot.push(t.orgName ? `PocketTrail · ${t.orgName}` : 'PocketTrail');
+	foot.push(m.email_footer_via({}, { locale: emailLocale(t.locale) }));
 	parts.push(`--\n${foot.join('\n')}`);
 	return `${parts.join('\n\n')}\n`;
 }

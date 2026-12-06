@@ -60,6 +60,8 @@ const ASSIGNED = [
 	{ txnId: 212, date: '2026-12-03', counterparty: 'Percetakan Jaya Abadi / Jago 102938475', amountMinor: -980_000_00 }
 ];
 
+const MEETUP = { name: 'Meetup Desember', allocatedMinor: 3_250_000_00, actorName: 'Budi Santoso' };
+
 export interface PreviewEmail {
 	/** File-safe id, e.g. `digest`. */
 	id: string;
@@ -72,12 +74,14 @@ export const PREVIEW_EMAILS: PreviewEmail[] = [
 	{ id: 'digest', title: 'Weekly digest — 17 items, organization logo', render: (l) => digestMessage(ORG_WITH_LOGO, recipient(l), DIGEST_17, PREVIEW_BASE_URL) },
 	{ id: 'digest-small', title: 'Weekly digest — 3 items, no logo, invited member', render: (l) => digestMessage(ORG_NO_LOGO, recipient(l, true), DIGEST_3, PREVIEW_BASE_URL) },
 	{ id: 'digest-one', title: 'Weekly digest — 1 item', render: (l) => digestMessage(ORG_NO_LOGO, recipient(l), DIGEST_3.slice(0, 1), PREVIEW_BASE_URL) },
+	{ id: 'digest-two', title: 'Weekly digest — 2 items (no summary box)', render: (l) => digestMessage(ORG_WITH_LOGO, recipient(l), DIGEST_3.slice(0, 2), PREVIEW_BASE_URL) },
 	{ id: 'assignment', title: 'Assignment — 3 transactions', render: (l) => assignmentMessage(ORG_WITH_LOGO, recipient(l), ASSIGNED, PREVIEW_BASE_URL) },
 	{ id: 'assignment-one', title: 'Assignment — 1 transaction, no logo', render: (l) => assignmentMessage(ORG_NO_LOGO, recipient(l), ASSIGNED.slice(0, 1), PREVIEW_BASE_URL) },
-	{ id: 'mention', title: 'Mention in a transaction discussion', render: (l) => mentionMessage(ORG_WITH_LOGO, recipient(l), 134, PREVIEW_BASE_URL, { date: '2026-11-08', counterparty: 'Kopi Kenangan', amountMinor: -486_000_00 }) },
-	{ id: 'purpose-message', title: 'New message in a purpose discussion', render: (l) => purposeMessage(ORG_WITH_LOGO, recipient(l), 18, PREVIEW_BASE_URL, false) },
-	{ id: 'purpose-assigned', title: 'Purpose assigned', render: (l) => purposeMessage(ORG_NO_LOGO, recipient(l), 18, PREVIEW_BASE_URL, true) },
-	{ id: 'explain', title: 'Explanation request (explain-own-actions role)', render: (l) => explainMessage(ORG_WITH_LOGO, recipient(l), PREVIEW_BASE_URL) },
+	{ id: 'mention-anonymous', title: 'Mention — author unknown, no transaction facts', render: (l) => mentionMessage(ORG_NO_LOGO, recipient(l), 134, PREVIEW_BASE_URL) },
+	{ id: 'mention', title: 'Mention in a transaction discussion', render: (l) => mentionMessage(ORG_WITH_LOGO, recipient(l), 134, PREVIEW_BASE_URL, { date: '2026-11-08', counterparty: 'Kopi Kenangan', amountMinor: -486_000_00, actorName: 'Budi Santoso' }) },
+	{ id: 'purpose-message', title: 'New message in a purpose discussion', render: (l) => purposeMessage(ORG_WITH_LOGO, recipient(l), 18, PREVIEW_BASE_URL, false, MEETUP) },
+	{ id: 'purpose-assigned', title: 'Purpose assigned', render: (l) => purposeMessage(ORG_NO_LOGO, recipient(l), 18, PREVIEW_BASE_URL, true, MEETUP) },
+	{ id: 'explain', title: 'Explanation request (explain-own-actions role)', render: (l) => explainMessage(ORG_WITH_LOGO, recipient(l), PREVIEW_BASE_URL, ASSIGNED.slice(0, 2)) },
 	{
 		id: 'invitation', title: 'Invitation — organization logo',
 		render: (l) => invitationMessage({ email: 'tamu.baru@gmail.com', organization: ORG_WITH_LOGO.name, role: 'Bendahara', expiresAt: Date.UTC(2026, 11, 13, 3, 0), acceptUrl: `${PREVIEW_BASE_URL}/invitations/accept?token=preview-token-not-real`, orgLogoUrl: PREVIEW_LOGO_URL, locale: l })

@@ -22,7 +22,8 @@ describe('invitation email', () => {
 			expect(content).toContain(invitation.role);
 			expect(content).toContain(invitation.email);
 			expect(content).toContain('23 Nov 2026, 14:35 WIB (UTC+07:00)');
-			expect(content).toContain('Financial details stay in PocketTrail');
+			expect(content).toContain('Sent via PocketTrail');
+			expect(content).not.toContain('Financial details stay in PocketTrail');
 		}
 		expect(message.body).toContain(invitation.acceptUrl);
 		// The raw link shows only in the small fallback line.
@@ -46,13 +47,12 @@ describe('invitation email', () => {
 		expect(message.html).toContain('<html lang="id">');
 	});
 
-	it('uses the shared branded shell: PocketTrail lockup, organization monogram', () => {
+	it('uses the shared branded shell: organization monogram in the header, PocketTrail in the footer', () => {
 		const { html } = invitationMessage(invitation);
-		expect(html).toContain('white-space:nowrap;">PocketTrail</td>');
 		// No uploaded logo: the organization gets its initials, not an image.
 		expect(html).toContain('>SC</td>');
-		expect(html).toContain('Synthetic Community</td>');
-		expect(html).toContain('PocketTrail · Synthetic Community');
+		expect(html).toContain('>Synthetic Community</div>');
+		expect(html).toContain('Sent via PocketTrail');
 	});
 
 	it('shows an uploaded organization logo when one is given', () => {

@@ -102,6 +102,12 @@ export interface OutboxMailRow {
 	amount_minor: number | null;
 	/** users.language of the recipient; null = no saved choice (default `id`). */
 	language?: string | null;
+	/** Mention and discussion rows: name of the member who wrote the newest
+	 * comment/message before the row was queued (never its text). */
+	actor_name?: string | null;
+	/** Purpose-bound rows: the purpose's name and the sum of its allocations. */
+	purpose_name?: string | null;
+	purpose_allocated_minor?: number | null;
 }
 
 export interface EmailJob {
@@ -142,32 +148,37 @@ export function messageFor(job: EmailJob, baseUrl: string, digestFacts?: DigestF
 	// Absolute so a mail client can fetch it; undefined falls back to the initials monogram.
 	const org = { name: first.org_name, slug: first.org_slug, logoUrl: orgLogoUrl({ logo_key: first.org_logo_key }, baseUrl) ?? undefined };
 	const recipient = { email: first.email, name: first.name, invited: first.invited !== 0, locale: userLocale(first.language) };
+	const txnItems = (rows: readonly OutboxMailRow[]) => rows.filter((row) => row.transaction_id !== null).map((row) => ({
+		txnId: row.transaction_id ?? 0,
+		date: row.txn_date ?? '',
+		counterparty: row.counterparty ?? '',
+		amountMinor: row.amount_minor ?? 0
+	}));
+	const digestIds = job.kind === 'digest' ? digestTxnIds(first.body, first.org_slug) : [];
+	const digestList = digestIds.map((id): DigestEmailItem => digestFacts?.get(id) ?? { txnId: id, date: null, counterparty: null, amountMinor: null, reason: null });
 	if (parseRolePermissions(first.role_permissions ?? '[]').has('ExplainOwnActions')) {
-		return explainMessage(org, recipient, baseUrl);
+		const items = job.kind === 'digest'
+			? digestList.filter((item) => item.amountMinor !== null).map((item) => ({ txnId: item.txnId, date: item.date ?? '', counterparty: item.counterparty ?? '', amountMinor: item.amountMinor! }))
+			: txnItems(job.rows);
+		return explainMessage(org, recipient, baseUrl, items);
 	}
 	if (job.kind === 'assignment') {
-		return assignmentMessage(org, recipient, job.rows.map((row) => ({
-			txnId: row.transaction_id ?? 0,
-			date: row.txn_date ?? '',
-			counterparty: row.counterparty ?? '',
-			amountMinor: row.amount_minor ?? 0
-		})), baseUrl);
+		return assignmentMessage(org, recipient, txnItems(job.rows), baseUrl);
 	}
+	const purpose = { name: first.purpose_name ?? null, allocatedMinor: first.purpose_allocated_minor ?? null, actorName: first.actor_name ?? null };
 	if (job.kind === 'mention') {
 		if (first.purpose_id !== null && first.purpose_id !== undefined) {
-			return purposeMessage(org, recipient, first.purpose_id, baseUrl, false);
+			return purposeMessage(org, recipient, first.purpose_id, baseUrl, false, purpose);
 		}
 		return mentionMessage(org, recipient, first.transaction_id ?? 0, baseUrl, {
-			date: first.txn_date, counterparty: first.counterparty, amountMinor: first.amount_minor
+			date: first.txn_date, counterparty: first.counterparty, amountMinor: first.amount_minor, actorName: first.actor_name ?? null
 		});
 	}
 	if (job.kind === 'purpose') {
-		return purposeMessage(org, recipient, first.purpose_id ?? 0, baseUrl, true);
+		return purposeMessage(org, recipient, first.purpose_id ?? 0, baseUrl, true, purpose);
 	}
-	const ids = digestTxnIds(first.body, first.org_slug);
-	const items = ids.map((id): DigestEmailItem => digestFacts?.get(id) ?? { txnId: id, date: null, counterparty: null, amountMinor: null, reason: null });
 	// With facts loaded, items that are gone (suppressed, deleted) drop out.
-	return digestMessage(org, recipient, digestFacts ? items.filter((item) => digestFacts.has(item.txnId)) : items, baseUrl);
+	return digestMessage(org, recipient, digestFacts ? digestList.filter((item) => digestFacts.has(item.txnId)) : digestList, baseUrl);
 }
 
 /** Why a digest item still waits, from its current row: changes requested,
@@ -199,7 +210,15 @@ export async function digestItems(db: D1Database, orgId: number, txnIds: readonl
 	return facts;
 }
 
-const DELIVERABLE_SQL = `SELECT n.id,n.kind,n.to_membership_id,n.transaction_id,n.purpose_id,n.body,n.attempts,u.email,u.name,u.language,m.invited,r.permissions AS role_permissions,o.name AS org_name,o.slug AS org_slug,o.logo_key AS org_logo_key,t.txn_date,t.counterparty,t.amount_minor
+const DELIVERABLE_SQL = `SELECT n.id,n.kind,n.to_membership_id,n.transaction_id,n.purpose_id,n.body,n.attempts,u.email,u.name,u.language,m.invited,r.permissions AS role_permissions,o.name AS org_name,o.slug AS org_slug,o.logo_key AS org_logo_key,t.txn_date,t.counterparty,t.amount_minor,
+  pu.name AS purpose_name,
+  (SELECT SUM(a.amount_minor) FROM allocations a WHERE a.purpose_id=pu.id) AS purpose_allocated_minor,
+  CASE WHEN n.kind<>'mention' THEN NULL
+    WHEN n.purpose_id IS NOT NULL THEN (SELECT au.name FROM purpose_messages pm JOIN memberships am ON am.id=pm.author_membership_id JOIN users au ON au.id=am.user_id
+      WHERE pm.purpose_id=n.purpose_id AND pm.org_id=n.org_id AND pm.author_membership_id<>n.to_membership_id AND pm.created_at<=n.created_at ORDER BY pm.created_at DESC, pm.id DESC LIMIT 1)
+    ELSE (SELECT au.name FROM comments c JOIN memberships am ON am.id=c.author_membership_id JOIN users au ON au.id=am.user_id
+      WHERE c.transaction_id=n.transaction_id AND c.org_id=n.org_id AND c.author_membership_id<>n.to_membership_id AND c.created_at<=n.created_at ORDER BY c.created_at DESC, c.id DESC LIMIT 1)
+  END AS actor_name
 FROM notification_outbox n
 JOIN organizations o ON o.id=n.org_id
 JOIN memberships m ON m.id=n.to_membership_id AND m.org_id=o.id

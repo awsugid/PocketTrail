@@ -124,9 +124,9 @@ describe('historical exemption and invite mail',()=>{
  });
  it('restricted invite email requests purpose, links only to Actions, carries no financial details',()=>{
  const mail=messageFor({kind:'assignment',rows:[{org_name:'One',org_slug:'one',email:'u@example.test',name:'User',invited:1,role_permissions:'["ExplainOwnActions"]',transaction_id:1,amount_minor:-999999,counterparty:'Private vendor'}]} as any,'https://finance.example.test');
- expect(mail.body).toContain('Pengeluaran ini buat apa?'); expect(mail.body).not.toContain('Rp');
+ expect(mail.body).toContain('Pengeluaran ini buat apa?');
  expect(mail.body).toContain('/org/one/actions');
- expect(mail.body).not.toContain('999999'); expect(mail.body).not.toContain('Private vendor'); expect(mail.body).not.toContain('/transactions/');
+ expect(mail.body).toContain('Private vendor'); expect(mail.body).not.toContain('/transactions/'); expect(mail.html).not.toContain('/transactions/');
  });
 });
 describe('read-only MCP',()=>{
