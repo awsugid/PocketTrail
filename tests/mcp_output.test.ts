@@ -42,7 +42,7 @@ it('returns explicit missing/foreign transaction errors, derived detail status a
  expect(mcpOutput(filtered.summary).closingBalanceMinor).toBe(20000);
 });
 
-it('advertises all scopes in metadata; the initial challenge asks only for the finance scopes (claim scopes are opt-in)',async()=>{
+it('advertises all scopes in metadata; the initial challenge asks for all of them, including the claim scopes',async()=>{
  const finance=['finance:read','purposes:read','income:write','tags:write','purposes:write'],scopes=[...finance,'claims:read','claims:write'];
  expect([...MCP_SCOPES].sort()).toEqual([...scopes].sort());
  for(const name of ['oauth-protected-resource','oauth-authorization-server']){
@@ -52,7 +52,7 @@ it('advertises all scopes in metadata; the initial challenge asks only for the f
  const {db}=testDatabase();
  const response=await challenge({url:new URL('https://test/mcp'),request:new Request('https://test/mcp'),platform:{env:{DB:db}}} as any);
  expect(response.status).toBe(401);
- expect(response.headers.get('www-authenticate')).toContain('scope="finance:read purposes:read income:write tags:write purposes:write"');
+ expect(response.headers.get('www-authenticate')).toContain('scope="'+scopes.join(' ')+'"');
 });
 
 it('finance_summary pocket reports money in minor units and a human-readable as-of timestamp, never an epoch number in a money field',async()=>{

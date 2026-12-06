@@ -5,7 +5,7 @@ import {withWorker,Client,ORIGIN,extractCsrf} from '../e2e/harness.mjs';
 await withWorker(async()=>{
  const resource=await (await fetch(ORIGIN+'/.well-known/oauth-protected-resource')).json();assert.equal(resource.resource,ORIGIN+'/mcp');
   const scopes=['finance:read','purposes:read','income:write','tags:write','purposes:write'];assert.deepEqual(resource.scopes_supported,[...scopes,'claims:read','claims:write']);
-  const unauthorized=await fetch(resource.resource);assert.equal(unauthorized.status,401);assert(unauthorized.headers.get('www-authenticate').includes('scope="'+scopes.join(' ')+'"'));console.log('PASS all-scope challenge + metadata');
+  const unauthorized=await fetch(resource.resource);assert.equal(unauthorized.status,401);assert(unauthorized.headers.get('www-authenticate').includes('scope="'+[...scopes,'claims:read','claims:write'].join(' ')+'"'));console.log('PASS all-scope challenge + metadata');
  const metadata=await (await fetch(ORIGIN+'/.well-known/oauth-authorization-server')).json();assert.equal(metadata.client_id_metadata_document_supported,true);assert(metadata.grant_types_supported.includes('refresh_token'));console.log('PASS discovery: resource, CIMD, refresh_token');
  const client=new Client();let page=await client.get('/login');let csrf=extractCsrf(await page.text());assert(csrf);
  assert.equal((await client.postForm('/login?/dev',{csrf_token:csrf,user_id:'alice'})).status,303);

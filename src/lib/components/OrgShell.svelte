@@ -114,6 +114,9 @@
 					<Icon name="inbox" /><span class="sidebar__label">{m.nav_claims_inbox()}</span>{#if claimNav.poolCount}<span class="count" aria-label={m.nav_claims_waiting({ count: claimNav.poolCount })}>{claimNav.poolCount}</span>{/if}
 				</a>
 			{/if}
+			{#if access.finance}
+				<a href="/org/{org.slug}/reimburse" aria-current={page.url.pathname.startsWith(`/org/${org.slug}/reimburse`) ? 'page' : undefined}><Icon name="receipt" /><span class="sidebar__label">{m.nav_claims_org()}</span></a>
+			{/if}
 			<div class="sidebar__org" role="group" aria-label={m.nav_current_org({ name: org.name })}>
 				<OrgAvatar name={org.name} logoUrl={org.logoUrl} size={36} />
 				<span class="sidebar__org-text">

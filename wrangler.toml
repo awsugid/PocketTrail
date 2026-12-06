@@ -27,9 +27,10 @@ crons = ["0 1 * * *"]
 APP_ORIGIN = "https://pocket.awscommunity.id"
 EMAIL_DELIVERY_ENABLED = "true"
 # TURNSTILE_SITE_KEY: public site key of the Turnstile widget guarding the
-# reimbursement claim form (secret half: TURNSTILE_SECRET_KEY, dashboard only).
-# Not set yet: until it is, claim submission answers 503. See docs/deployment.md.
-# TURNSTILE_SITE_KEY = "0x4AAAAAAA..."
+# reimbursement claim form (secret half: TURNSTILE_SECRET_KEY, a secret, never
+# committed). Widget "PocketTrail reimburse" (managed, pocket.awscommunity.id).
+# Without it claim submission answers 503. See docs/deployment.md.
+TURNSTILE_SITE_KEY = "0x4AAAAAAGiTJfwFSkELz4tK"
 
 [assets]
 directory = ".svelte-kit/cloudflare"

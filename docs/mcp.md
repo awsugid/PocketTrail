@@ -70,9 +70,11 @@ re-implemented in the MCP layer (`src/lib/server/mcp_claims.ts`). Every call is 
 (`claim_events.actor_type`, `claim_messages.actor_type`, `audit_events` with the OAuth client id).
 
 **Scopes.** `claims:read` (`list_claims`, `claim_details`) and `claims:write` (`submit_claim`,
-`comment_on_claim`). They are separate from the finance scopes, shown on the consent screen, and **opt-in**:
-a grant only carries the scopes it was consented with, so existing grants never gain a claim tool, and the 401
-challenge (`WWW-Authenticate`) still asks only for the five finance scopes. `scopes_supported` lists all seven.
+`comment_on_claim`). They are separate from the finance scopes and shown on the consent screen (the user can decline
+them there). The 401 challenge (`WWW-Authenticate`) asks for all seven scopes, so a **new** connection requests them
+by default. A grant only carries the scopes it was consented with: existing grants never gain a claim tool until the
+client reconnects. An authorization request with no `scope` parameter still defaults to `finance:read` only.
+`scopes_supported` lists all seven. None of them can approve, decline or pay a claim.
 A client configured in `MCP_OAUTH_CLIENTS` must have the claim scopes added to its `scopes` before it can request
 them; clients identified by a metadata URL may request any supported scope.
 
@@ -108,7 +110,7 @@ non-additive grants change (ADR 0007) and is deferred.
 
 ### Additions (claims)
 
-- `claims:read`, `claims:write` scopes; tools `list_claims`, `claim_details`, `submit_claim`, `comment_on_claim`.
+- `claims:read`, `claims:write` scopes (requested by the 401 challenge for new connections); tools `list_claims`, `claim_details`, `submit_claim`, `comment_on_claim`.
 - `tools/list` entries may now omit the optional `org` argument (claim tools).
 
 ## Breaking changes to output field names

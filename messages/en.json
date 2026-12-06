@@ -287,6 +287,7 @@
 
 	"nav_claims": "Reimburse",
 	"nav_claims_inbox": "Incoming reimbursements",
+	"nav_claims_org": "Organization reimbursements",
 	"nav_claims_waiting": "{count} waiting",
 	"nav_claims_label": "Reimbursements",
 	"nav_section_claims": "Reimbursements",

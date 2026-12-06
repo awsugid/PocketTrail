@@ -274,6 +274,7 @@
 	"claim_error_turnstile_unavailable": "Reimburse lagi nggak bisa diajukan. Coba lagi nanti ya.",
 	"nav_claims": "Reimburse",
 	"nav_claims_inbox": "Reimburse masuk",
+	"nav_claims_org": "Reimburse organisasi",
 	"nav_claims_waiting": "{count} menunggu",
 	"nav_claims_label": "Reimburse",
 	"nav_section_claims": "Reimburse",
