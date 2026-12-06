@@ -30,7 +30,7 @@ const status = s.enum(STATUS_VALUES);
 const tone = s.enum(['action', 'review', 'waiting', 'none']);
 const statusTone = s.enum(['needs', 'review', 'approved', 'changes']);
 const reviewState = s.enum(['not_required', 'needs_details', 'unknown', 'pending_review', 'no_eligible_reviewer', 'approved', 'changes_requested']);
-const exclusionReason = ['responsible_for_purpose', 'formerly_responsible_for_purpose', 'responsible_for_transaction', 'formerly_responsible_for_transaction'] as const;
+const exclusionReason = ['responsible_for_purpose', 'formerly_responsible_for_purpose', 'responsible_for_transaction', 'formerly_responsible_for_transaction', 'claimant_of_claim_purpose'] as const;
 
 const minor = () => s.int();
 const orgRef = s.object({ id: s.int(), slug: s.string(), name: s.string() });
@@ -50,7 +50,8 @@ export const reviewSchema = s.object({
 	excludedReviewers: s.array(s.object({ ...identity, excludedReason: s.enum(exclusionReason), purposeIds: s.array(s.int()) })),
 	viewerCanDecide: s.boolean(),
 	viewerIneligibleReason: s.nullable(s.enum([...exclusionReason, 'approval_permission_required', 'not_pending_review'] as const)),
-	decision: s.nullable(s.object({ outcome: s.enum(['approved', 'changes_requested']), decidedAt: s.instant(), decidedBy: s.object(identity), note: s.string() }))
+	// basis 'claims': approved through approved reimbursement claims at submission (no deciding reviewer, decidedBy null).
+	decision: s.nullable(s.object({ outcome: s.enum(['approved', 'changes_requested']), decidedAt: s.instant(), decidedBy: s.nullable(s.object(identity)), note: s.string(), basis: s.enum(['reviewer', 'claims']), claimIds: s.array(s.int()), transferFeeMinor: minor() }))
 });
 /** Compact review on list rows. */
 const reviewSummary = s.object({ state: reviewState, requestedAt: s.nullable(s.instant()), firstReviewerName: s.nullable(s.string()), eligibleReviewerCount: s.int(), viewerCanDecide: s.boolean() });

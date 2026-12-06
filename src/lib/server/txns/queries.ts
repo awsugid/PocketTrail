@@ -3,13 +3,14 @@ import { error } from '@sveltejs/kit';
 import { shellContext } from '../auth';
 import { actionLabel } from '../audit_rules';
 import { counterpartyDisplay } from '../ledger';
-import { expenseReview, type ExpenseReview } from '../expense_reviews';
+import { claimCoverage, expenseReview, type ExpenseReview } from '../expense_reviews';
 import { permissionsFor } from '../permissions';
 import { qAll, qOne } from '../db';
 import { activeMem, buildDomTxn, commentsOf, evidenceOf, memActive, splitsOf, txnById, type SplitRow, type TxnRow } from '../rows';
 import { allocationsOfTxn, purposeResponsibles, purposesOfKind } from '../purposes';
 import { allocationExact, allocationRemainder, effectiveResponsibles, purposeKindOf, purposeReady, purposeStatusLabel, purposeStatusTone, type PurposeKind } from '#lib/purposes.ts';
 import { markdownToPlain } from '#lib/markdown.ts';
+import { CLAIM_TRANSFER_FEE_MAX_MINOR } from '#lib/claims.ts';
 import { incomeComplete, isIncome, statusLabel as domainStatusLabel, validateDocumentation } from '#lib/domain.ts';
 import { isPendingReview, statusLabel, statusTone, transactionStatus, type StatusTone, type TransactionStatus } from '#lib/review_rules.ts';
 import { fmtMoney, fmtMoment, fmtTs, isoAt, rupiahInput } from '#lib/fmt.ts';
@@ -219,6 +220,9 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 		remainderLabel: fmtMoney(remainderMinor),
 		exact: allocationExact(bankAbs, allocations.map((a) => a.amount_minor))
 	};
+	// Rule 5: a payout covered by approved claims may be submitted with a transfer-fee remainder.
+	const claimFeeCovered = !allocationTotals.exact && !isIncome(t.amount_minor) && allocations.length > 0 && remainderMinor > 0 && remainderMinor <= CLAIM_TRANSFER_FEE_MAX_MINOR &&
+		(await claimCoverage(ctx.db, ctx.org.id, txnId)).covered;
 	// Status, label and tone come from the single review-derived rule (shared with the list and MCP).
 	const status = transactionStatus({ amountMinor: t.amount_minor, explanation: t.explanation }, review.state);
 	// Purposes own documentation once an expense is allocated; the legacy checklist covers unallocated records.
@@ -364,7 +368,7 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 			submit:
 				ctx.can('DocumentTransactions') && !isIncome(t.amount_minor) && review.state !== 'approved' && !isPendingReview(review.state) &&
 				(allocationDriven
-					? allocationTotals.exact && allocationViews.every((view) => view.ready && !view.effectiveInactive)
+					? (allocationTotals.exact || claimFeeCovered) && allocationViews.every((view) => view.ready && !view.effectiveInactive)
 					: docsComplete)
 		}
 	};

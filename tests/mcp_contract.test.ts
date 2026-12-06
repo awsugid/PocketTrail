@@ -189,6 +189,28 @@ describe('multi-organization OAuth connection', () => {
 		await callValid(c, 'purpose_details', { id: 1 });
 	});
 
+	it('a claims-basis decision (no decider, transfer fee) and a claimant exclusion satisfy the review contract', async () => {
+		const { db, client } = await setup(), c = await client('all');
+		for (const statement of [
+			// x (membership 6) is the claimant; u approved the claim. Transaction 6 was approved through it with a Rp 25 fee;
+			// transaction 7 is a mismatched payout of the same purpose in a normal round, x excluded as claimant.
+			"INSERT INTO claims(id,claimant_user_id,amount_minor,purchase_date,description,status,org_id,decided_by_membership_id,submitted_at,created_at,updated_at) VALUES(1,'x',7000,'2026-01-04','Snacks','paid',1,1,0,0,0)",
+			"INSERT INTO purposes(id,org_id,name,kind,notes,created_by_membership_id,created_at,updated_at,claim_id) VALUES(5,1,'Reimburse: Snacks','expense','Snacks',1,0,0,1)",
+			"UPDATE claims SET purpose_id=5 WHERE id=1",
+			"INSERT INTO purpose_responsibles(purpose_id,membership_id,since) VALUES(5,1,0)",
+			"INSERT INTO transactions(id,org_id,pocket_id,txn_date,counterparty,amount_minor,responsible_membership_id,status,created_at,updated_at) VALUES(6,1,1,'2026-01-06','x payout',-9500,1,'approved',0,0),(7,1,1,'2026-01-07','x payout 2',-100,1,'pending',0,0)",
+			"INSERT INTO allocations(id,org_id,purpose_id,transaction_id,amount_minor,created_at) VALUES(3,1,5,6,7000,0),(4,1,5,7,100,0)",
+			"INSERT INTO expense_review_requests(id,org_id,transaction_id,revision,requested_at,requested_by_membership_id,outcome,decided_at,basis,transfer_fee_minor) VALUES('rq6',1,6,0,1000,1,'approved',2000,'claims',2500),('rq7',1,7,0,1000,1,NULL,NULL,'reviewer',0)",
+			"INSERT INTO expense_review_claims(request_id,claim_id) VALUES('rq6',1)"
+		]) await db.prepare(statement).run();
+		const approved = await callValid(c, 'transaction_details', { id: 6 });
+		expect(approved.data.review).toMatchObject({ state: 'approved', decision: { outcome: 'approved', decidedBy: null, basis: 'claims', claimIds: [1], transferFeeMinor: 2500, decidedAt: new Date(2000).toISOString() } });
+		const pending = await callValid(c, 'transaction_details', { id: 7 });
+		expect(pending.data.review.excludedReviewers).toEqual(expect.arrayContaining([expect.objectContaining({ membershipId: 6, excludedReason: 'claimant_of_claim_purpose', purposeIds: [5] })]));
+		await callValid(c, 'purpose_details', { id: 5 });
+		expectNamingRules(approved.data); expectNamingRules(pending.data);
+	});
+
 	it('errors are plain text results, never structured output', async () => {
 		const { client } = await setup(), c = await client('all');
 		const missing = await c.call('transaction_details', { id: 999 });

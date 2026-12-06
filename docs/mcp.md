@@ -85,6 +85,17 @@ Already compliant and unchanged: `amountMinor`, `balanceMinor`, `unallocatedMino
 | `approve_purpose`, `request_purpose_changes` | purpose-level decision tools | removed — approval is per whole expense (`approve_expense`, `request_expense_changes`) |
 | `purpose_details` | `approval`, `can.approve`, `can.requestChanges` | removed — read `expenseReviews[].review` (`viewerCanDecide`) |
 
+### Approval through reimbursement claims (ADR 0001 amendment)
+
+| Tool(s) | Before | After |
+| --- | --- | --- |
+| `transaction_details`, `purpose_details.expenseReviews[]`, `approve_expense`, `request_expense_changes` | `review.decision.decidedBy` — always an identity | `ReviewIdentity` or **`null`**: null when the expense was approved through approved reimbursement claims at submission (no reviewer decided the payout) |
+| same | — | `review.decision.basis` (`'reviewer'` \| `'claims'`), `review.decision.claimIds` (int[]; the claims a claims-basis approval relied on, `[]` otherwise), `review.decision.transferFeeMinor` (accepted transfer fee, 0..650000; 0 for reviewer decisions) |
+| same | `excludedReviewers[].excludedReason`, `viewerIneligibleReason` enums | gain `'claimant_of_claim_purpose'` (a member who is the claimant of an allocated claim purpose) |
+
+`approve_expense` / `request_expense_changes` are unchanged: approval through claims happens only on
+submission in the web app, never through MCP.
+
 ### Additions (not breaking)
 
 - `outputSchema` on every tool in `tools/list`; `structuredContent` on every successful result.

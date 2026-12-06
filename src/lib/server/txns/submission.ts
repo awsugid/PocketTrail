@@ -1,6 +1,6 @@
 // Submitting documentation for whole-expense review (opens the review request).
 import { error } from '@sveltejs/kit';
-import { expenseReview, openExpenseReviewStatements } from '../expense_reviews';
+import { approveThroughClaimsStatements, claimCoverage, expenseReview, openExpenseReviewStatements } from '../expense_reviews';
 import type { Permission } from '../permissions';
 import { nowMs, qAll } from '../db';
 import { randomHex } from '../tokens';
@@ -52,8 +52,11 @@ export async function submitDocumentation(ctx: TxnCtx, txnId: number, form: Form
 	if (allocations.length > 0) {
 		// Purposes own documentation: the allocation must be exact and every
 		// expense purpose must carry evidence or Notes and an active responsible
-		// member before its review can start.
-		if (!allocationExact(bankAbs, allocations.map((a) => a.amount_minor))) {
+		// member before its review can start. Rule 5 (expense_reviews.ts): a payout
+		// covered by approved reimbursement claims is approved through them, and
+		// only then may the bank amount exceed the allocations by the transfer fee.
+		const coverage = await claimCoverage(ctx.db, ctx.org.id, txnId);
+		if (!coverage.covered && !allocationExact(bankAbs, allocations.map((a) => a.amount_minor))) {
 			throw error(400, `Purpose allocations must add up to ${fmtMoney(bankAbs)} before review.`);
 		}
 		const evidenceCounts = new Map<number, number>();
@@ -89,7 +92,7 @@ export async function submitDocumentation(ctx: TxnCtx, txnId: number, form: Form
 			auditStatement(ctx, t, 'documentation_submitted', t.status, {}, token),
 			auditEventStatement(ctx, txnId, 'transaction.submitted', token)
 		];
-		statements.push(...openExpenseReviewStatements(ctx, txnId, token));
+		if (!coverage.covered) statements.push(...openExpenseReviewStatements(ctx, txnId, token));
 		for (const allocation of allocations) {
 			if (allocation.purpose_kind !== 'expense') continue;
 			statements.push(
@@ -105,9 +108,15 @@ export async function submitDocumentation(ctx: TxnCtx, txnId: number, form: Form
 					.bind(ctx.org.id, allocation.purpose_id, me(ctx).id, allocation.purpose_status, now, txnId, token)
 			);
 		}
-		const won = await commitMutation(ctx, txnId, token, statements);
+		// The claims round goes after the purposes' 'submitted' writes so its status recompute wins.
+		if (coverage.covered) statements.push(...approveThroughClaimsStatements(ctx, txnId, token, coverage));
+		const won = await commitMutation(ctx, txnId, token, statements).catch((e: unknown) => {
+			// A fee-bearing claims approval aborts (mcp_write_guard) when coverage changed mid-flight.
+			if (coverage.covered && /CHECK constraint/i.test(String((e as Error)?.message ?? e))) return false;
+			throw e;
+		});
 		if (!won) throw error(409, 'The transaction changed during submission. Reload and try again.');
-		return destination(ctx, txnId, 'Documentation submitted for expense review');
+		return destination(ctx, txnId, coverage.covered ? 'Expense approved through reimbursement claims' : 'Documentation submitted for expense review');
 	}
 
 	// Legacy unallocated expense path (pre-purpose records).

@@ -30,7 +30,7 @@
  const reviewPending = $derived(isPendingReview(review.state));
  const waitingDays = $derived(Math.max(0, Math.floor((Date.now() - (review.requestedAt ? Date.parse(review.requestedAt) : Date.now())) / 86400000)));
  const blocker = $derived(!txn.allocations.length ? 'Allocate this expense to a purpose.' : !txn.allocationTotals?.exact ? `Allocate the remaining ${txn.allocationTotals?.remainderLabel ?? txn.amountLabel}.` : txn.allocations.some(a => a.effectiveInactive) ? `Choose an active owner for ${txn.allocations.find(a => a.effectiveInactive)?.purposeName}.` : txn.allocations.some(a => !a.ready) ? `Add evidence or notes to ${txn.allocations.find(a => !a.ready)?.purposeName}.` : txn.missing.join(' '));
- const exclusions = { responsible_for_purpose: 'Responsible for a purpose', formerly_responsible_for_purpose: 'Previously responsible for a purpose', responsible_for_transaction: 'Responsible for this expense', formerly_responsible_for_transaction: 'Previously responsible for this expense' };
+ const exclusions = { responsible_for_purpose: 'Responsible for a purpose', formerly_responsible_for_purpose: 'Previously responsible for a purpose', responsible_for_transaction: 'Responsible for this expense', formerly_responsible_for_transaction: 'Previously responsible for this expense', claimant_of_claim_purpose: 'Claimant of a reimbursement claim' };
  let requestingChanges = $state(false);
 	// Tone and label are derived once on the server (review_rules.ts), shared with the list and MCP.
 	const tone = $derived(txn.statusTone);
@@ -148,7 +148,7 @@
     <ol class="review-timeline" aria-label="Review progress"><li>Submitted</li><li aria-current="step">Awaiting review</li><li class="muted">Decision</li></ol>
     <a href={sectionHref(null, true)}>Open discussion</a>
    {:else if review.decision}
-    <p>{review.decision.outcome === 'approved' ? 'Approved' : 'Changes requested'} by <strong>{review.decision.decidedBy.displayName}</strong> · {fmtMoment(review.decision.decidedAt)}</p>{#if review.decision.note}<p class="prose-block">{review.decision.note}</p>{/if}
+    <p>{#if review.decision.decidedBy}{review.decision.outcome === 'approved' ? 'Approved' : 'Changes requested'} by <strong>{review.decision.decidedBy.displayName}</strong>{:else}Approved through reimbursement claims{#if review.decision.transferFeeMinor} (transfer fee {fmtMoney(review.decision.transferFeeMinor)}){/if}{/if} · {fmtMoment(review.decision.decidedAt)}</p>{#if review.decision.note}<p class="prose-block">{review.decision.note}</p>{/if}
    {/if}
    {#if !reviewPending && review.state !== 'approved'}
     <p><Icon name={txn.allocationTotals?.exact ? 'check' : 'alert'} size={16} /> Allocated {fmtMoney(txn.allocationTotals?.allocatedMinor ?? 0)} / {fmtMoney(bankAbs)}</p>

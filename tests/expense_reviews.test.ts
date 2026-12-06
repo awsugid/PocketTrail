@@ -5,7 +5,10 @@ import { describe, expect, it } from 'vitest';
 import type { D1PreparedStatement } from '../src/lib/d1';
 import { isHttpError, isRedirect } from '@sveltejs/kit';
 import { testDatabase } from './helpers/sqlite';
-import { expenseReview, expenseReviewQueue, decideExpense, compactReview } from '../src/lib/server/expense_reviews';
+import { expenseReview, expenseReviewQueue, decideExpense, compactReview, claimCoverage } from '../src/lib/server/expense_reviews';
+import { txnDetail } from '../src/lib/server/txns/queries';
+import { reviewSchema } from '../src/lib/server/mcp_contract';
+import { validate } from '../src/lib/server/mcp_schema';
 import { submitDocumentation, saveAllocations, createTransaction, DuplicateBankIdError, type TxnCtx } from '../src/lib/server/txns';
 import { filteredLedgerPage } from '../src/lib/server/ledger';
 import { parseListFilters } from '../src/lib/server/list_filters';
@@ -65,7 +68,7 @@ describe('whole expense reviews',()=>{
   // Keep documentation responsibles active but strip their approval permission.
   sqlite.exec(`UPDATE memberships SET removed_at=NULL WHERE id IN (1,2); INSERT INTO roles(id,org_id,name,permissions) VALUES(2,1,'Documenter','["ViewTransactions","DocumentTransactions"]'); UPDATE memberships SET role_id=2 WHERE id IN (1,2)`);
   const review=await submit(3); expect(review.eligibleReviewers.map(r=>r.membershipId)).toEqual([3]);
-  expect((await decideExpense(ctx(3),1,review.revision!,'Verified',false)).decision?.decidedBy.membershipId).toBe(3);
+  expect((await decideExpense(ctx(3),1,review.revision!,'Verified',false)).decision?.decidedBy?.membershipId).toBe(3);
  });
  it('retains historical responsibility exclusions and ignores removed, invited, or restricted reviewers',async()=>{
   const {db,sqlite,submit}=world();
@@ -189,6 +192,8 @@ describe('whole expense reviews',()=>{
    INSERT INTO allocations(org_id,transaction_id,purpose_id,amount_minor,created_at) VALUES(1,1,1,100,0);
    INSERT INTO transaction_audit(org_id,transaction_id,actor_membership_id,action,previous_status,new_status,details,created_at) VALUES(1,1,1,'documentation_submitted','pending','pending','{}',12345)`);
   sqlite.exec(readFileSync(new URL('0023_expense_reviews.sql',directory),'utf8'));
+  // Then the rest of the chain, so the service reads the current schema (0028: expense_review_claims).
+  for(const file of readdirSync(directory).filter(f=>f.endsWith('.sql') && f>'0024').sort()) sqlite.exec(readFileSync(new URL(file,directory),'utf8'));
   expect(await expenseReview(wrapSqlite(sqlite),1,1,[1])).toMatchObject({state:'pending_review',requestedAt:new Date(12345).toISOString(),requestedBy:{membershipId:1},decision:null,viewerCanDecide:true});
   sqlite.close();
  });
@@ -260,6 +265,8 @@ describe('backend review fixes',()=>{
     (1,1,'Done','expense','Ready','approved',2,7000,1,0,0),(2,1,'Half','expense','Ready','approved',2,7000,1,0,0),(3,1,'Open','expense','Ready','pending',NULL,NULL,1,0,0);
    INSERT INTO allocations(org_id,transaction_id,purpose_id,amount_minor,created_at) VALUES(1,3,1,100,0),(1,4,2,50,0),(1,4,3,50,0);`);
   sqlite.exec(readFileSync(new URL('0023_expense_reviews.sql',directory),'utf8'));
+  // Then the rest of the chain, so the service reads the current schema (0028: expense_review_claims).
+  for(const file of readdirSync(directory).filter(f=>f.endsWith('.sql') && f>'0024').sort()) sqlite.exec(readFileSync(new URL(file,directory),'utf8'));
   return sqlite;
  }
  it('H2: legacy approved and changes_requested transactions keep their decision; fully approved allocated expenses derive approved',async()=>{
@@ -369,5 +376,203 @@ describe('manual entry bank ID',()=>{
   expect((await db.prepare('SELECT COUNT(*) AS n FROM transactions').first<{n:number}>())?.n).toBe(before?.n);
   const blank=await createTransaction(ctx(1),form({direction:'in',responsible_member_id:'',counterparty:'Gift'})).catch(e=>e);
   expect(blank.location).toContain('?msg=Created');
+ });
+});
+
+/**
+ * Rule 5 (ADR 0001 amendment): approval through approved reimbursement claims.
+ * Alice (1) approved both claims, so she is responsible for both claim purposes, and she is also the
+ * payout's responsible member and its submitter: accepted, still a claims round. Eka (5) is the claimant
+ * and a member. Budi (2) and Citra (3) are independent reviewers.
+ */
+function claimsWorld(opts:{bankMinor?:number;allocations?:[number,number][]}={}) {
+ const {db,sqlite}=testDatabase();
+ const allocations=opts.allocations ?? [[11,100000],[12,50000]];
+ sqlite.exec(`INSERT INTO users(id,email,name,created_at) VALUES('a','a@test','Alice',0),('b','b@test','Budi',0),('c','c@test','Citra',0),('d','d@test','Dewi',0),('e','e@test','Eka',0);
+ INSERT INTO organizations(id,slug,name,created_at) VALUES(1,'demo','Demo',0),(2,'other','Other',0);
+ INSERT INTO roles(id,org_id,name,permissions) VALUES(1,1,'Reviewer','["ViewTransactions","DocumentTransactions","ApproveTransactions"]');
+ INSERT INTO memberships(id,org_id,user_id,role_id,handle,created_at) VALUES(1,1,'a',1,'alice',0),(2,1,'b',1,'budi',0),(3,1,'c',1,'citra',0),(5,1,'e',1,'eka',0);
+ INSERT INTO pockets(id,org_id,name,owner_membership_id) VALUES(1,1,'Main',1);
+ INSERT INTO transactions(id,org_id,pocket_id,txn_date,counterparty,amount_minor,responsible_membership_id,created_at,updated_at) VALUES
+  (10,1,1,'2026-02-01','Eka payout',${-(opts.bankMinor ?? 150000)},1,0,0),(20,1,1,'2026-02-02','Other expense',-30000,1,0,0);
+ INSERT INTO claims(id,claimant_user_id,amount_minor,purchase_date,description,status,org_id,purpose_id,decided_by_membership_id,submitted_at,created_at,updated_at) VALUES
+  (1,'e',100000,'2026-01-20','Snacks','approved',1,NULL,1,0,0,0),(2,'e',50000,'2026-01-21','Banner','paid',1,NULL,1,0,0,0),(3,'e',40000,'2026-01-22','Taxi','declined',NULL,NULL,NULL,0,0,0);
+ INSERT INTO purposes(id,org_id,name,kind,notes,created_by_membership_id,created_at,updated_at,claim_id) VALUES
+  (11,1,'Reimburse: Snacks','expense','Snacks for the meetup',1,0,0,1),(12,1,'Reimburse: Banner','expense','Banner print',1,0,0,2),
+  (13,1,'Supplies','expense','Printer paper',1,0,0,NULL),(14,1,'Reimburse: Taxi','expense','Taxi',1,0,0,3);
+ UPDATE claims SET purpose_id=10+id WHERE id IN (1,2);
+ INSERT INTO purpose_responsibles(purpose_id,membership_id,since) VALUES(11,1,0),(12,1,0),(13,1,0),(14,1,0);`);
+ for(const [purposeId,amountMinor] of allocations) sqlite.prepare('INSERT INTO allocations(org_id,transaction_id,purpose_id,amount_minor,created_at) VALUES(1,10,?,?,0)').run(purposeId,amountMinor);
+ const members=([[1,'a','Alice'],[2,'b','Budi'],[3,'c','Citra'],[5,'e','Eka']] as const).map(([id,user_id,name])=>({id,org_id:1,user_id,name,email:user_id+'@test',role_id:1,handle:user_id,created_at:0,removed_at:null,invited:0}));
+ const ctx=(id=1):TxnCtx=>{
+  const member=members.find(m=>m.id===id)!;
+  return {db,org:{id:1,slug:'demo',name:'Demo',is_synthetic:1,notification_cutoff_date:null,notification_revision:0,created_at:0,creator_membership_id:1,notifications_enabled:0,income_explanation_role_id:null,logo_key:null,logo_content_type:null,logo_filename:null,logo_size_bytes:null,logo_width:null,logo_height:null,logo_updated_at:null,logo_updated_by:null},
+   user:{id:member.user_id,name:member.name,email:member.email,google_sub:null,picture:null,is_platform_admin:0,created_at:0},memberRows:members,
+   roleRows:[{id:1,org_id:1,name:'Reviewer',permissions:'["ViewTransactions","DocumentTransactions","ApproveTransactions"]'}],can:()=>true,
+   env:{DB:db,DOCUMENTS:{put:async()=>undefined,get:async()=>null,delete:async()=>undefined}},config:{secret:'test',localDev:true,googleClientId:null},session:{uid:member.user_id,csrf:'test',exp:9999999999}};
+ };
+ async function trySubmit(id=1):Promise<unknown> {
+  const t=sqlite.prepare('SELECT revision FROM transactions WHERE id=10').get() as {revision:number};
+  const form=new FormData();form.set('revision',String(t.revision));
+  return submitDocumentation(ctx(id),10,form).catch(e=>e);
+ }
+ async function submit(id=1) {
+  const result=await trySubmit(id);
+  expect(isRedirect(result),JSON.stringify(result)).toBe(true);
+  return expenseReview(db,1,10,[id]);
+ }
+ const request=()=>sqlite.prepare('SELECT basis,outcome,decided_by_membership_id,transfer_fee_minor,note FROM expense_review_requests WHERE transaction_id=10 AND invalidated_at IS NULL').get();
+ const links=()=>sqlite.prepare('SELECT claim_id FROM expense_review_claims ORDER BY claim_id').all().map(r=>(r as {claim_id:number}).claim_id);
+ return {db,sqlite,ctx,trySubmit,submit,request,links};
+}
+const expectSubmitRejected=(result:unknown,message:RegExp)=>{
+ expect(isHttpError(result),JSON.stringify(result)).toBe(true);
+ expect((result as {status:number}).status).toBe(400);
+ expect((result as {body:{message:string}}).body.message).toMatch(message);
+};
+
+describe('approval through reimbursement claims (rule 5)',()=>{
+ it('approves an exactly matching payout through its claims, with no reviewer decision, even when the claim approver submits and is responsible',async()=>{
+  const w=claimsWorld();
+  expect(await claimCoverage(w.db,1,10)).toEqual({covered:true,reason:'covered',claimIds:[1,2],transferFeeMinor:0});
+  const review=await w.submit(1);
+  expect(review).toMatchObject({state:'approved',viewerCanDecide:false,requestedBy:{membershipId:1},decision:{outcome:'approved',decidedBy:null,note:'',basis:'claims',claimIds:[1,2],transferFeeMinor:0}});
+  expect(Date.parse(review.decision!.decidedAt)).toBeGreaterThan(0);
+  expect(w.request()).toEqual({basis:'claims',outcome:'approved',decided_by_membership_id:null,transfer_fee_minor:0,note:''});
+  expect(w.links()).toEqual([1,2]);
+  expect(w.sqlite.prepare('SELECT status,approved_by_membership_id FROM transactions WHERE id=10').get()).toEqual({status:'approved',approved_by_membership_id:null});
+  expect(w.sqlite.prepare('SELECT id,status FROM purposes WHERE id IN (11,12) ORDER BY id').all()).toEqual([{id:11,status:'approved'},{id:12,status:'approved'}]);
+  expect(w.sqlite.prepare("SELECT COUNT(*) AS n FROM transaction_audit WHERE transaction_id=10 AND action='approved'").get()).toEqual({n:1});
+  expect(w.sqlite.prepare("SELECT action FROM audit_events WHERE target='transaction:10' ORDER BY id").all().map(r=>(r as {action:string}).action)).toContain('transaction.approved_through_claims');
+  // One decision per expense: nobody can decide it again.
+  await expect(decideExpense(w.ctx(2),10,review.revision!,'again',false)).rejects.toMatchObject({status:409});
+  // Approved claims are in the queue of nobody.
+  expect(await expenseReviewQueue(w.db,1,[2])).toEqual([]);
+ });
+ it('accepts a transfer fee from 0 up to exactly Rp 6,500 and records it',async()=>{
+  const w=claimsWorld({bankMinor:150000+650000});
+  expect(await claimCoverage(w.db,1,10)).toMatchObject({covered:true,transferFeeMinor:650000});
+  expect((await w.submit()).decision).toMatchObject({basis:'claims',transferFeeMinor:650000,decidedBy:null});
+  expect(w.request()).toMatchObject({basis:'claims',transfer_fee_minor:650000});
+  const small=claimsWorld({bankMinor:150001});
+  expect((await small.submit()).decision).toMatchObject({basis:'claims',transferFeeMinor:1});
+ });
+ it('rejects submission when the remainder is one minor unit above the fee allowance (exactness applies again)',async()=>{
+  const w=claimsWorld({bankMinor:150000+650001});
+  expect(await claimCoverage(w.db,1,10)).toMatchObject({covered:false,reason:'fee_too_high',transferFeeMinor:650001});
+  expectSubmitRejected(await w.trySubmit(),/must add up to/);
+  expect(w.request()).toBeUndefined();
+ });
+ it('does not cover a payout below the claims total',async()=>{
+  const w=claimsWorld({bankMinor:149999});
+  expect(await claimCoverage(w.db,1,10)).toMatchObject({covered:false,reason:'below_claims_total',transferFeeMinor:-1});
+  expectSubmitRejected(await w.trySubmit(),/must add up to/);
+ });
+ it('partial coverage (allocation below its claim amount) falls back to a normal review excluding the claim approver and the claimant',async()=>{
+  const w=claimsWorld({bankMinor:90000,allocations:[[11,90000]]});
+  expect(await claimCoverage(w.db,1,10)).toMatchObject({covered:false,reason:'amount_mismatch',claimIds:[1]});
+  const review=await w.submit(2);
+  expect(review).toMatchObject({state:'pending_review',decision:null});
+  expect(w.request()).toMatchObject({basis:'reviewer',outcome:null});
+  expect(w.links()).toEqual([]);
+  expect(review.eligibleReviewers.map(r=>r.membershipId)).toEqual([2,3]);
+  expect(review.excludedReviewers).toEqual([
+   {membershipId:1,displayName:'Alice',excludedReason:'responsible_for_purpose',purposeIds:[11]},
+   {membershipId:5,displayName:'Eka',excludedReason:'claimant_of_claim_purpose',purposeIds:[11]}
+  ]);
+  expect((await expenseReview(w.db,1,10,[5])).viewerIneligibleReason).toBe('claimant_of_claim_purpose');
+  await expect(decideExpense(w.ctx(5),10,review.revision!,'mine',false)).rejects.toMatchObject({status:403});
+  expect((await decideExpense(w.ctx(3),10,review.revision!,'OK',false)).decision).toMatchObject({basis:'reviewer',decidedBy:{membershipId:3},claimIds:[],transferFeeMinor:0});
+ });
+ it('only one of two claims allocated, remainder above the fee: rejected, not covered',async()=>{
+  const w=claimsWorld({bankMinor:100000+700000,allocations:[[11,100000]]});
+  expect(await claimCoverage(w.db,1,10)).toMatchObject({covered:false,reason:'fee_too_high',transferFeeMinor:700000});
+  expectSubmitRejected(await w.trySubmit(),/must add up to/);
+ });
+ it('mixed claim and non-claim purposes get a normal review, and never the fee allowance',async()=>{
+  const exact=claimsWorld({bankMinor:130000,allocations:[[11,100000],[13,30000]]});
+  expect(await claimCoverage(exact.db,1,10)).toMatchObject({covered:false,reason:'non_claim_purpose',claimIds:[1]});
+  const review=await exact.submit();
+  expect(review).toMatchObject({state:'pending_review'});
+  expect(review.excludedReviewers.find(r=>r.membershipId===5)).toMatchObject({excludedReason:'claimant_of_claim_purpose',purposeIds:[11]});
+  const fee=claimsWorld({bankMinor:131000,allocations:[[11,100000],[13,30000]]});
+  expectSubmitRejected(await fee.trySubmit(),/must add up to/);
+ });
+ it('a claim that is not approved, or owned by another organization, does not cover',async()=>{
+  const declined=claimsWorld({bankMinor:40000,allocations:[[14,40000]]});
+  expect(await claimCoverage(declined.db,1,10)).toMatchObject({covered:false,reason:'claim_not_approved'});
+  expect(await declined.submit()).toMatchObject({state:'pending_review'});
+  const foreign=claimsWorld();
+  foreign.sqlite.exec('UPDATE claims SET org_id=2 WHERE id=2');
+  expect(await claimCoverage(foreign.db,1,10)).toMatchObject({covered:false,reason:'claim_not_approved'});
+  expect(await foreign.submit()).toMatchObject({state:'pending_review'});
+ });
+ it('a claim purpose also fed by another expense does not cover',async()=>{
+  const w=claimsWorld();
+  w.sqlite.exec('UPDATE transactions SET amount_minor=-1 WHERE id=20; INSERT INTO allocations(org_id,transaction_id,purpose_id,amount_minor,created_at) VALUES(1,20,12,1,0)');
+  expect(await claimCoverage(w.db,1,10)).toMatchObject({covered:false,reason:'purpose_shared'});
+  expect(await w.submit()).toMatchObject({state:'pending_review'});
+ });
+ it('suppressed payouts and responsibility gaps do not cover',async()=>{
+  const w=claimsWorld();
+  w.sqlite.exec('UPDATE transactions SET suppressed=1 WHERE id=10');
+  expect(await claimCoverage(w.db,1,10)).toMatchObject({covered:false,reason:'suppressed'});
+  const g=claimsWorld();
+  g.sqlite.exec('UPDATE pockets SET owner_membership_id=2; UPDATE memberships SET removed_at=1 WHERE id=1');
+  expect(await claimCoverage(g.db,1,10)).toMatchObject({covered:false,reason:'responsibility_gap'});
+  expect(await claimCoverage(g.db,1,999)).toMatchObject({covered:false,reason:'not_expense'});
+  const none=claimsWorld({allocations:[]});
+  expect(await claimCoverage(none.db,1,10)).toMatchObject({covered:false,reason:'no_allocations'});
+ });
+ it('a material edit reopens a claims round; resubmission re-approves only while still covered',async()=>{
+  const w=claimsWorld({bankMinor:150500});
+  const first=await w.submit();
+  expect(first.decision).toMatchObject({basis:'claims',transferFeeMinor:500});
+  w.sqlite.exec("UPDATE purposes SET notes='Snacks for the meetup (edited)' WHERE id=11");
+  expect(await expenseReview(w.db,1,10,[1])).toMatchObject({state:'needs_details',decision:null,requestId:null});
+  expect(w.sqlite.prepare('SELECT status FROM transactions WHERE id=10').get()).toEqual({status:'pending'});
+  const second=await w.submit();
+  expect(second).toMatchObject({state:'approved',decision:{basis:'claims',transferFeeMinor:500}});
+  expect(second.requestId).not.toBe(first.requestId);
+  // Re-pointing an allocation's amount breaks coverage: the round reopens and the next one is a normal review.
+  w.sqlite.exec('UPDATE allocations SET amount_minor=50500 WHERE purpose_id=12');
+  expect((await expenseReview(w.db,1,10,[1])).decision).toBeNull();
+  expect(await claimCoverage(w.db,1,10)).toMatchObject({covered:false,reason:'amount_mismatch'});
+  const third=await w.submit(2);
+  expect(third).toMatchObject({state:'pending_review',decision:null});
+  expect(third.excludedReviewers.map(r=>[r.membershipId,r.excludedReason])).toEqual([[1,'responsible_for_purpose'],[5,'claimant_of_claim_purpose']]);
+  // The earlier claims rounds stay in history with their links.
+  expect(w.sqlite.prepare("SELECT COUNT(*) AS n FROM expense_review_requests WHERE transaction_id=10 AND basis='claims' AND invalidated_at IS NOT NULL").get()).toEqual({n:2});
+ });
+ it('re-checks coverage inside the write: a fee-bearing submission aborts, an exact one falls back to a normal round',async()=>{
+  for(const [bankMinor,expectApproved] of [[150300,false],[150000,true]] as const) {
+   const w=claimsWorld({bankMinor});
+   const batch=w.db.batch.bind(w.db);let raced=false;
+   w.db.batch=async statements=>{ if(!raced){raced=true;w.sqlite.exec("UPDATE claims SET status='declined',purpose_id=NULL WHERE id=2");} return batch(statements); };
+   const result=await w.trySubmit();
+   if(!expectApproved) {
+    expect(isHttpError(result) && (result as {status:number}).status).toBe(409);
+    expect(w.request()).toBeUndefined();
+    expect(w.sqlite.prepare("SELECT status FROM purposes WHERE id=11").get()).toEqual({status:'pending'});
+   } else {
+    expect(isRedirect(result)).toBe(true);
+    expect(w.request()).toMatchObject({basis:'reviewer',outcome:null});
+    expect(w.links()).toEqual([]);
+   }
+  }
+ });
+ it('the transaction page allows submitting a covered payout with a fee remainder, and not an uncovered one',async()=>{
+  const covered=claimsWorld({bankMinor:150000+650000});
+  expect((await txnDetail(covered.ctx(1),10)).can.submit).toBe(true);
+  const over=claimsWorld({bankMinor:150000+650001});
+  expect((await txnDetail(over.ctx(1),10)).can.submit).toBe(false);
+ });
+ it('the claims decision and the claimant exclusion satisfy the MCP review contract',async()=>{
+  const w=claimsWorld({bankMinor:150200});
+  expect(validate(reviewSchema,await w.submit())).toEqual([]);
+  const n=claimsWorld({bankMinor:90000,allocations:[[11,90000]]});
+  const pending=await n.submit();
+  expect(validate(reviewSchema,await expenseReview(n.db,1,10,[5]))).toEqual([]);
+  expect(validate(reviewSchema,await decideExpense(n.ctx(2),10,pending.revision!,'OK',false))).toEqual([]);
  });
 });
