@@ -1,6 +1,7 @@
 import adapter from '@sveltejs/adapter-cloudflare';
 import { rename, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
+import { compile } from '@inlang/paraglide-js';
 
 const cloudflare = adapter({ config: 'wrangler.toml' });
 const adapt = cloudflare.adapt.bind(cloudflare);
@@ -8,7 +9,18 @@ cloudflare.adapt = async (builder) => {
 	await adapt(builder);
 	const dir = `${builder.getBuildDirectory('cloudflare')}/worker`;
 	// The adapter disables Wrangler bundling, so compile the scheduled entry here.
+	// The digest emails it sends use Paraglide messages; the Vite plugin leaves
+	// src/lib/paraglide pointing at its virtual modules, so give this bundle a
+	// standalone compile of the same messages.
+	const paraglideOut = '.svelte-kit/paraglide-scheduled';
+	await compile({ ...paraglideOptions, outdir: `./${paraglideOut}` });
 	await build({
+		plugins: [{
+			name: 'standalone-paraglide',
+			setup(b) {
+				b.onResolve({ filter: /^#lib\/paraglide\// }, (args) => ({ path: `${process.cwd()}/${paraglideOut}/${args.path.slice('#lib/paraglide/'.length)}` }));
+			}
+		}],
 		entryPoints: ['src/lib/server/scheduled.ts'],
 		outfile: `${dir}/scheduled.js`,
 		bundle: true,
