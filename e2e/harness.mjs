@@ -65,8 +65,13 @@ export class Client {
 
 	async request(path, init = {}) {
 		const headers = new Headers(init.headers ?? {});
-		const cookie = this.cookieHeader();
-		if (cookie) headers.set('cookie', cookie);
+		const jar = this.cookieHeader();
+		// A cookie the caller passed explicitly (a hand-made session) goes first, so it
+		// wins over the jar (first occurrence wins server-side) instead of being replaced
+		// by cookies the app set on earlier responses, such as the remembered locale.
+		const explicit = headers.get('cookie');
+		if (explicit && jar) headers.set('cookie', `${explicit}; ${jar}`);
+		else if (jar) headers.set('cookie', jar);
 		const response = await fetch(`${ORIGIN}${path}`, { ...init, headers, redirect: 'manual' });
 		return this.absorb(response);
 	}

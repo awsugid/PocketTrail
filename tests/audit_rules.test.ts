@@ -47,6 +47,7 @@ const ROUTES: Array<[string, string]> = [
 	['/login/google', '/login/google'],
 	['/logout', '/logout'],
 	['/orgs', '/orgs'],
+	['/account', '/account'],
 	['/platform', '/platform'],
 	['/platform/users/admin', '/platform/users/admin'],
 	['/platform/role-templates', '/platform/role-templates'],

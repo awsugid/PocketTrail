@@ -313,7 +313,8 @@ async function runChecks() {
 	);
 
 	// --------------------------------------------------------- session integrity
-	const aliceCookie = alice.cookieHeader();
+	// Other cookies (the remembered locale) ride along; the integrity checks mutate the session cookie only.
+	const aliceCookie = alice.cookieHeader().split('; ').find((cookie) => cookie.startsWith('pt_session=')) ?? '';
 	check('session cookie is carried between requests', aliceCookie.includes('pt_session='));
 	const value = aliceCookie.replace(/^pt_session=/, '');
 	const [payload, signature] = value.split('.');
@@ -427,6 +428,36 @@ async function runChecks() {
 		publicHealth.body.trim() === 'ok',
 		publicHealth.body.trim()
 	);
+
+	// ------------------------------------------------------------------ language
+	// Bahasa Indonesia is the default; English is a per-user option (ADR 0011).
+	const langOf = (html) => html.match(/<html lang="([^"]*)"/)?.[1] ?? null;
+	const loginLang = async (headers = {}) => langOf(await (await new Client().request('/login', { headers })).text());
+	check('sign-in page defaults to Bahasa Indonesia', (await loginLang()) === 'id');
+	check('sign-in page follows Accept-Language: en', (await loginLang({ 'accept-language': 'en-GB,en;q=0.9' })) === 'en');
+	check('sign-in page ignores unsupported browser languages', (await loginLang({ 'accept-language': 'fr-FR,fr;q=0.9' })) === 'id');
+	check('the locale cookie beats Accept-Language before sign-in', (await loginLang({ cookie: 'pt_locale=en', 'accept-language': 'id' })) === 'en');
+	check('an unknown locale cookie is ignored', (await loginLang({ cookie: 'pt_locale=xx' })) === 'id');
+
+	const orgsLang = async (headers = {}) => langOf(await (await alice.request('/orgs', { headers })).text());
+	check('signed in without a saved choice: Indonesian, whatever the browser asks', (await orgsLang({ 'accept-language': 'en' })) === 'id');
+	const profile = await alice.get('/account');
+	const profileHtml = await profile.text();
+	check('the profile page renders the language switch', profile.status === 200 && /name="language" value="en"/.test(profileHtml) && /name="language" value="id" checked/.test(profileHtml), String(profile.status));
+	const languageCsrf = extractCsrf(profileHtml) ?? '';
+	check('language change without CSRF is rejected', (await alice.postForm('/account?/language', { language: 'en' })).status === 403);
+	const langCrossOrigin = await alice.postForm('/account?/language', { csrf_token: languageCsrf, language: 'en' }, { origin: 'https://evil.example' });
+	check('language change from another origin is rejected', langCrossOrigin.status === 403, String(langCrossOrigin.status));
+	const badLanguage = await alice.postForm('/account?/language', { csrf_token: languageCsrf, language: 'fr' });
+	check('an unsupported language is rejected', badLanguage.status === 400, String(badLanguage.status));
+	const saveEnglish = await alice.postForm('/account?/language', { csrf_token: languageCsrf, language: 'en' });
+	check('saving English redirects back to the profile', saveEnglish.status === 303 && saveEnglish.headers.get('location') === '/account?saved=1', `${saveEnglish.status} ${saveEnglish.headers.get('location')}`);
+	check('English applies on the next page, whatever the browser asks', (await orgsLang({ 'accept-language': 'id' })) === 'en');
+	check('the saved choice is remembered for the sign-in page', setCookies(saveEnglish).some((cookie) => cookie.startsWith('pt_locale=en')));
+	check('the profile shows the saved choice', /name="language" value="en" checked/.test(await (await alice.get('/account')).text()));
+	const saveIndonesian = await alice.postForm('/account?/language', { csrf_token: languageCsrf, language: 'id' });
+	check('switching back to Indonesian works', saveIndonesian.status === 303 && (await orgsLang({ 'accept-language': 'en' })) === 'id');
+	check('unauthenticated /account redirects to /login', (await new Client().get('/account')).status === 303);
 
 	// -------------------------------------------------------------------- logout
 	const orgsForCsrf = await (await alice.get('/orgs')).text();

@@ -41,6 +41,7 @@ function knownShape(seg: string[]): boolean {
 	if (a === 'login' && (b === 'dev' || b === 'google') && c === undefined) return true;
 	if (a === 'logout' && b === undefined) return true;
 	if (a === 'orgs' && b === undefined) return true;
+	if (a === 'account' && b === undefined) return true;
 	if (a === 'platform' && b === undefined) return true;
 	if (a === 'platform' && b === 'users' && c === 'admin') return true;
 	if (a === 'platform' && b === 'role-templates' && c === undefined) return true;

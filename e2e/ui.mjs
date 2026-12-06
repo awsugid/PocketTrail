@@ -198,6 +198,27 @@ await withWorker(async () => {
 				await shot(page, 'work');
 				await context.close();
 			}
+			// Profile: Indonesian by default, English per user; the switch reloads in the new language.
+			{
+				const { context, page } = await fresh({ uid: 'alice' });
+				await page.goto(`${ORIGIN}/account`);
+				const lang = () => page.evaluate(() => document.documentElement.lang);
+				check(`the profile page defaults to Indonesian at ${width}px`, (await lang()) === 'id' && (await page.getByRole('heading', { name: 'Profile', level: 1 }).count()) === 1);
+				check(`the profile page uses the app shell and offers both languages at ${width}px`, (await page.locator('.topbar').count()) === 1 && (await page.locator('input[name=language]').count()) === 2 && (await page.getByLabel('Bahasa Indonesia').isChecked()));
+				await shot(page, 'profile');
+				await page.getByLabel('English').check();
+				await page.getByRole('button', { name: 'Save language' }).click();
+				await page.waitForURL((url) => url.pathname === '/account' && url.searchParams.get('saved') === '1');
+				check(`saving English reloads the profile in English at ${width}px`, (await lang()) === 'en' && (await page.getByLabel('English').isChecked()) && (await page.getByText('Language saved.').count()) === 1);
+				await page.goto(`${ORIGIN}/orgs`);
+				check(`English sticks on other pages at ${width}px`, (await lang()) === 'en');
+				await page.goto(`${ORIGIN}/account`);
+				await page.getByLabel('Bahasa Indonesia').check();
+				await page.getByRole('button', { name: 'Save language' }).click();
+				await page.waitForURL((url) => url.searchParams.get('saved') === '1');
+				check(`switching back restores Indonesian at ${width}px`, (await lang()) === 'id');
+				await context.close();
+			}
 		}
 
 		// ------------------------------------------- pre-auth brand and Google fallback
