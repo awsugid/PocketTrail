@@ -221,7 +221,10 @@ await suite.run(() => withWorker(async () => {
 		await suite.step('withdrawing asks first, then shows Dibatalkan', async () => {
 			await page.getByRole('button', { name: 'Batalkan reimburse' }).click();
 			await page.getByText('Yakin batalin?').waitFor();
-			await page.getByRole('button', { name: 'Ya, batalkan' }).click();
+			await Promise.all([
+				page.waitForResponse((response) => response.url().includes('?/withdraw') && response.request().method() === 'POST'),
+				page.getByRole('button', { name: 'Ya, batalkan' }).click()
+			]);
 			await page.getByText('Reimburse dibatalkan.').waitFor();
 			await page.locator('.page-head .claim-status[data-status="withdrawn"]').waitFor();
 			assert.equal(await page.getByRole('button', { name: 'Batalkan reimburse' }).count(), 0);
@@ -594,6 +597,23 @@ await suite.run(() => withWorker(async () => {
 			assert.ok(layout.skipBottom <= 0, `skip link hidden above the viewport (bottom ${layout.skipBottom})`);
 			assert.equal(layout.topbarTop, 0, 'top bar pinned to the top');
 			await phone.context.close();
+		});
+
+		await suite.step('switching a user to English translates the reimbursement pages, then restores Indonesian', async () => {
+			const lang = await newPage(browser, 'erin', 390);
+			await lang.page.goto(`${ORIGIN}/account`);
+			await lang.page.waitForLoadState('networkidle');
+			await lang.page.getByLabel('English').check();
+			await lang.page.getByRole('button', { name: 'Save language' }).click();
+			await lang.page.waitForURL((url) => url.pathname === '/account' && url.searchParams.get('saved') === '1');
+			await lang.page.goto(`${ORIGIN}/reimburse`);
+			await lang.page.getByRole('heading', { name: 'My reimbursements' }).waitFor();
+			await lang.page.goto(`${ORIGIN}/account`);
+			await lang.page.waitForLoadState('networkidle');
+			await lang.page.getByLabel('Bahasa Indonesia').check();
+			await lang.page.getByRole('button', { name: 'Save language' }).click();
+			await lang.page.waitForURL((url) => url.pathname === '/account' && url.searchParams.get('saved') === '1');
+			await lang.context.close();
 		});
 	} finally {
 		await browser.close();

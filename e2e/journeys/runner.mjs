@@ -27,6 +27,7 @@ export const DEFAULT_JOURNEYS = [
 	'races',
 	'responsibility',
 	'invitations',
+	'claims',
 	'action_access',
 	'oauth'
 ];

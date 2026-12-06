@@ -81,7 +81,7 @@ const SUITES = [
 		parse: (output, code) => ({ detail: code === 0 ? 'ok' : 'failed' })
 	},
 	{ name: 'runtime', group: 'e2e', command: ['node', 'e2e/run.mjs'], describe: 'HTTP security/authorization checks against the built Worker' },
-	{ name: 'journeys', group: 'e2e', command: ['node', 'e2e/journeys/runner.mjs'], describe: 'user journeys: inventory, txns, imports, settings, races, responsibility, invitations, action access, oauth' },
+	{ name: 'journeys', group: 'e2e', command: ['node', 'e2e/journeys/runner.mjs'], describe: 'user journeys: inventory, txns, imports, settings, races, responsibility, invitations, action access, claims, oauth' },
 	{ name: 'ui', group: 'e2e', command: ['node', 'e2e/ui.mjs'], describe: 'rendered UI at several viewports (Playwright)' },
 	{ name: 'redesign', group: 'e2e', command: ['node', 'e2e/redesign.mjs'], describe: 'whole-expense review flow and responsive screenshots (Playwright)' },
 	{ name: 'mentions', group: 'e2e', command: ['node', 'e2e/mentions.mjs'], describe: 'discussion @-mention picker and notifications (Playwright)' },

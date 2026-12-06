@@ -471,6 +471,37 @@ async function runChecks() {
 	await alice.postForm('/account?/notifications', [['csrf_token', noteCsrf], ...['claim_pool', 'claim_updates', 'claim_queue', 'digest', 'mentions', 'assignments'].map((category) => ['category', category])]);
 	check('unauthenticated /account redirects to /login', (await new Client().get('/account')).status === 303);
 
+	// -------------------------------------------------- reimbursement claims
+	for (const path of ['/reimburse', '/reimburse/baru', '/reimburse/masuk', '/reimburse/1', '/reimburse/files/1']) {
+		const unauth = await new Client().get(path);
+		check(`unauthenticated ${path} redirects to /login`, unauth.status === 303 && (unauth.headers.get('location') ?? '').startsWith('/login'), `${unauth.status}`);
+	}
+	const carol = new Client();
+	const carolCsrf = extractCsrf(await (await carol.get('/login')).text()) ?? '';
+	await carol.postForm('/login?/dev', { csrf_token: carolCsrf, user_id: 'carol' });
+	check('a claimant with no memberships cannot open the claim pool', (await carol.get('/reimburse/masuk')).status === 404);
+	check('a non-approver member cannot open the claim pool', (await dana.get('/reimburse/masuk')).status === 404);
+	check('another user gets 404 on a claimant detail page', (await dana.get('/reimburse/1')).status === 404);
+	check('another user gets 404 on a claimant receipt file', (await dana.get('/reimburse/files/1')).status === 404);
+	const carolForeignQueue = await carol.get('/org/demo-jakarta/reimburse');
+	const carolForeignBody = await carolForeignQueue.text();
+	check('a non-member cannot open an organization claim queue and never sees its name', carolForeignQueue.status === 403 && !carolForeignBody.includes('Jakarta — synthetic demo'), String(carolForeignQueue.status));
+	const poolPage = await alice.get('/reimburse/masuk');
+	const poolHtml = await poolPage.text();
+	check('a pool reviewer opens Reimburse masuk with redacted claimant identity (no email or account number)', poolPage.status === 200 && poolHtml.includes('DEMO: snacks for the June meetup') && poolHtml.includes('@example.test') && !poolHtml.includes('carol@example.test') && !poolHtml.includes('0000000000'), String(poolPage.status));
+	const aliceLedgerHtml = await (await alice.get('/org/demo-jakarta/transactions')).text();
+	check('the organization sidebar links to the organization reimbursement queue', aliceLedgerHtml.includes('/org/demo-jakarta/reimburse'));
+	const submitFormPage = await carol.get('/reimburse/baru');
+	const submitCsrf = extractCsrf(await submitFormPage.text()) ?? '';
+	const badTurnstileForm = new FormData();
+	badTurnstileForm.set('csrf_token', submitCsrf);
+	badTurnstileForm.set('amount', '50000');
+	badTurnstileForm.set('purchase_date', '2025-06-04');
+	badTurnstileForm.set('description', 'Missing Turnstile');
+	badTurnstileForm.set('receipt', new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 1])], { type: 'image/png' }), 'receipt.png');
+	const badTurnstile = await carol.request('/reimburse/baru?/submit', { method: 'POST', headers: { accept: 'text/html', origin: ORIGIN }, body: badTurnstileForm });
+	check('claim submission without a Turnstile token is rejected', badTurnstile.status === 400, String(badTurnstile.status));
+
 	// -------------------------------------------------------------------- logout
 	const orgsForCsrf = await (await alice.get('/orgs')).text();
 	const sessionCsrf = extractCsrf(orgsForCsrf);

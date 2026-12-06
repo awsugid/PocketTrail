@@ -229,13 +229,18 @@ await withWorker(async () => {
 				check(`the profile offers six notification switches, all on by default at ${width}px`, (await switches.count()) === 6 && (await switches.evaluateAll((nodes) => nodes.every((node) => node.checked))));
 				await shot(page, 'profile-notifications');
 				await page.getByLabel('Weekly digest').uncheck();
-				await page.getByRole('button', { name: 'Save notifications' }).click();
-				await page.waitForURL((url) => url.pathname === '/account' && url.searchParams.get('saved') === 'notifications');
-				check(`saving notifications keeps the digest off and the rest on at ${width}px`, !(await page.getByLabel('Weekly digest').isChecked()) && (await page.getByLabel('Mentions and discussions').isChecked()) && (await page.getByText('Notification settings saved.').count()) === 1);
+				await Promise.all([
+					page.waitForResponse((response) => response.url().includes('/account?/notifications') && response.request().method() === 'POST'),
+					page.getByRole('button', { name: 'Save notifications' }).click()
+				]);
 				await page.waitForLoadState('networkidle');
+				check(`saving notifications keeps the digest off and the rest on at ${width}px`, !(await page.getByLabel('Weekly digest').isChecked()) && (await page.getByLabel('Mentions and discussions').isChecked()) && (await page.getByText('Notification settings saved.').count()) === 1);
 				await page.getByLabel('Weekly digest').check();
-				await page.getByRole('button', { name: 'Save notifications' }).click();
-				await page.waitForURL((url) => url.searchParams.get('saved') === 'notifications');
+				await Promise.all([
+					page.waitForResponse((response) => response.url().includes('/account?/notifications') && response.request().method() === 'POST'),
+					page.getByRole('button', { name: 'Save notifications' }).click()
+				]);
+				await page.waitForLoadState('networkidle');
 				check(`turning the digest back on restores all six switches at ${width}px`, (await switches.evaluateAll((nodes) => nodes.every((node) => node.checked))));
 				await context.close();
 			}

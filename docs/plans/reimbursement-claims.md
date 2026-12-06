@@ -693,3 +693,16 @@ Notifications via `digest_status.ts`); `scheduleClaimDelivery` wired into `claim
 - **Cron independence:** `runClaimsScheduled` runs expiry and day-23 reminders on every daily cron pass regardless
   of any organization's `notifications_enabled` or `EMAIL_DELIVERY_ENABLED`, and records its own `scheduled_runs`
   row (`job = 'claims'`).
+
+## 15. As built: package I (end-to-end tests)
+
+- **`runtime` (`e2e/run.mjs`):** unauthenticated redirects for `/reimburse*`, non-reviewer 404 on `/reimburse/masuk`,
+  cross-user 404 on claim detail and receipt files, non-member 403 on `/org/[slug]/reimburse` without naming the
+  organization, pool HTML redaction (no full email or account number), org sidebar queue link, and Turnstile failure
+  rejection.
+- **`journeys` (`e2e/journeys/claims.mjs`, registered in `e2e/journeys/runner.mjs`):** full HTTP journey from
+  claimant submission behind Turnstile → pool redaction → Minta revisi → claimant thread + resubmit → org queue +
+  approve (creates purpose) + transfer proof → imported bank payout with Rp 6,500 transfer fee auto-approved through
+  reimbursement claims → mixed claim/non-claim payout requiring normal review.
+- **`claims` (`e2e/claims.mjs`) & `ui` (`e2e/ui.mjs`):** added English locale toggle check on `/reimburse`, and fixed
+  the racy second `Save notifications` wait on `/account` plus the `Batalkan reimburse` withdraw wait.
