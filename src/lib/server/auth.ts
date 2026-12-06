@@ -48,6 +48,8 @@ export interface UserRow {
 	picture: string | null;
 	is_platform_admin: number;
 	created_at: number;
+	/** Saved interface/email language ('id' | 'en'); null = no saved choice. */
+	language?: string | null;
 }
 
 export interface OrgRow {
@@ -143,7 +145,7 @@ export interface LoginState {
 }
 
 const USER_SQL =
-	'SELECT id, email, name, google_sub, picture, is_platform_admin, created_at FROM users WHERE id = ?1';
+	'SELECT id, email, name, google_sub, picture, is_platform_admin, created_at, language FROM users WHERE id = ?1';
 
 /** Requires a logged-in user; fails closed with 503 when no signing key is
  * configured, and redirects to /login for any missing or stale session. */

@@ -26,10 +26,15 @@ import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
+import { paraglideVitePlugin } from '@inlang/paraglide-js';
+import { paraglideOptions } from './paraglide.config.mjs';
 
 export default defineConfig({
 	plugins: [
 		tailwindcss(),
+		// Compiles messages/*.json to tree-shakable functions at build time: no
+		// file access at runtime, so it is safe on Workers.
+		paraglideVitePlugin(paraglideOptions),
 		sveltekit({
 			preprocess: vitePreprocess(),
 			// One app deployment: server rendering on Cloudflare Workers, bindings

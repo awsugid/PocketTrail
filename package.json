@@ -9,9 +9,10 @@
 		"deploy": "npm run build && node scripts/check-worker-build.mjs && wrangler d1 migrations apply DB --remote && wrangler deploy",
 		"check:build": "node scripts/check-worker-build.mjs",
 		"preview": "npm run build && wrangler dev",
-		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"check": "node scripts/paraglide-compile.mjs && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"test": "node scripts/test.mjs",
 		"test:fast": "node scripts/test.mjs --fast",
+		"i18n:compile": "node scripts/paraglide-compile.mjs",
 		"test:unit": "vitest run",
 		"test:extraction": "node static/extraction.test.cjs",
 		"test:e2e": "node e2e/run.mjs",
@@ -27,6 +28,8 @@
 		"brand:assets": "node --experimental-strip-types --no-warnings scripts/brand-assets.mjs"
 	},
 	"devDependencies": {
+		"@inlang/paraglide-js": "^3.5.0",
+		"@inlang/plugin-message-format": "^4.6.3",
 		"@lucide/svelte": "^1.77.0",
 		"@sveltejs/adapter-cloudflare": "9.0.0",
 		"@sveltejs/kit": "3.4.0",

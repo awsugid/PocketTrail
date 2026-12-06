@@ -7,6 +7,7 @@ import { classify, isRealActor } from '#lib/server/audit_rules.ts';
 import { appConfig, sessionOf } from '#lib/server/auth.ts';
 import { bindings } from '#lib/server/auth.ts';
 import { reportConfig } from '#lib/server/env.ts';
+import { localeHandle } from '#lib/server/locale.ts';
 
 // Response hygiene applied to every response, mirroring `html()` in
 // src/web/mod.rs: authenticated workspace pages are never cached by a shared
@@ -77,4 +78,4 @@ const workerBindings: Handle = ({ event, resolve }) => {
 	Object.assign(event, { platform: { env, ctx: { waitUntil } } });
 	return resolve(event);
 };
-export const handle = sequence(workerBindings, auditTrail, hygiene, oauthTransport);
+export const handle = sequence(workerBindings, localeHandle, auditTrail, hygiene, oauthTransport);
