@@ -7,6 +7,9 @@
   duties, MCP scoping, config and migrations, money and unit names); add or amend an ADR when you change one.
 - [`docs/expense-review-rules.md`](docs/expense-review-rules.md) and [`docs/mcp.md`](docs/mcp.md) — the review
   rules map and the MCP interface.
+- [`docs/i18n.md`](docs/i18n.md) — UI strings are Bahasa Indonesia by default with per-user English
+  (Paraglide): never hard-code user-facing text in converted areas; add a key to `messages/en.json` and
+  run `node scripts/i18n-sync.mjs`. MCP output, code and `CONTEXT.md` stay English.
 
 ## Testing
 

@@ -120,9 +120,9 @@ npm test -- ui mentions   # only the named suites (also: --skip ui, --bail, --ve
 
 | Suite | What it covers |
 | --- | --- |
-| `check` | `svelte-kit sync` + `svelte-check` (generated types + TypeScript) |
+| `check` | compile `messages/*.json` (Paraglide, [docs/i18n.md](docs/i18n.md)) + `svelte-kit sync` + `svelte-check` (generated types + TypeScript) |
 | `check:build` | `scripts/check-worker-build.mjs` against the shared e2e build: the Worker exports `fetch` and `scheduled`, and carries the cron trigger and required vars (also run by `npm run deploy`) |
-| `unit` | vitest: pure server rules, parser, money, permissions, MCP (incl. `tests/mcp_contract.test.ts`, the output contract for every tool) |
+| `unit` | vitest: pure server rules, parser, money, permissions, locale resolution and message catalogs, MCP (incl. `tests/mcp_contract.test.ts`, the output contract for every tool) |
 | `extraction` | browser statement-extraction helper (plain Node) |
 | `runtime` | HTTP security/authorization checks against the built Worker |
 | `journeys` | inventory, transactions, imports, settings, races, responsibility, invitations, action access, OAuth/MCP |
