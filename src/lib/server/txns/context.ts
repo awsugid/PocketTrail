@@ -65,6 +65,8 @@ export function permissionLabel(permission: Permission): string {
 		ViewTransactions: 'View transactions',
 		CommentTransactions: 'Comment on transactions',
 		DocumentTransactions: 'Document transactions',
+		ManagePurposes: 'Manage purposes',
+		ManageProjects: 'Manage projects',
 		ApproveTransactions: 'Approve or request changes',
 		ImportStatements: 'Import statements and manage actor mappings',
 		ManageRoles: 'Manage roles',

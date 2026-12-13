@@ -11,12 +11,14 @@ export const PERMISSIONS = [
 	'ViewTransactions',
 	'CommentTransactions',
 	'DocumentTransactions',
+	'ManagePurposes',
+	'ManageProjects',
 	'ApproveTransactions',
 	'ImportStatements',
 	'ManageRoles',
 	'ManageMembers',
 	'ManageNotifications',
-		'ViewEmailHistory',
+	'ViewEmailHistory',
 	'SuppressNotifications',
 	'UpdateStock'
 ] as const;
@@ -28,6 +30,18 @@ export type PermissionRequirement = Permission | readonly [Permission, ...Permis
 import { PERMISSION_LABELS } from '#lib/domain.ts';
 
 export { PERMISSION_LABELS };
+
+/** Role-editor dependency (ADR 0015): ManageProjects requires ManagePurposes. `previous` is the
+ * role's stored set; when ManagePurposes was held and is now absent, ManageProjects is dropped
+ * (removal wins); otherwise granting ManageProjects adds ManagePurposes. */
+export function normalizePermissions(requested: Iterable<string>, previous: Iterable<string> = []): Set<string> {
+	const next = new Set(requested);
+	if (next.has('ManageProjects') && !next.has('ManagePurposes')) {
+		if (new Set(previous).has('ManagePurposes')) next.delete('ManageProjects');
+		else next.add('ManagePurposes');
+	}
+	return next;
+}
 
 const KNOWN = new Set<string>(PERMISSIONS);
 

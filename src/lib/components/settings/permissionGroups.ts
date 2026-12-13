@@ -12,7 +12,9 @@ export interface PermissionGroup {
 
 const HINTS: Record<string, string> = {
 	ViewTransactions: 'Read transactions, receipts, and allocations (not needed for inventory-only roles)',
-	DocumentTransactions: 'Update notes, purposes, and upload supporting evidence',
+	DocumentTransactions: 'Update notes, allocate to purposes, and upload supporting evidence',
+	ManagePurposes: 'Create purposes, edit their notes and set responsible members',
+	ManageProjects: 'Create projects, move purposes into them and connect ticketing (needs Manage purposes)',
 	CommentTransactions: 'Post comments and @mentions on transactions',
 	ApproveTransactions: 'Review and approve submitted expenses (excluding own)',
 	ImportStatements: 'Upload Jago PDF statements and manage label routing',
@@ -32,6 +34,8 @@ const GROUPS: Array<{ key: PermissionGroup['key']; title: string; ids: string[] 
 		ids: [
 			'ViewTransactions',
 			'DocumentTransactions',
+			'ManagePurposes',
+			'ManageProjects',
 			'CommentTransactions',
 			'ApproveTransactions',
 			'ImportStatements',

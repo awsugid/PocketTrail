@@ -15,7 +15,7 @@ import { byteLen, destination, formStr, me, memName, requirePermission } from '.
  * members and mentions in the justification are notified (dedup, sender
  * excluded). */
 export async function setPurposeResponsibles(ctx: TxnCtx, purposeId: number, form: FormData): Promise<never> {
-	requirePermission(ctx, 'DocumentTransactions');
+	requirePermission(ctx, 'ManagePurposes');
 	const p = await purposeById(ctx.db, ctx.org.id, purposeId);
 	if (!p) throw error(404, 'Purpose not found.');
 	const ids = form

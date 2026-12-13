@@ -20,7 +20,7 @@ import {
 } from './audit_rules';
 import type { TenantContext, UserRow } from './auth';
 import { nowMs, qAll, qOne, exec } from './db';
-import { parseRolePermissions, permissionsFor, PERMISSIONS, PERMISSION_LABELS } from './permissions';
+import { normalizePermissions, parseRolePermissions, permissionsFor, PERMISSIONS, PERMISSION_LABELS } from './permissions';
 import {
 	activeMem,
 	isInternalMovement,
@@ -268,9 +268,9 @@ export async function settingsPageData(ctx: TenantContext, url: URL) {
 /** Validate and serialize a form's `perm` checkbox set. Unknown permissions are
  * rejected; finance roles require ViewTransactions, inventory-only roles do not; the stored
  * JSON array is sorted (Rust BTreeSet order). */
-export function permissionBundle(form: FormData, field = 'perm'): string {
+export function permissionBundle(form: FormData, field = 'perm', previous: Iterable<string> = []): string {
 	const allowed = new Set<string>(PERMISSIONS);
-	const requested = new Set<string>();
+	let requested = new Set<string>();
 	for (const value of form.getAll(field)) {
 		if (typeof value === 'string') requested.add(value);
 	}
@@ -283,6 +283,7 @@ export function permissionBundle(form: FormData, field = 'perm'): string {
 			'Finance and settings permissions require View transactions. Inventory-only roles can use Update stock alone.'
 		);
 	}
+	requested = normalizePermissions(requested, previous);
 	return JSON.stringify([...requested].sort());
 }
 
@@ -310,7 +311,7 @@ export async function saveRoles(ctx: SettingsCtx, form: FormData): Promise<never
 	const next = roles.map((role) => {
 		const name = str(form, `name:${role.id}`).trim();
 		if (name === '' || name.length > 100) throw error(400, 'Role name must be 1–100 characters.');
-		return { role, name, permissions: permissionBundle(form, `perm:${role.id}`) };
+		return { role, name, permissions: permissionBundle(form, `perm:${role.id}`, parseRolePermissions(role.permissions)) };
 	});
 	const seen = new Set<string>();
 	for (const { name } of next) {

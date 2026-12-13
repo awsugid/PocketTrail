@@ -12,7 +12,7 @@ import { byteLen, destination, formStr, me, requirePermission } from './shared';
 
 /** POST ?/create on the purposes page. Names are unique per kind. */
 export async function createPurpose(ctx: TxnCtx, form: FormData): Promise<never> {
-	requirePermission(ctx, 'DocumentTransactions');
+	requirePermission(ctx, 'ManagePurposes');
 	const name = formStr(form, 'name').trim();
 	const kind = formStr(form, 'kind');
 	if (name === '' || byteLen(name) > 300) throw error(400, 'Supply a purpose name of up to 300 characters.');
@@ -41,8 +41,8 @@ export async function savePurposeNotes(ctx: TxnCtx, purposeId: number, form: For
 	if (!p) throw error(404, 'Purpose not found.');
 	const responsibleIds = await purposeResponsibles(ctx.db, p.id);
 	const mine = me(ctx);
-	if (!ctx.can('DocumentTransactions') && !responsibleIds.includes(mine.id)) {
-		throw error(403, 'Only a responsible member or a documentation role can edit these Notes.');
+	if (!ctx.can('ManagePurposes') && !responsibleIds.includes(mine.id)) {
+		throw error(403, 'Only a responsible member or a purpose manager can edit these Notes.');
 	}
 	const returnId = Number(formStr(form, 'return_transaction_id'));
  const returnToTransaction = Number.isSafeInteger(returnId) && returnId > 0 && await qOne(ctx.db, 'SELECT 1 FROM allocations WHERE org_id=?1 AND purpose_id=?2 AND transaction_id=?3', [ctx.org.id, purposeId, returnId]);

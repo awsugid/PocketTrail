@@ -192,6 +192,9 @@ export async function saveAllocations(ctx: TxnCtx, txnId: number, form: FormData
 
 	// ------------------------------------------------------- create purposes
 	// Guarded against concurrent creators: a lost name race rejects the save.
+	if (keyedDrafts.some((row) => row.purposeId === null) && !ctx.can('ManagePurposes')) {
+		throw error(403, `Access denied: creating a new purpose requires “${permissionLabel('ManagePurposes')}”. Choose an existing purpose.`);
+	}
 	const createdPurposeIds: number[] = [];
 	const keyToId = new Map<string, number>();
 	for (const row of keyedDrafts) {

@@ -175,10 +175,10 @@ export async function purposeDetail(ctx: TxnCtx, purposeId: number): Promise<Pur
 		})),
 		members: ctx.memberRows.filter(memActive).map((m) => ({ id: m.id, name: m.invited ? `${m.name} (invited)` : m.name, handle: m.handle })),
 		can: {
-			editNotes: canDocument,
+			editNotes: ctx.can('ManagePurposes') || isResponsible,
 			upload: canDocument,
 			comment: ctx.can('CommentTransactions'),
-			assign: ctx.can('DocumentTransactions')
+			assign: ctx.can('ManagePurposes')
 		}
 	};
 }

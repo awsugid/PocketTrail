@@ -16,5 +16,5 @@ export async function filteredPurposesPage(ctx: TxnCtx, selection: ListFilters, 
  for (const p of scope) byStatus[p.status]++;
  const paged = take===undefined ? paginate(rows,selection.page) : {entries:rows.slice(0,take),total:rows.length,pageCount:Math.max(1,Math.ceil(rows.length/50)),page:1,hasNext:false};
  return {...paged,entries:paged.entries.map(p => ({...p,kindLabel:PURPOSE_KIND_LABELS[p.kind],totalLabel:fmtMoney(p.totalAllocatedMinor),statusLabel:statusLabel(p.status),statusTone:statusTone(p.status),allocationCount:p.transactions.length,url:purposeUrl(ctx,p.id)})),
- summary:{totalAllocatedMinor:rows.reduce((s,p) => s+p.totalAllocatedMinor,0),byStatus,needsActionCount:scope.filter(p => needsAction(p.tone)).length},selection,filterOptions:data.filterOptions,canCreate:ctx.can('DocumentTransactions')};
+ summary:{totalAllocatedMinor:rows.reduce((s,p) => s+p.totalAllocatedMinor,0),byStatus,needsActionCount:scope.filter(p => needsAction(p.tone)).length},selection,filterOptions:data.filterOptions,canCreate:ctx.can('ManagePurposes')};
 }

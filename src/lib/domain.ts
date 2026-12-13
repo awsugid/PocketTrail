@@ -11,12 +11,14 @@ export type Permission =
 	| 'ViewTransactions'
 	| 'CommentTransactions'
 	| 'DocumentTransactions'
+	| 'ManagePurposes'
+	| 'ManageProjects'
 	| 'ApproveTransactions'
 	| 'ImportStatements'
 	| 'ManageRoles'
 	| 'ManageMembers'
 	| 'ManageNotifications'
-		| 'ViewEmailHistory'
+	| 'ViewEmailHistory'
 	| 'SuppressNotifications'
 	| 'UpdateStock';
 
@@ -25,12 +27,14 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
 	ViewTransactions: 'View transactions',
 	CommentTransactions: 'Comment on transactions',
 	DocumentTransactions: 'Document transactions',
+	ManagePurposes: 'Manage purposes',
+	ManageProjects: 'Manage projects',
 	ApproveTransactions: 'Approve or request changes',
 	ImportStatements: 'Import statements and manage actor mappings',
 	ManageRoles: 'Manage roles',
 	ManageMembers: 'Manage members',
 	ManageNotifications: 'Manage notifications',
-		ViewEmailHistory: 'View email history',
+	ViewEmailHistory: 'View email history',
 	SuppressNotifications: 'Suppress transaction notifications',
 	UpdateStock: 'Update stock'
 };
@@ -41,12 +45,14 @@ export const ALL_PERMISSIONS: Permission[] = [
 	'ViewTransactions',
 	'CommentTransactions',
 	'DocumentTransactions',
+	'ManagePurposes',
+	'ManageProjects',
 	'ApproveTransactions',
 	'ImportStatements',
 	'ManageRoles',
 	'ManageMembers',
 	'ManageNotifications',
-		'ViewEmailHistory',
+	'ViewEmailHistory',
 	'SuppressNotifications',
 	'UpdateStock'
 ];
