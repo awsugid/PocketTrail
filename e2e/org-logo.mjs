@@ -113,9 +113,9 @@ await suite.run(() => withWorker(async () => {
 
 		await suite.step('the sidebar org block and the switcher show the uploaded logo', async () => {
 			assert.equal(await logoSrc(page, '.sidebar__org'), firstSrc);
-			assert.equal(await logoSrc(page, '.topbar summary[aria-label^="Switch organization"]'), firstSrc);
+			assert.equal(await logoSrc(page, '.topbar summary[aria-label^="Ganti organisasi"]'), firstSrc);
 			await page.screenshot({ path: `${SHOTS}/settings-logo-1440.png`, fullPage: true });
-			await page.locator('.topbar summary[aria-label^="Switch organization"]').click();
+			await page.locator('.topbar summary[aria-label^="Ganti organisasi"]').click();
 			assert.ok((await page.locator('.menu__panel img').count()) >= 1);
 			await page.waitForTimeout(400);
 			await page.screenshot({ path: `${SHOTS}/switcher-logo-1440.png` });
@@ -185,8 +185,8 @@ await suite.run(() => withWorker(async () => {
 			assert.equal((await publicFetch(firstSrc)).status, 404, 'object deleted on remove');
 			await page.screenshot({ path: `${SHOTS}/settings-no-logo-1440.png`, fullPage: true });
 			await page.goto(`${ORG}/transactions`);
-			await page.locator('.topbar summary[aria-label^="Switch organization"]').click();
-			await page.getByRole('link', { name: /Add a logo for/ }).waitFor();
+			await page.locator('.topbar summary[aria-label^="Ganti organisasi"]').click();
+			await page.getByRole('link', { name: /Tambah logo buat/ }).waitFor();
 			await page.waitForTimeout(400);
 			await page.screenshot({ path: `${SHOTS}/switcher-initials-fallback-1440.png` });
 			await page.keyboard.press('Escape');
@@ -213,11 +213,11 @@ await suite.run(() => withWorker(async () => {
 			await page.setViewportSize({ width: 390, height: 1500 });
 			await page.screenshot({ path: `${SHOTS}/settings-logo-390.png` });
 			await page.setViewportSize({ width: 390, height: 844 });
-			await page.getByRole('button', { name: 'More' }).click();
+			await page.getByRole('button', { name: 'Lainnya' }).click();
 			assert.equal(await page.locator('.sidebar__org img').isVisible(), true);
 			await page.waitForTimeout(400);
 			await page.screenshot({ path: `${SHOTS}/drawer-logo-390.png` });
-			await page.getByRole('button', { name: 'Close menu' }).click({ force: true }).catch(() => page.keyboard.press('Escape'));
+			await page.getByRole('button', { name: 'Tutup menu' }).click({ force: true }).catch(() => page.keyboard.press('Escape'));
 		});
 
 		// -------------------------------------------------------- who may change it
@@ -226,7 +226,7 @@ await suite.run(() => withWorker(async () => {
 		await suite.step('a member without ManageRoles gets 403 and sees no Organization tab', async () => {
 			assert.equal((await bob.goto(SETTINGS)).status(), 403);
 			await bob.goto(`${ORG}/settings`);
-			assert.equal(await bob.locator('nav[aria-label="Settings sections"] a', { hasText: /^Organization$/ }).count(), 0);
+			assert.equal(await bob.locator('nav[aria-label="Bagian pengaturan"] a', { hasText: /^Organisasi$/ }).count(), 0);
 			const response = await bob.request.post(`${SETTINGS}?/upload`, { multipart: { logo: file('x.png', 'image/png', png512), csrf_token: 'x' }, headers: { origin: ORIGIN } });
 			assert.equal(response.status(), 403);
 		});

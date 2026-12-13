@@ -38,8 +38,8 @@ export async function checks(ctx) {
 		sectionPages.every((section) => html.includes(`/settings/${section}`)),
 		'section link missing'
 	);
-	const tabsBlock = html.match(/<nav[^>]*aria-label="Settings sections"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
-	const tabOrder = ['Overview', 'Pockets', 'Routing', 'People', 'Roles', 'Notifications', 'Email history', 'AI clients'];
+	const tabsBlock = html.match(/<nav[^>]*aria-label="Bagian pengaturan"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
+	const tabOrder = ['Ringkasan', 'Kantong', 'Pemetaan', 'Anggota', 'Peran', 'Notifikasi', 'Riwayat email', 'Klien AI'];
 	const tabPositions = tabOrder.map((label) => tabsBlock.indexOf(label));
 	check(
 		'settings tabs follow the Overview-first canonical order',
