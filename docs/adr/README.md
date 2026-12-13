@@ -20,3 +20,6 @@ contributor conventions (units in names, one MCP contract, tests) see [AGENTS.md
 | [0010](0010-organization-logo.md) | Organization logo: hash-addressed public image in R2, strict upload validation | Accepted |
 | [0011](0011-bahasa-indonesia-default-ui-paraglide.md) | Bahasa Indonesia default UI with per-user English; Paraglide; MCP stays English | Accepted |
 | [0012](0012-cross-org-claim-pool.md) | Reimbursement claims wait in one cross-organization pool | Accepted |
+| [0013](0013-projects-group-purposes-expected-amounts.md) | Projects group purposes; expected amounts never count as money | Accepted |
+| [0014](0014-per-organization-ticketing-credential.md) | Per-organization ticketing credential | Accepted |
+| [0015](0015-manage-purposes-split-manage-projects.md) | ManagePurposes split from DocumentTransactions; ManageProjects requires ManagePurposes | Accepted |

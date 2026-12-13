@@ -233,8 +233,23 @@ Member-authored notes identifying incoming funds' sender or source, including an
 explanation when unknown. Supporting documents are optional; approval is not required.
 
 **Commitment fee**:
-A participant payment associated with an event ticket; its refund eligibility
-is governed by the event's policy, which has not yet been established here.
+A participant payment made to buy an event ticket; each event has one fee amount.
+The collected fees are withdrawn from the pocket as cash before the event starts,
+and a participant who checks out is refunded from that cash on site; the fee of
+anyone who never checks out (a no-show, or someone who leaves without checking
+out) is kept by the community. Cash spent on site and cash deposited back are
+accounted for by allocating that withdrawal to the project's purposes, never as a
+separate cash pocket.
+
+**Check-out**:
+A participant's recorded exit from an event in the ticketing system; it, not
+check-in, makes their commitment fee refundable. An automatic check-out made by
+the ticketing system at closing time does not count.
+
+**Ticketing system**:
+The tool that sells event tickets and records check-outs; an organization
+connects at most one, currently Pretix, and a project not sold there has its
+ticket figures entered by hand.
 _Avoid_: Processing fee, which is a payment gateway charge.
 
 **Processing fee**:
@@ -258,7 +273,24 @@ transaction may be split across several purposes.
 
 **Purpose**:
 A named income or expense reason that one or more allocations are assigned to;
-purposes hold documentation, never approval decisions.
+purposes hold documentation, never approval decisions. A purpose belongs to at
+most one project; one without a project is general spending or income.
+
+**Project**:
+A piece of community work whose money is accounted for as a whole, such as an
+event, a merchandise run or a website rebuild; dates are optional. Its purposes
+are its breakdown lines (lodging, food, transport) and their allocations are its
+totals. A cost shared by several projects is divided by allocation, never by
+putting one purpose in several projects.
+_UI_: "Proyek".
+_Avoid_: Event (an event is one kind of project), tag (a tag labels transactions
+but carries no amounts).
+
+**Expected amount**:
+What a purpose should total according to the ticketing system (commitment fees
+collected, or refunds owed to participants who checked out), shown beside the
+recorded amount its allocations actually total. It never counts as money in or
+out; only allocations of bank transactions do.
 
 **Evidence (supporting document)**:
 A document attached to a transaction or purpose to explain or substantiate it,
