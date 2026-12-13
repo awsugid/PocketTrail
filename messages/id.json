@@ -771,5 +771,9 @@
 	"alloc_handled_by": "Ditangani {name}",
 	"alloc_responsible_names": "Penanggung jawab: {names}",
 	"alloc_no_responsible": "Belum ada penanggung jawab",
-	"roles_perm_needs_purposes": "Butuh izin Kelola tujuan"
+	"roles_perm_needs_purposes": "Butuh izin Kelola tujuan",
+	"ui_pick_date": "Pilih tanggal",
+	"ui_choose_date": "Pilih tanggal",
+	"ui_choose": "Pilih…",
+	"ui_clear": "Hapus"
 }

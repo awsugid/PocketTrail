@@ -771,5 +771,9 @@
 	"alloc_handled_by": "Handled by {name}",
 	"alloc_responsible_names": "Responsible: {names}",
 	"alloc_no_responsible": "No responsible member",
-	"roles_perm_needs_purposes": "Needs the Manage purposes permission"
+	"roles_perm_needs_purposes": "Needs the Manage purposes permission",
+	"ui_pick_date": "Pick a date",
+	"ui_choose_date": "Choose a date",
+	"ui_choose": "Choose…",
+	"ui_clear": "Clear"
 }

@@ -1,8 +1,9 @@
 <script lang="ts">
  import * as Select from './select';
+ import * as m from '#lib/paraglide/messages.js';
  import { enhanced, onFormReset } from '#lib/controls.svelte.ts';
  interface Props { id: string; name: string; items: { value: string; label: string }[]; value?: string; required?: boolean; disabled?: boolean; auto?: boolean; placeholder?: string; onchange?: (value: string) => void }
- let { id, name, items, value = $bindable(''), required = false, disabled = false, auto = false, placeholder = 'Choose…', onchange }: Props = $props();
+ let { id, name, items, value = $bindable(''), required = false, disabled = false, auto = false, placeholder = m.ui_choose(), onchange }: Props = $props();
  const initial = value;
  const selected = $derived(items.find(item => item.value === value));
 </script>

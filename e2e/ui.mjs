@@ -854,7 +854,7 @@ await withWorker(async () => {
 		await page.goto(`${ORIGIN}/org/demo-jakarta/transactions/new`);
 		check(
 			'Record manually starts at default direction and unselected pocket',
-			(await page.locator('input[name="direction"]:checked').inputValue()) === 'out' && (await page.locator('button#new-pocket').innerText()).includes('Choose'),
+			(await page.locator('input[name="direction"]:checked').inputValue()) === 'out' && (await page.locator('button#new-pocket').innerText()).includes('Pilih'),
 			`${await page.locator('input[name="direction"]:checked').inputValue()} / ${await page.locator('button#new-pocket').innerText()}`
 		);
 
