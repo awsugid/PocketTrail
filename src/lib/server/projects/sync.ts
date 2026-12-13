@@ -19,35 +19,22 @@ export interface TicketActor { membershipId: number; userId: string }
 export interface PretixSyncEnv { fetch?: typeof fetch }
 export interface PretixSyncResult extends TicketFigures { paidTicketCount: number; checkOutCount: number; syncedAt: string }
 
-/** Marker rows in purpose_audit (action 'ticket_purpose', details {"role"}) identify the two purposes,
- * so renaming one does not lose it. */
 const MARKER = 'ticket_purpose';
 const names = (project: string): Record<TicketRole, { name: string; kind: 'income' | 'expense' }> => ({
 	collected: { name: `Commitment fee · ${project}`, kind: 'income' },
 	refund: { name: `Refund commitment fee · ${project}`, kind: 'expense' }
 });
 
+/** `purposes.ticket_role` identifies the two generated purposes, so renaming one does not lose it.
+ * Falls back to the exact generated name inside the project (purposes created before the column). */
 async function findPurpose(db: D1Database, orgId: number, projectId: number, role: TicketRole, fallbackName: string, kind: string): Promise<number | null> {
-	const marked = await qOne<{ id: number }>(
-		db,
-		`SELECT p.id FROM purpose_audit a JOIN purposes p ON p.id = a.purpose_id
-		 WHERE a.org_id = ?1 AND a.action = ?2 AND json_extract(a.details,'$.role') = ?3 AND p.project_id = ?4 AND p.org_id = ?1
-		 ORDER BY a.id DESC LIMIT 1`,
-		[orgId, MARKER, role, projectId]
-	);
-	if (marked) return marked.id;
-	const byName = await qOne<{ id: number }>(db, 'SELECT id FROM purposes WHERE org_id = ?1 AND project_id = ?2 AND kind = ?3 AND lower(name) = lower(?4)', [orgId, projectId, kind, fallbackName]);
+	const byRole = await qOne<{ id: number }>(db, 'SELECT id FROM purposes WHERE org_id = ?1 AND project_id = ?2 AND ticket_role = ?3', [orgId, projectId, role]);
+	if (byRole) return byRole.id;
+	const byName = await qOne<{ id: number }>(db, 'SELECT id FROM purposes WHERE org_id = ?1 AND project_id = ?2 AND kind = ?3 AND ticket_role IS NULL AND lower(name) = lower(?4)', [orgId, projectId, kind, fallbackName]);
 	return byName?.id ?? null;
 }
 
-async function mark(db: D1Database, orgId: number, purposeId: number, role: TicketRole, membershipId: number): Promise<void> {
-	await db
-		.prepare('INSERT INTO purpose_audit (org_id,purpose_id,actor_membership_id,action,previous_status,new_status,details,created_at) VALUES (?1,?2,?3,?4,NULL,NULL,?5,?6)')
-		.bind(orgId, purposeId, membershipId, MARKER, JSON.stringify({ role }), nowMs())
-		.run();
-}
-
-/** Finds (via marker, else exact generated name inside the project) or creates the two ticket purposes. */
+/** Finds (by ticket_role, else exact generated name inside the project) or creates the two ticket purposes. */
 export async function ensureTicketPurposes(db: D1Database, orgId: number, projectId: number, projectName: string, actorMembershipId: number): Promise<TicketPurposeIds> {
 	const spec = names(projectName);
 	const out = {} as Record<TicketRole, number>;
@@ -63,8 +50,14 @@ export async function ensureTicketPurposes(db: D1Database, orgId: number, projec
 				.bind(orgId, id, actorMembershipId, 'created', 'pending', '{}', nowMs())
 				.run();
 		}
-		const marked = await qOne(db, 'SELECT 1 AS ok FROM purpose_audit WHERE purpose_id = ?1 AND action = ?2 AND json_extract(details,\'$.role\') = ?3', [id, MARKER, role]);
-		if (!marked) await mark(db, orgId, id, role, actorMembershipId);
+		const set = await db.prepare('UPDATE purposes SET ticket_role = ?1 WHERE id = ?2 AND org_id = ?3 AND ticket_role IS NULL').bind(role, id, orgId).run();
+		if ((set.meta?.changes ?? 0) > 0) {
+			// Plain history only; lookups use the column.
+			await db
+				.prepare('INSERT INTO purpose_audit (org_id,purpose_id,actor_membership_id,action,previous_status,new_status,details,created_at) VALUES (?1,?2,?3,?4,NULL,NULL,?5,?6)')
+				.bind(orgId, id, actorMembershipId, MARKER, JSON.stringify({ role }), nowMs())
+				.run();
+		}
 		out[role] = id;
 	}
 	return { collectedPurposeId: out.collected, refundPurposeId: out.refund };

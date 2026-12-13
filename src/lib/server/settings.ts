@@ -117,7 +117,8 @@ export function settingsCan(ctx: Pick<TenantContext, 'can'>) {
 		notifications: ctx.can('ManageNotifications'),
 		emailHistory: ctx.can('ViewEmailHistory'),
 		aiClients: ctx.can('DocumentTransactions'),
-		organization: ctx.can(LOGO_PERMISSION)
+		organization: ctx.can(LOGO_PERMISSION),
+		projects: ctx.can('ManageProjects')
 	};
 }
 

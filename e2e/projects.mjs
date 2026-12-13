@@ -102,6 +102,39 @@ await suite.run(() => withWorker(async () => {
 		const moved = [await alice.getByRole('heading', { name: 'Workshop Juni' }).isVisible(), await alice.locator('[data-breakdown-table]').getByText('attendee coffee').isVisible(), await alice.getByText(/Dilewati karena sudah ada di proyek lain: 1/).isVisible()];
 		suite.check('confirming creates the project with the moved purpose and says what was skipped', moved.every(Boolean), JSON.stringify(moved));
 
+		// ---- ticketing: Pretix connection in settings (token is write-only), manual figures, expected vs recorded
+		const TOKEN = 'pretix-e2e-token-ZZ9981';
+		await alice.goto(`${ORG}/settings/ticketing`);
+		await alice.locator('#pretix-base-url').fill('https://tickets.example.test');
+		await alice.locator('#pretix-organizer').fill('demo-org');
+		await alice.locator('#pretix-token').fill(TOKEN);
+		await alice.getByRole('button', { name: 'Simpan koneksi' }).click();
+		await alice.waitForURL(/ticketing\?saved=1/);
+		suite.check('saving the connection says "Token tersimpan" and shows no token field', await alice.locator('[data-token-saved]').isVisible() && await alice.locator('#pretix-token').count() === 0);
+		const settingsHtml = await alice.content();
+		const settingsText = await alice.locator('body').innerText();
+		suite.check('the token is never present in the settings page HTML after save', !settingsHtml.includes(TOKEN) && !settingsText.includes(TOKEN));
+		suite.check('the stored values are shown (base URL, organizer)', (await alice.locator('#pretix-base-url').inputValue()) === 'https://tickets.example.test' && (await alice.locator('#pretix-organizer').inputValue()) === 'demo-org');
+		await alice.screenshot({ path: `${SHOTS}/settings-ticketing.png`, fullPage: true });
+
+		await alice.goto(`${ORG}/projects/${projectId}`);
+		suite.check('manual source is the default and a manual-figures form is shown', await alice.locator('#ticket-fee').isVisible() && await alice.getByText('Belum pernah sinkron').isVisible());
+		await alice.locator('#ticket-fee').fill('100000');
+		await alice.locator('#tickets-sold').fill('30');
+		await alice.locator('#check-outs').fill('4');
+		await alice.getByRole('button', { name: 'Simpan pengaturan tiket' }).click();
+		await alice.waitForURL(/\?saved=1$/);
+		await alice.getByRole('button', { name: 'Hitung', exact: true }).click();
+		await alice.waitForURL(/\?figures=1$/);
+		const collectedRow = alice.locator('[data-breakdown-table] tbody tr', { hasText: 'Commitment fee' }).first();
+		const refundRow = alice.locator('[data-breakdown-table] tbody tr', { hasText: 'Refund commitment fee' });
+		suite.check('"Hitung" creates both ticket purposes in the project with expected amounts', /3\.000\.000/.test(await collectedRow.locator('[data-expected]').innerText()) && /400\.000/.test(await refundRow.locator('[data-expected]').innerText()));
+		suite.check('the difference is shown and highlighted when not zero', /3\.000\.000/.test(await collectedRow.locator('[data-difference]').innerText()) && await collectedRow.locator('[data-difference].diff-off').count() === 1);
+		const checkText = await alice.locator('[data-commitment-check]').innerText();
+		suite.check('"Cek komitmen" summarizes collected and refund expected vs recorded', /Cek komitmen/.test(checkText) && /diharapkan Rp\s?3\.000\.000, tercatat Rp\s?0/.test(checkText) && /diharapkan Rp\s?400\.000/.test(checkText), checkText.replace(/\s+/g, ' '));
+		suite.check('totals still ignore expected amounts', /Uang masuk\s*\n?\s*Rp\s?0/.test(await alice.locator('.summary-strip').innerText()));
+		await alice.screenshot({ path: `${SHOTS}/project-ticketing.png`, fullPage: true });
+
 		// ---- read-only member
 		const bob = await signIn('Bob');
 		await bob.goto(`${ORG}/projects`);
@@ -110,6 +143,12 @@ await suite.run(() => withWorker(async () => {
 		suite.check('read-only member sees totals and breakdown without edit, add, remove or delete',
 			await bob.locator('.summary-strip').isVisible() && await bob.locator('[data-breakdown-table]').isVisible()
 			&& await bob.getByRole('button', { name: /Simpan perubahan|Hapus proyek|Masukkan ke proyek|Keluarkan/ }).count() === 0);
+		suite.check('read-only member sees the ticket figures panel but no controls',
+			await bob.locator('[data-ticketing-panel]').isVisible() && await bob.locator('[data-ticketing-readonly]').isVisible()
+			&& await bob.getByRole('button', { name: /Simpan pengaturan tiket|Hitung|Sinkron dari Pretix/ }).count() === 0 && await bob.locator('#ticket-fee').count() === 0);
+		suite.check('read-only member sees expected, recorded and difference', await bob.locator('[data-expected]').count() > 0 && await bob.locator('[data-difference]').count() > 0);
+		const bobSettings = await bob.goto(`${ORG}/settings/ticketing`);
+		suite.check('read-only member cannot open the ticketing connection settings', bobSettings?.status() === 403);
 		await bob.goto(`${ORG}/purposes/1`);
 		suite.check('read-only member sees the purpose\'s project but no picker', (await bob.locator('[data-purpose-project]').innerText()).includes('Kemah Juni') && await bob.locator('#purpose-project').count() === 0);
 		await bob.goto(`${ORG}/transactions/1`);

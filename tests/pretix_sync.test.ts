@@ -5,7 +5,7 @@ import { testDatabase } from './helpers/sqlite';
 import type { Permission } from '../src/lib/server/permissions';
 import type { TxnCtx } from '../src/lib/server/txns';
 import {
-	applyManualTicketFigures, createProject, priceToMinor, pretixClient, saveTicketingConnection, syncProjectFromPretix, updateProject
+	applyManualTicketFigures, createProject, priceToMinor, pretixClient, saveTicketingConnection, setPurposeProject, syncProjectFromPretix, updateProject
 } from '../src/lib/server/projects';
 
 const SECRET = 'test-secret-test-secret-test-secret-0123';
@@ -130,6 +130,37 @@ describe('syncProjectFromPretix', () => {
 		const w = await setup(DATA);
 		await updateProject(w.ctx, w.id, { name: 'Conf' });
 		await expect(syncProjectFromPretix(w.ctx, { fetch: w.fetch }, w.id)).rejects.toMatchObject({ status: 400 });
+	});
+});
+
+describe('ticket_role', () => {
+	const roles = (w: { sqlite: { prepare: (s: string) => { all: () => unknown[] } } }) =>
+		w.sqlite.prepare('SELECT ticket_role, kind FROM purposes ORDER BY kind DESC').all() as { ticket_role: string | null; kind: string }[];
+
+	it('marks the generated purposes by column and still keeps audit history', async () => {
+		const w = await setup(DATA);
+		await syncProjectFromPretix(w.ctx, { fetch: w.fetch }, w.id);
+		expect(roles(w)).toEqual([{ ticket_role: 'collected', kind: 'income' }, { ticket_role: 'refund', kind: 'expense' }]);
+		expect(w.sqlite.prepare("SELECT count(*) AS n FROM purpose_audit WHERE action = 'ticket_purpose'").get()).toEqual({ n: 2 });
+		await syncProjectFromPretix(w.ctx, { fetch: w.fetch }, w.id);
+		expect(w.sqlite.prepare("SELECT count(*) AS n FROM purpose_audit WHERE action = 'ticket_purpose'").get()).toEqual({ n: 2 });
+	});
+
+	it('finds renamed purposes by the column, not by marker rows', async () => {
+		const w = await setup(DATA);
+		await applyManualTicketFigures(w.ctx, w.id).catch(() => {});
+		await syncProjectFromPretix(w.ctx, { fetch: w.fetch }, w.id);
+		w.sqlite.exec("DELETE FROM purpose_audit WHERE action = 'ticket_purpose'; UPDATE purposes SET name = 'Renamed ' || kind");
+		await syncProjectFromPretix(w.ctx, { fetch: w.fetch }, w.id);
+		expect(expected(w)).toHaveLength(2);
+	});
+
+	it('enforces one purpose per role in a project and clears the role when a purpose leaves', async () => {
+		const w = await setup(DATA);
+		await syncProjectFromPretix(w.ctx, { fetch: w.fetch }, w.id);
+		expect(() => w.sqlite.exec("INSERT INTO purposes (org_id,name,kind,project_id,ticket_role,created_at) VALUES (1,'dup','income',1,'collected',0)")).toThrow();
+		await setPurposeProject(w.ctx, 1, null);
+		expect(roles(w).map((r) => r.ticket_role)).toEqual([null, 'refund']);
 	});
 });
 

@@ -16,7 +16,7 @@ Org settings hold one Pretix connection: base URL, organizer slug, token (encryp
 
 "Sync from Pretix" is a manual button on the project; there is no cron. Sync:
 
-1. Creates, if missing, two purposes under the project: "Commitment fee · {project name}" (income) and "Refund commitment fee · {project name}" (expense).
+1. Creates, if missing, two purposes under the project (identified by `purposes.ticket_role` = `collected` / `refund`, so renaming them is safe): "Commitment fee · {project name}" (income) and "Refund commitment fee · {project name}" (expense).
 2. Sets their expected amounts:
    - Collected = sum of `price` of paid order positions: `orderpositions/?order__status=p` (canceled excluded).
    - Refund owed = distinct order positions with a successful, non-automatic (`auto_checked_in=false`) check-in of type `exit` on the chosen check-in list: `checkins/?type=exit&successful=true&list=ID`, times each position's `price`.

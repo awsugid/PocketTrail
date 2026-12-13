@@ -14,6 +14,7 @@
 		| 'roles'
 		| 'notifications'
 		| 'email-history'
+		| 'ticketing'
 		| 'ai-clients';
 
 	export interface SettingsCan {
@@ -25,6 +26,8 @@
 		emailHistory?: boolean;
 		/** Organization identity (logo); same permission as roles. */
 		organization?: boolean;
+		/** Ticketing connection (Pretix); ManageProjects. */
+		projects?: boolean;
 	}
 
 	interface Props {
@@ -46,6 +49,7 @@
 				{ key: 'roles', label: m.settings_nav_roles(), href: `/org/${slug}/settings/roles`, icon: 'shield', show: can.roles },
 				{ key: 'notifications', label: m.settings_nav_notifications(), href: `/org/${slug}/settings/notifications`, icon: 'bell', show: can.notifications },
 				{ key: 'email-history', label: m.settings_nav_email_history(), href: `/org/${slug}/settings/email-history`, icon: 'mail', show: can.emailHistory ?? false },
+				{ key: 'ticketing', label: m.settings_nav_ticketing(), href: `/org/${slug}/settings/ticketing`, icon: 'plug', show: can.projects ?? false },
 				{ key: 'ai-clients', label: m.settings_nav_ai_clients(), href: `/org/${slug}/settings/ai-clients`, icon: 'plug', show: can.aiClients ?? false }
 			] satisfies Array<{ key: SettingsSection; label: string; href: string; icon: SettingsIconName; show: boolean }>
 		).filter((item) => item.show)

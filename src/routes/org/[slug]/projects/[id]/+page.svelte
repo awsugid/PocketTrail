@@ -11,7 +11,7 @@
 	import PageHead from '#lib/components/PageHead.svelte';
 	import Select from '#lib/components/ui/FormSelect.svelte';
 	import SummaryStrip from '#lib/components/list/SummaryStrip.svelte';
-	import { fmtDate, fmtMoney } from '#lib/fmt.ts';
+	import { fmtDate, fmtMoment, fmtMoney } from '#lib/fmt.ts';
 	import { submit, unsavedGuard } from '#lib/forms.ts';
 	import { stack } from '#lib/table.ts';
 	import * as m from '#lib/paraglide/messages.js';
@@ -21,6 +21,19 @@
 	const project = $derived(data.project);
 	const slug = $derived(data.shell.org.slug);
 	let addPurposeId = $state('');
+	let source = $state<'pretix' | 'manual'>('manual');
+	let checkinListId = $state('');
+	$effect.pre(() => {
+		source = project.pretixEventSlug ? 'pretix' : 'manual';
+		checkinListId = project.pretixCheckinListId === null ? '' : String(project.pretixCheckinListId);
+	});
+	const hasExpected = $derived(project.purposes.some((l) => l.expectedMinor !== null));
+	const rupiah = (minor: number | null) => (minor === null ? '' : String(minor / 100));
+	const check = $derived([
+		{ key: 'collected', label: m.projects_check_collected(), line: data.commitmentCheck.collected },
+		{ key: 'refund', label: m.projects_check_refund(), line: data.commitmentCheck.refund }
+	]);
+	const hasTicketFigures = $derived(project.pretixEventSlug !== null || project.feePerTicketMinor !== null || project.ticketsSold !== null || project.checkOuts !== null);
 	const dates = $derived(
 		project.startDate && project.endDate
 			? m.projects_dates_range({ from: fmtDate(project.startDate), to: fmtDate(project.endDate) })
@@ -57,7 +70,7 @@
 			<div class="table-scroll" tabindex="0" role="region" aria-label={m.projects_breakdown_heading()}>
 				<table class="ledger list-table stack" use:stack data-breakdown-table>
 					<thead><tr>
-						<th scope="col">{m.projects_col_purpose()}</th><th scope="col">{m.projects_col_kind()}</th><th scope="col" class="cell--num">{m.projects_col_recorded()}</th>
+						<th scope="col">{m.projects_col_purpose()}</th><th scope="col">{m.projects_col_kind()}</th>{#if hasExpected}<th scope="col" class="cell--num">{m.projects_col_expected()}</th>{/if}<th scope="col" class="cell--num">{m.projects_col_recorded()}</th>{#if hasExpected}<th scope="col" class="cell--num">{m.projects_col_difference()}</th>{/if}
 						{#if project.can.manage}<th scope="col"><span class="visually-hidden">{m.projects_col_actions()}</span></th>{/if}
 					</tr></thead>
 					<tbody>
@@ -65,7 +78,9 @@
 							<tr>
 								<td data-label={m.projects_col_purpose()} class="row-identity"><a href="/org/{slug}/purposes/{line.purposeId}">{line.name}</a></td>
 								<td data-label={m.projects_col_kind()}>{line.kind === 'income' ? m.projects_kind_income() : m.projects_kind_expense()}</td>
+								{#if hasExpected}<td data-label={m.projects_col_expected()} class="cell--num" data-expected>{line.expectedMinor === null ? '—' : fmtMoney(line.expectedMinor)}</td>{/if}
 								<td data-label={m.projects_col_recorded()} class="cell--num">{fmtMoney(line.recordedMinor)}</td>
+								{#if hasExpected}<td data-label={m.projects_col_difference()} class="cell--num" data-difference class:diff-off={line.differenceMinor !== null && line.differenceMinor !== 0}>{line.differenceMinor === null ? '—' : fmtMoney(line.differenceMinor)}</td>{/if}
 								{#if project.can.manage}
 									<td>
 										<form method="POST" action="?/removePurpose" use:submit>
@@ -84,6 +99,86 @@
 			<Empty icon="tag" title={m.projects_breakdown_empty()} />
 		{/if}
 	</section>
+
+	{#if hasExpected}
+		<section class="panel" aria-labelledby="check-heading" data-commitment-check>
+			<div class="panel__head"><Icon name="check" size={16} /><h2 id="check-heading">{m.projects_check_heading()}</h2></div>
+			<div class="panel__body">
+				<ul class="check-list">
+					{#each check as row (row.key)}
+						{#if row.line}
+							<li data-check={row.key} class:diff-off={row.line.differenceMinor !== 0}>
+								<strong>{row.label}</strong>:
+								{m.projects_check_line({ expected: fmtMoney(row.line.expectedMinor ?? 0), recorded: fmtMoney(row.line.recordedMinor) })}
+								{#if row.line.differenceMinor === 0}<span>{m.projects_check_match()}</span>{:else}<span>{m.projects_check_gap({ difference: fmtMoney(row.line.differenceMinor ?? 0) })}</span>{/if}
+							</li>
+						{/if}
+					{/each}
+				</ul>
+			</div>
+		</section>
+	{/if}
+
+	{#if project.can.manage || hasTicketFigures}
+		<section class="panel" aria-labelledby="ticketing-heading" data-ticketing-panel>
+			<div class="panel__head"><Icon name="tag" size={16} /><h2 id="ticketing-heading">{m.projects_ticketing_heading()}</h2></div>
+			<div class="panel__body">
+				{#if data.syncResult}<Notice tone="success">{m.projects_ticketing_synced_notice({ paid: data.syncResult.paidTicketCount, outs: data.syncResult.checkOutCount })}</Notice>{/if}
+				{#if data.figuresApplied}<Notice tone="success">{m.projects_ticketing_figures_notice()}</Notice>{/if}
+				<p data-synced-at>{project.syncedAt ? m.projects_ticketing_last_synced({ at: fmtMoment(project.syncedAt) }) : m.projects_ticketing_never_synced()}</p>
+				{#if !project.can.manage}
+					<dl class="kv" data-ticketing-readonly>
+						{#if project.pretixEventSlug}<dt>{m.projects_ticketing_event_slug()}</dt><dd>{project.pretixEventSlug}</dd>{/if}
+						{#if project.feePerTicketMinor !== null}<dt>{m.projects_ticketing_fee()}</dt><dd>{fmtMoney(project.feePerTicketMinor)}</dd>{/if}
+						{#if project.ticketsSold !== null}<dt>{m.projects_ticketing_tickets_sold()}</dt><dd>{project.ticketsSold}</dd>{/if}
+						{#if project.checkOuts !== null}<dt>{m.projects_ticketing_check_outs()}</dt><dd>{project.checkOuts}</dd>{/if}
+					</dl>
+				{:else}
+					<form method="POST" action="?/ticketing" class="form" use:submit use:unsavedGuard>
+						<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
+						<fieldset class="field">
+							<legend>{m.projects_ticketing_source()}</legend>
+							<label><input type="radio" name="source" value="pretix" bind:group={source} /> {m.projects_ticketing_source_pretix()}</label>
+							<label><input type="radio" name="source" value="manual" bind:group={source} /> {m.projects_ticketing_source_manual()}</label>
+						</fieldset>
+						{#if source === 'pretix'}
+							{#if !data.ticketing.connected}<Notice tone="warning">{m.projects_ticketing_no_connection()} <a href="/org/{slug}/settings/ticketing">{m.projects_ticketing_connect_link()}</a></Notice>{/if}
+							<div class="field"><Label for="pretix-event">{m.projects_ticketing_event_slug()}</Label><Input class="" id="pretix-event" name="pretix_event_slug" maxlength={100} value={project.pretixEventSlug ?? ''} /></div>
+							<div class="field">
+								<Label for="pretix-list">{m.projects_ticketing_checkin_list()}</Label>
+								{#if data.ticketing.checkinLists.length > 0}
+									<Select id="pretix-list" name="pretix_checkin_list_id" placeholder={m.projects_ticketing_choose_list()} items={data.ticketing.checkinLists.map((l) => ({ value: String(l.id), label: `${l.name} (#${l.id})` }))} bind:value={checkinListId} />
+								{:else}
+									<Input class="" id="pretix-list" name="pretix_checkin_list_id" type="number" min="1" inputmode="numeric" value={project.pretixCheckinListId ?? ''} />
+									{#if data.ticketing.checkinListsFailed}<p class="muted" data-lists-failed>{m.projects_ticketing_lists_failed()}</p>{/if}
+								{/if}
+							</div>
+						{:else}
+							<div class="field"><Label for="ticket-fee">{m.projects_ticketing_fee()}</Label><Input class="" id="ticket-fee" name="fee_per_ticket" inputmode="decimal" value={rupiah(project.feePerTicketMinor)} /></div>
+							<div class="field"><Label for="tickets-sold">{m.projects_ticketing_tickets_sold()}</Label><Input class="" id="tickets-sold" name="tickets_sold" type="number" min="0" value={project.ticketsSold ?? ''} /></div>
+							<div class="field"><Label for="check-outs">{m.projects_ticketing_check_outs()}</Label><Input class="" id="check-outs" name="check_outs" type="number" min="0" value={project.checkOuts ?? ''} /></div>
+						{/if}
+						<Button class="" type="submit" variant="default"><Icon name="check" size={16} />{m.projects_ticketing_save()}</Button>
+					</form>
+					<div class="ticket-actions">
+						{#if project.pretixEventSlug && project.pretixCheckinListId !== null}
+							<form method="POST" action="?/sync" use:submit>
+								<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
+								<Button class="" type="submit" variant="outline" disabled={!data.ticketing.connected}>{m.projects_ticketing_sync()}</Button>
+							</form>
+						{/if}
+						{#if project.feePerTicketMinor !== null && project.ticketsSold !== null}
+							<form method="POST" action="?/compute" use:submit>
+								<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
+								<Button class="" type="submit" variant="outline">{m.projects_ticketing_compute()}</Button>
+							</form>
+						{/if}
+					</div>
+					<p class="muted">{m.projects_ticketing_cash_help()}</p>
+				{/if}
+			</div>
+		</section>
+	{/if}
 
 	{#if project.can.manage}
 		<section class="panel" aria-labelledby="add-purpose-heading">
@@ -128,3 +223,9 @@
 		</section>
 	{/if}
 </OrgShell>
+
+<style>
+	.diff-off { color: var(--danger); font-weight: 600; }
+	.check-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+	.ticket-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+</style>

@@ -47,6 +47,8 @@ export interface ProjectPurposeLine {
 	differenceMinor: number | null;
 	expectedSource: ExpectedSource | null;
 	expectedAt: string | null;
+	/** Set on the two generated ticket purposes. */
+	ticketRole: 'collected' | 'refund' | null;
 }
 
 export interface ProjectDetail extends ProjectTotals {
@@ -102,9 +104,9 @@ export async function projectDetail(ctx: TxnCtx, id: number): Promise<ProjectDet
 	requireView(ctx);
 	const p = await projectRow(ctx.db, ctx.org.id, id);
 	if (!p) throw error(404, 'Project not found.');
-	const lines = await qAll<{ id: number; name: string; kind: 'income' | 'expense'; expected_minor: number | null; expected_source: ExpectedSource | null; expected_at: number | null; recorded: number }>(
+	const lines = await qAll<{ id: number; name: string; kind: 'income' | 'expense'; expected_minor: number | null; expected_source: ExpectedSource | null; expected_at: number | null; ticket_role: 'collected' | 'refund' | null; recorded: number }>(
 		ctx.db,
-		`SELECT p.id, p.name, p.kind, p.expected_minor, p.expected_source, p.expected_at, COALESCE(SUM(a.amount_minor), 0) AS recorded
+		`SELECT p.id, p.name, p.kind, p.expected_minor, p.expected_source, p.expected_at, p.ticket_role, COALESCE(SUM(a.amount_minor), 0) AS recorded
 		 FROM purposes p LEFT JOIN allocations a ON a.purpose_id = p.id
 		 WHERE p.project_id = ?1 AND p.org_id = ?2 GROUP BY p.id ORDER BY p.kind DESC, p.name COLLATE NOCASE, p.id`,
 		[id, ctx.org.id]
@@ -117,7 +119,8 @@ export async function projectDetail(ctx: TxnCtx, id: number): Promise<ProjectDet
 		expectedMinor: l.expected_minor,
 		differenceMinor: l.expected_minor === null ? null : l.recorded - l.expected_minor,
 		expectedSource: l.expected_source,
-		expectedAt: l.expected_at === null ? null : isoAt(l.expected_at)
+		expectedAt: l.expected_at === null ? null : isoAt(l.expected_at),
+		ticketRole: l.ticket_role
 	}));
 	const sum = (kind: string) => purposes.filter((l) => l.kind === kind).reduce((s, l) => s + l.recordedMinor, 0);
 	return {
@@ -214,7 +217,7 @@ export async function deleteProject(ctx: TxnCtx, id: number): Promise<void> {
 	requirePermission(ctx, 'ManageProjects');
 	if (!(await projectRow(ctx.db, ctx.org.id, id))) throw error(404, 'Project not found.');
 	await ctx.db.batch([
-		ctx.db.prepare('UPDATE purposes SET project_id = NULL WHERE project_id = ?1 AND org_id = ?2').bind(id, ctx.org.id),
+		ctx.db.prepare('UPDATE purposes SET project_id = NULL, ticket_role = NULL WHERE project_id = ?1 AND org_id = ?2').bind(id, ctx.org.id),
 		ctx.db.prepare('DELETE FROM projects WHERE id = ?1 AND org_id = ?2').bind(id, ctx.org.id),
 		committed(ctx.db, ctx.org.id, ctx.user.id, 'project.deleted', `project:${id}`)
 	]);
@@ -229,7 +232,7 @@ export async function setPurposeProject(ctx: TxnCtx, purposeId: number, projectI
 	if (purpose.project_id === projectId) return;
 	const mine = me(ctx);
 	await ctx.db.batch([
-		ctx.db.prepare('UPDATE purposes SET project_id = ?1 WHERE id = ?2 AND org_id = ?3').bind(projectId, purposeId, ctx.org.id),
+		ctx.db.prepare('UPDATE purposes SET project_id = ?1, ticket_role = NULL WHERE id = ?2 AND org_id = ?3').bind(projectId, purposeId, ctx.org.id),
 		ctx.db
 			.prepare('INSERT INTO purpose_audit (org_id,purpose_id,actor_membership_id,action,previous_status,new_status,details,created_at) VALUES (?1,?2,?3,?4,NULL,NULL,?5,?6)')
 			.bind(ctx.org.id, purposeId, mine.id, 'project_changed', JSON.stringify({ before: purpose.project_id, after: projectId }), nowMs()),
