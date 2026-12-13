@@ -770,5 +770,6 @@
 	"alloc_note_placeholder": "Why is responsibility changing?",
 	"alloc_handled_by": "Handled by {name}",
 	"alloc_responsible_names": "Responsible: {names}",
-	"alloc_no_responsible": "No responsible member"
+	"alloc_no_responsible": "No responsible member",
+	"roles_perm_needs_purposes": "Needs the Manage purposes permission"
 }

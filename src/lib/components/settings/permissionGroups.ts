@@ -14,7 +14,7 @@ const HINTS: Record<string, string> = {
 	ViewTransactions: 'Read transactions, receipts, and allocations (not needed for inventory-only roles)',
 	DocumentTransactions: 'Update notes, allocate to purposes, and upload supporting evidence',
 	ManagePurposes: 'Create purposes, edit their notes and set responsible members',
-	ManageProjects: 'Create projects, move purposes into them and connect ticketing (needs Manage purposes)',
+	ManageProjects: 'Create projects, move purposes into them and connect ticketing',
 	CommentTransactions: 'Post comments and @mentions on transactions',
 	ApproveTransactions: 'Review and approve submitted expenses (excluding own)',
 	ImportStatements: 'Upload Jago PDF statements and manage label routing',
@@ -26,6 +26,15 @@ const HINTS: Record<string, string> = {
 	ViewEmailHistory: 'Inspect delivery status and previews of sent emails',
 	SuppressNotifications: 'Suppress automated reminders on individual transactions'
 };
+
+/** Permissions that only work with another one (ADR 0015): the child is shown nested under its parent. */
+export const NESTED_UNDER: Record<string, string> = { ManageProjects: 'ManagePurposes' };
+
+/** True when a nested permission's parent is not granted, so its checkbox must be disabled. */
+export function isParentOff(granted: Record<string, boolean> | undefined, permId: string): boolean {
+	const parent = NESTED_UNDER[permId];
+	return parent !== undefined && !granted?.[parent];
+}
 
 const GROUPS: Array<{ key: PermissionGroup['key']; title: string; ids: string[] }> = [
 	{

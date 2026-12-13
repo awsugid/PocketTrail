@@ -770,5 +770,6 @@
 	"alloc_note_placeholder": "Kenapa penanggung jawabnya berubah?",
 	"alloc_handled_by": "Ditangani {name}",
 	"alloc_responsible_names": "Penanggung jawab: {names}",
-	"alloc_no_responsible": "Belum ada penanggung jawab"
+	"alloc_no_responsible": "Belum ada penanggung jawab",
+	"roles_perm_needs_purposes": "Butuh izin Kelola tujuan"
 }

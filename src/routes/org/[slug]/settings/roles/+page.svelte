@@ -9,7 +9,8 @@
 	import Notice from '#lib/components/Notice.svelte';
 	import OrgShell from '#lib/components/OrgShell.svelte';
 	import SettingsHeader from '#lib/components/settings/SettingsHeader.svelte';
-	import { groupPermissions } from '#lib/components/settings/permissionGroups.ts';
+	import { groupPermissions, isParentOff, NESTED_UNDER } from '#lib/components/settings/permissionGroups.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import { enhanced } from '#lib/controls.svelte.ts';
 	import { submit, unsavedGuard } from '#lib/forms.ts';
 	import type { PageData } from './$types';
@@ -265,6 +266,8 @@
 											for={checkId}
 											class="perm-row"
 											class:perm-row--changed={changed}
+											class:perm-row--nested={NESTED_UNDER[permission.id]}
+											class:perm-row--disabled={isParentOff(draft[selectedRole.id]?.granted, permission.id)}
 											data-changed={changed ? 'true' : undefined}
 										>
 											<span class="perm-row__text">
@@ -275,12 +278,16 @@
 												{#if permission.hint}
 													<span class="perm-row__hint">{permission.hint}</span>
 												{/if}
+												{#if NESTED_UNDER[permission.id]}
+													<span class="perm-nested__hint">{m.roles_perm_needs_purposes()}</span>
+												{/if}
 											</span>
 											<span class="perm-row__control">
 												<UiCheckbox
 													id={checkId}
 													name="perm:{selectedRole.id}"
 													value={permission.id}
+													disabled={isParentOff(draft[selectedRole.id]?.granted, permission.id)}
 													bind:checked={() => draft[selectedRole.id]!.granted[permission.id], (value) => setGranted(selectedRole.id, permission.id, value)}
 												/>
 											</span>
@@ -330,9 +337,10 @@
 										</tr>
 										{#each group.permissions as permission (permission.id)}
 											<tr>
-												<th scope="row">
+												<th scope="row" class:matrix-nested={NESTED_UNDER[permission.id]}>
 													<span class="matrix-perm-label">{permission.label}</span>
 													{#if permission.hint}<span class="cell__sub">{permission.hint}</span>{/if}
+													{#if NESTED_UNDER[permission.id]}<span class="perm-nested__hint">{m.roles_perm_needs_purposes()}</span>{/if}
 												</th>
 												{#each s.roles as role (role.id)}
 													{@const changed = isPermChanged(role.id, permission.id)}
@@ -340,6 +348,7 @@
 														<LabeledCheckbox
 															name="perm:{role.id}"
 															value={permission.id}
+															disabled={isParentOff(draft[role.id]?.granted, permission.id)}
 															bind:checked={() => draft[role.id]!.granted[permission.id], (value) => setGranted(role.id, permission.id, value)}
 														>
 															<span class="visually-hidden">{role.name}: {permission.label}</span>
@@ -418,16 +427,23 @@
 									<div class="new-role-group__list">
 										{#each group.permissions as permission (permission.id)}
 											{@const newId = `new-role-perm-${permission.id}`}
-											<label for={newId} class="perm-row perm-row--compact">
+											<label
+												for={newId}
+												class="perm-row perm-row--compact"
+												class:perm-row--nested={NESTED_UNDER[permission.id]}
+												class:perm-row--disabled={isParentOff(newRolePerms, permission.id)}
+											>
 												<span class="perm-row__text">
 													<strong>{permission.label}</strong>
 													{#if permission.hint}<span class="perm-row__hint">{permission.hint}</span>{/if}
+													{#if NESTED_UNDER[permission.id]}<span class="perm-nested__hint">{m.roles_perm_needs_purposes()}</span>{/if}
 												</span>
 												<span class="perm-row__control">
 													<UiCheckbox
 														id={newId}
 														name="perm"
 														value={permission.id}
+														disabled={isParentOff(newRolePerms, permission.id)}
 														checked={Boolean(newRolePerms[permission.id])}
 														onCheckedChange={(checked) => {
 															linkPermissions(newRolePerms, permission.id, Boolean(checked));
@@ -822,6 +838,52 @@
 		border-radius: var(--radius-control);
 		overflow: hidden;
 		background: var(--surface);
+	}
+
+	/* ADR 0015: a permission that needs another one is indented under it, with a connector line. */
+	.perm-row--nested {
+		position: relative;
+		padding-left: 40px;
+	}
+
+	.perm-row--nested::before {
+		content: '';
+		position: absolute;
+		left: 22px;
+		top: 0;
+		bottom: 0;
+		width: 2px;
+		background: var(--border-strong);
+	}
+
+	.perm-row--disabled {
+		cursor: not-allowed;
+		opacity: 0.55;
+	}
+
+	.perm-row--disabled:hover {
+		background: transparent;
+	}
+
+	.perm-nested__hint {
+		color: var(--text-secondary);
+		font-size: 12px;
+		line-height: 1.4;
+	}
+
+	.matrix-nested {
+		padding-left: 36px !important;
+		position: relative;
+	}
+
+	.matrix-nested::before {
+		content: '';
+		position: absolute;
+		left: 22px;
+		top: 0;
+		bottom: 0;
+		width: 2px;
+		background: var(--border-strong);
 	}
 
 	.perm-row--compact {

@@ -77,7 +77,7 @@
 			{#if purpose.responsibles.length > 0}
 				<span>{purpose.responsibles.map((member) => member.name).join(', ')}</span>
 			{/if}
-			<span data-purpose-project>{m.projects_label()}: {#if data.project}<a href="/org/{data.shell.org.slug}/projects/{data.project.id}">{data.project.name}</a>{:else}{m.projects_purpose_none()}{/if}</span>
+			<span data-purpose-project>{m.projects_label()}: {#if data.project}<a class="chip project-chip" href="/org/{data.shell.org.slug}/projects/{data.project.id}">{data.project.name}</a>{:else}{m.projects_purpose_none()}{/if}</span>
 		{/snippet}
 	</PageHead></div>
  <p class="linked-transactions">Linked transaction{purpose.allocations.length === 1 ? '' : 's'}: {#each purpose.allocations as allocation, index}{#if index > 0} · {/if}<a href={allocation.url}>{allocation.counterparty}</a>{:else}<span class="muted">None yet</span>{/each}</p>
@@ -302,6 +302,9 @@
 	.purpose-info dd { margin: 2px 0 0; }
 
 	.purpose-main { min-width: 0; }
+	.project-chip { min-height: 24px; padding: 0 8px; font-size: 12px; vertical-align: middle; }
+	.purpose-project { align-items: flex-end; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+	.purpose-project .field { display: grid; gap: 6px; min-width: min(100%, 260px); }
 	.purpose-tabs a { text-transform: capitalize; }
 	.purpose-info dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; }
 	.purpose-info dt, .purpose-info dd { margin: 0; }
