@@ -16,6 +16,8 @@ declare global {
 			email?: string;
 			/** Session CSRF token for the "Switch account" form. */
 			csrf?: string;
+			/** Set when a Pretix call failed, so the page can show a translated message. */
+			pretixKind?: 'unauthorized' | 'forbidden' | 'not_found' | 'rate_limited' | 'bad_response' | 'network';
 		}
 	}
 }

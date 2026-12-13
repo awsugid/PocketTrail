@@ -97,7 +97,7 @@ export const actions: Actions = {
 			const r = await syncProjectFromPretix(ctx, {}, id);
 			redirect(303, `/org/${ctx.org.slug}/projects/${id}?synced=1&paid=${r.paidTicketCount}&outs=${r.checkOutCount}`);
 		} catch (cause) {
-			if (isHttpError(cause) && (cause.status === 400 || cause.status === 502)) return fail(cause.status, { error: cause.body.message });
+			if (isHttpError(cause) && (cause.status === 400 || cause.status === 502)) return fail(cause.status, { error: cause.body.message, pretixKind: cause.body.pretixKind ?? null });
 			throw cause;
 		}
 	},

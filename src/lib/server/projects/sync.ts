@@ -94,7 +94,7 @@ export async function syncProjectFromPretix(ctx: TxnCtx, env: PretixSyncEnv, pro
 		positions = await client.paidPositions(project.pretix_event_slug);
 		exits = await client.exitPositionIds(project.pretix_event_slug, project.pretix_checkin_list_id);
 	} catch (cause) {
-		if (cause instanceof PretixError) throw error(cause.kind === 'network' || cause.kind === 'rate_limited' ? 502 : 400, cause.message);
+		if (cause instanceof PretixError) throw error(cause.kind === 'network' || cause.kind === 'rate_limited' ? 502 : 400, { message: cause.message, pretixKind: cause.kind });
 		throw cause;
 	}
 	const price = new Map(positions.map((p) => [p.id, p.priceMinor]));

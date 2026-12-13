@@ -703,6 +703,12 @@
 	"projects_ticketing_check_outs": "Check-outs",
 	"projects_ticketing_save": "Save ticket settings",
 	"projects_ticketing_sync": "Sync from Pretix",
+	"projects_ticketing_error_unauthorized": "Pretix rejected the API token. Save a valid token in the organization settings.",
+	"projects_ticketing_error_forbidden": "The Pretix API token is not allowed to open this organizer or event.",
+	"projects_ticketing_error_not_found": "Pretix could not find the organizer, event or check-in list. Check the slugs and the list.",
+	"projects_ticketing_error_rate_limited": "Pretix is rate limiting requests. Try again in a minute.",
+	"projects_ticketing_error_bad_response": "Pretix returned an unexpected response. Try again later.",
+	"projects_ticketing_error_network": "Could not reach Pretix. Check the base URL and try again.",
 	"projects_ticketing_compute": "Calculate",
 	"projects_ticketing_cash_help": "On-site cash: allocate the cash withdrawal to this project's purposes (refunds, spending, cash returned)."
 }

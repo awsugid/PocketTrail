@@ -688,6 +688,12 @@
 	"projects_ticketing_check_outs": "Check-out",
 	"projects_ticketing_save": "Simpan pengaturan tiket",
 	"projects_ticketing_sync": "Sinkron dari Pretix",
+	"projects_ticketing_error_unauthorized": "Token API ditolak Pretix. Simpan token yang valid di pengaturan organisasi.",
+	"projects_ticketing_error_forbidden": "Token API Pretix tidak punya izin untuk organizer atau event ini.",
+	"projects_ticketing_error_not_found": "Pretix nggak menemukan organizer, event, atau daftar check-in. Cek lagi slug dan daftarnya.",
+	"projects_ticketing_error_rate_limited": "Pretix lagi membatasi permintaan. Coba lagi satu menit lagi.",
+	"projects_ticketing_error_bad_response": "Pretix membalas dengan sesuatu yang nggak terduga. Coba lagi nanti.",
+	"projects_ticketing_error_network": "Pretix nggak bisa dihubungi. Cek URL dasarnya, lalu coba lagi.",
 	"projects_ticketing_compute": "Hitung",
 	"projects_ticketing_cash_help": "Uang tunai di lokasi: alokasikan penarikan tunai ke tujuan proyek ini (refund, belanja, uang kembali)."
 }

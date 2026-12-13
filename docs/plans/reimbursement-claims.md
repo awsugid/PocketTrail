@@ -594,7 +594,7 @@ Deviations from §3.9, each deliberate:
   as null, like the web page. A claimant's `claim` never carries the owning organization's id or the purpose.
 - **Claim tools take no `org` argument** (`orgParam: false` in the contract) and are **user-wide only**
   (`userWide: true`): a legacy org-bound grant or static credential never sees them (ADR 0005).
-- **Scopes requested by default:** the 401 challenge asks for all seven scopes (five finance + `claims:read`, `claims:write`); `scopes_supported` lists all seven. Existing grants keep their consented scopes until reconnect.
+- **Scopes requested by default:** the 401 challenge asks for all nine scopes (five finance + `claims:read`, `claims:write` + `projects:read`, `projects:write`); `scopes_supported` lists all nine. Existing grants keep their consented scopes until reconnect.
 - **No per-grant rate limit** on `submit_claim` (§3.9 floated one): consent plus the 10-open-claims cap only.
 - **Request size:** `/mcp` accepts up to ~7 MB bodies for connections with `claims:write` (base64 receipt);
   everyone else keeps 16 KB. Receipts are decoded and validated with the claim file helpers (`validateClaimUpload`).

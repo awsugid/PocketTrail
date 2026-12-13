@@ -1,4 +1,16 @@
 <script lang="ts">
+	const pretixErrors = {
+		unauthorized: () => m.projects_ticketing_error_unauthorized(),
+		forbidden: () => m.projects_ticketing_error_forbidden(),
+		not_found: () => m.projects_ticketing_error_not_found(),
+		rate_limited: () => m.projects_ticketing_error_rate_limited(),
+		bad_response: () => m.projects_ticketing_error_bad_response(),
+		network: () => m.projects_ticketing_error_network()
+	} as const;
+	function pretixError(f: object): string | null {
+		const kind = 'pretixKind' in f ? (f.pretixKind as keyof typeof pretixErrors | null) : null;
+		return kind && kind in pretixErrors ? pretixErrors[kind]() : null;
+	}
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -56,7 +68,7 @@
 	<PageHead title={project.name} icon="folder" back={{ href: `/org/${slug}/projects`, label: m.projects_title() }}>
 		{#snippet meta()}<span data-project-dates>{dates}</span>{/snippet}
 	</PageHead>
-	{#if form && 'error' in form && form.error}<Notice tone="danger">{form.error}</Notice>{/if}
+	{#if form && 'error' in form && form.error}<Notice tone="danger">{pretixError(form) ?? form.error}</Notice>{/if}
 	{#if data.saved}<Notice tone="success">{m.projects_saved()}</Notice>{/if}
 	{#if data.moved !== null}<Notice tone="success">{m.projects_moved_notice({ moved: Number(data.moved), skipped: Number(data.skipped ?? 0) })}</Notice>{/if}
 
