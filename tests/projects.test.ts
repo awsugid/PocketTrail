@@ -1,5 +1,6 @@
 // Projects S1: permission dependency, migration grants, project service (totals, moves, access)
 // and the ticketing token envelope, against the real migrations via the SQLite D1 shim.
+import { readTicketingToken } from '../src/lib/server/projects/ticketing';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -9,7 +10,7 @@ import { normalizePermissions, parseRolePermissions, type Permission } from '../
 import { permissionBundle } from '../src/lib/server/settings';
 import {
 	createProject, deleteProject, listProjects, projectDetail, removeTicketingConnection, saveTicketingConnection,
-	setPurposeExpected, setPurposeProject, ticketingConnection, readTicketingToken, encryptToken, decryptToken, updateProject
+	setPurposeExpected, setPurposeProject, ticketingConnection, encryptToken, decryptToken, updateProject
 } from '../src/lib/server/projects';
 import type { TxnCtx } from '../src/lib/server/txns';
 
@@ -82,7 +83,20 @@ describe('migration grants', () => {
 		insert.run('roles', '["ViewTransactions","ManageRoles"]');
 		insert.run('view', '["ViewTransactions"]');
 		insert.run('already', '["ViewTransactions","DocumentTransactions","ManagePurposes"]');
+		const tpl = sqlite.prepare('INSERT INTO role_templates (name,permissions) VALUES (?,?)');
+		tpl.run('Documenter', '["ViewTransactions","DocumentTransactions"]');
+		tpl.run('Admin', '["ViewTransactions","ManageRoles"]');
+		tpl.run('Viewer', '["ViewTransactions"]');
 		for (const f of files.filter((n) => n >= '0031')) sqlite.exec(readFileSync(new URL(f, dir), 'utf8'));
+		// Re-running the template migration changes nothing (idempotent).
+		sqlite.exec(readFileSync(new URL('0033_role_template_projects.sql', dir), 'utf8'));
+		// A new organization stamped from the templates (platform.ts) gets the grants.
+		sqlite.exec("INSERT INTO organizations (id, slug, name, created_at) VALUES (2,'b','B',0)");
+		sqlite.exec('INSERT INTO roles(org_id,name,permissions) SELECT 2,name,permissions FROM role_templates');
+		const stamped = (name: string) => JSON.parse((sqlite.prepare('SELECT permissions FROM roles WHERE org_id=2 AND name=?').get(name) as { permissions: string }).permissions) as string[];
+		expect(stamped('Documenter')).toEqual(['ViewTransactions', 'DocumentTransactions', 'ManagePurposes']);
+		expect(stamped('Admin')).toEqual(['ViewTransactions', 'ManageRoles', 'ManagePurposes', 'ManageProjects']);
+		expect(stamped('Viewer')).toEqual(['ViewTransactions']);
 		const perms = (name: string) => JSON.parse((sqlite.prepare('SELECT permissions FROM roles WHERE name=?').get(name) as { permissions: string }).permissions) as string[];
 		expect(perms('doc')).toContain('ManagePurposes');
 		expect(perms('doc')).not.toContain('ManageProjects');
@@ -174,7 +188,26 @@ describe('project access', () => {
 	});
 });
 
+async function setup0() {
+	const w = world();
+	await saveTicketingConnection(w.ctx, { baseUrl: 'https://tickets.example.org', organizerSlug: 'ug-jkt', token: TOKEN });
+	return w;
+}
+
 describe('ticketing token', () => {
+	it('needs a new token when the base URL or organizer changes, leaving the stored one untouched', async () => {
+		const w = await setup0();
+		const before = (w.sqlite.prepare('SELECT * FROM org_ticketing_connections').get()) as Record<string, unknown>;
+		for (const input of [{ baseUrl: 'https://evil.example.net', organizerSlug: 'ug-jkt' }, { baseUrl: 'https://tickets.example.org', organizerSlug: 'other' }, { baseUrl: 'https://evil.example.net', organizerSlug: 'ug-jkt', token: '   ' }]) {
+			const err = await saveTicketingConnection(w.ctx, input).catch((e) => e);
+			expect(isHttpError(err) && err.status).toBe(400);
+			expect(err.body.pretixKind).toBe('token_required_changed');
+		}
+		expect(w.sqlite.prepare('SELECT * FROM org_ticketing_connections').get()).toEqual(before);
+		expect((await readTicketingToken(w.ctx))).toMatchObject({ baseUrl: 'https://tickets.example.org', token: TOKEN });
+		await saveTicketingConnection(w.ctx, { baseUrl: 'https://evil.example.net', organizerSlug: 'ug-jkt', token: 'new-token' });
+		expect((await readTicketingToken(w.ctx))?.token).toBe('new-token');
+	});
 	it('round-trips through AES-GCM with fresh IVs and fails on tamper or wrong key', async () => {
 		const a = await encryptToken(SECRET, TOKEN);
 		const b = await encryptToken(SECRET, TOKEN);
@@ -197,8 +230,8 @@ describe('ticketing token', () => {
 		expect(audit).not.toContain(TOKEN);
 		expect(audit).not.toContain(stored.token_encrypted);
 		expect((await readTicketingToken(w.ctx))?.token).toBe(TOKEN);
-		// Editing the URL without a token keeps the stored one.
-		await saveTicketingConnection(w.ctx, { baseUrl: 'https://t2.example.org', organizerSlug: 'ug-jkt' });
+		// A blank token keeps the stored one only while the destination is unchanged.
+		await saveTicketingConnection(w.ctx, { baseUrl: 'https://tickets.example.org', organizerSlug: 'ug-jkt' });
 		expect((await readTicketingToken(w.ctx))?.token).toBe(TOKEN);
 		await removeTicketingConnection(w.ctx);
 		expect(await ticketingConnection(w.ctx)).toBeNull();

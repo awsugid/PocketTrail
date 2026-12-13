@@ -148,8 +148,9 @@ accessible organization allows it. They work for legacy org-bound grants too, wi
 
 **Never exposed.** The Pretix token (and the connection itself) is web-only (ADR 0014): no tool reads or sets it, and it is
 in no output or audit row. "Create project from tag" is web-only too. Project names and notes are untrusted data.
-Writes are attributed to AI (`audit_events` actions `ai.mcp.project_create`, `ai.mcp.project_update`,
-`ai.mcp.purpose_project`, `ai.mcp.purpose_create`, `ai.mcp.project_sync`, beside the service's own audit rows).
+Writes are attributed to AI like the transaction writes: the service's own audit row (`project.created`, `project.updated`,
+`project.purpose_moved`, `purpose.created`, `project.ticket_synced`, `project.ticket_figures_set`) carries `actor_type = 'AI'`,
+`actor_id` NULL and the delegated user and client. There is no separate `ai.mcp.project_*` row.
 
 ## Breaking changes to output field names
 

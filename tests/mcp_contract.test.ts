@@ -293,8 +293,10 @@ describe('project tools (multi-organization connection)', () => {
 		expect(synced2.purposes.filter((l: any) => l.expectedMinor !== null).map((l: any) => [l.kind, l.expectedMinor, l.expectedSource, l.ticketRole]).sort()).toEqual([['expense', 2500000, 'manual', 'refund'], ['income', 7500000, 'manual', 'collected']]);
 		for (const payload of [created, updated, purpose, plain, moved, removed, synced]) expectNamingRules(payload);
 		// Every write is attributed to AI on the client's behalf.
-		expect((await db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE action LIKE 'ai.mcp.project_%' OR action LIKE 'ai.mcp.purpose_%'").first<{ n: number }>())!.n).toBe(7);
-		expect(await db.prepare("SELECT actor_type,delegated_user_id,client_id,actor_id FROM audit_events WHERE action='ai.mcp.project_create'").first()).toEqual({ actor_type: 'AI', delegated_user_id: 'u', client_id: 'AI', actor_id: null });
+		expect((await db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE action LIKE 'ai.mcp.project_%' OR action LIKE 'ai.mcp.purpose_%'").first<{ n: number }>())!.n).toBe(0);
+		const rows = (await db.prepare("SELECT action,actor_type,delegated_user_id,client_id,actor_id FROM audit_events WHERE action LIKE 'project.%' OR action LIKE 'purpose.%'").all<any>()).results;
+		expect(rows.map((r) => r.action).sort()).toEqual(['project.created', 'project.purpose_moved', 'project.purpose_moved', 'project.purpose_moved', 'project.ticket_figures_set', 'project.updated', 'purpose.created', 'purpose.created']);
+		for (const r of rows) expect(r).toMatchObject({ actor_type: 'AI', delegated_user_id: 'u', client_id: 'AI', actor_id: null });
 	});
 
 	it('syncs from Pretix when the project has an event and check-in list; the token never reaches any output', async () => {
@@ -308,6 +310,7 @@ describe('project tools (multi-organization connection)', () => {
 		globalThis.fetch = (async (input: any, init?: any) => {
 			const url = String(input?.url ?? input);
 			seen.push(`${url}|${new Headers(init?.headers).get('authorization')}`);
+			if (/\/events\/retreat-2026\/$/.test(url)) return new Response(JSON.stringify({ currency: 'IDR' }));
 			if (url.includes('orderpositions')) return page([{ id: 11, price: '50000.00', order: 'A' }, { id: 12, price: '50000.00', order: 'B' }]);
 			if (url.includes('checkins')) return page([{ position: 11, type: 'exit', successful: true, auto_checked_in: false }]);
 			return new Response('{}', { status: 404 });
@@ -320,6 +323,7 @@ describe('project tools (multi-organization connection)', () => {
 			expect(seen.every((entry) => entry.endsWith(`|Token ${secret}`))).toBe(true);
 			const detail = await callValid(c, 'project_details', { id: 1 });
 			expect(detail.data.ticketing).toMatchObject({ source: 'pretix', pretixEventSlug: 'retreat-2026', pretixCheckinListId: 7, syncedAt: expect.stringMatching(ISO) });
+			expect(await db.prepare("SELECT actor_type,actor_id,delegated_user_id FROM audit_events WHERE action='project.ticket_synced'").first()).toEqual({ actor_type: 'AI', actor_id: null, delegated_user_id: 'u' });
 			expectNamingRules(synced); expectNamingRules(detail.data);
 			// The token is in no tool result and no audit row.
 			for (const text of [JSON.stringify(synced), JSON.stringify(detail), JSON.stringify(await callValid(c, 'list_projects'))]) expect(text).not.toContain(secret);

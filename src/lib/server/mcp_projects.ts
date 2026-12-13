@@ -4,7 +4,8 @@
 // Writes need the organization permission on top of the scope (ManageProjects; create_purpose: ManagePurposes, and
 // ManageProjects when it also sets a project). The Pretix token never appears in input or output.
 import { error, isRedirect, type RequestEvent } from '@sveltejs/kit';
-import { qOne, exec, nowMs } from './db';
+import { qOne } from './db';
+import { committedBy } from './audit';
 import { orgArg, orgRef, recordOrg, selectOrgs } from './mcp_orgs';
 import { toolByName } from './mcp_contract';
 import type { Credential } from './mcp';
@@ -56,8 +57,10 @@ function creationOrg(orgs: TxnCtx[], args: Record<string, unknown>, permission: 
 	return allowed[0]!;
 }
 
-async function aiAudit(ctx: TxnCtx, c: Credential, action: string, target: string) {
-	await exec(ctx.db, `INSERT INTO audit_events(actor_id,org_id,action,target,outcome,created_at,actor_type,delegated_user_id,client_id) VALUES(NULL,?1,?2,?3,'committed',?4,'AI',?5,?6)`, [ctx.org.id, action, target, nowMs(), c.userId ?? null, c.clientId]);
+/** Marks the context as an AI delegation so the services attribute their one audit row to the AI on the member's behalf. */
+function delegate(ctx: TxnCtx, c: Credential, scope: string): TxnCtx {
+	ctx.delegation = { clientId: c.clientId, grantId: c.grantId!, scope, tokenHash: c.tokenHash };
+	return ctx;
 }
 const result = (ctx: TxnCtx, extra: Record<string, unknown>) => ({ actorType: 'AI', onBehalfOf: ctx.user.name, org: orgRef(ctx), ...extra });
 
@@ -95,10 +98,9 @@ export async function mcpProjects(event: RequestEvent, c: Credential, orgs: TxnC
 	// ---- writes
 	if (name === 'create_project') {
 		only(args, PROJECT_KEYS);
-		const ctx = creationOrg(orgs, args, 'ManageProjects');
+		const ctx = delegate(creationOrg(orgs, args, 'ManageProjects'), c, tool.scope!);
 		const fields = projectFields(args);
 		const projectId = await createProject(ctx, { ...fields, name: fields.name ?? '' });
-		await aiAudit(ctx, c, 'ai.mcp.project_create', `project:${projectId}`);
 		return { payload: result(ctx, { projectId }), touched: [ctx] };
 	}
 	if (name === 'update_project') {
@@ -106,11 +108,11 @@ export async function mcpProjects(event: RequestEvent, c: Credential, orgs: TxnC
 		const projectId = id(args, 'id', 'project');
 		const ctx = await recordOrg(selectOrgs(orgs, orgArg(args)), 'projects', projectId);
 		if (!ctx) throw error(404, 'Project not found.');
+		delegate(ctx, c, tool.scope!);
 		if (!ctx.can('ManageProjects')) throw error(403, 'Delegated scope or member permission denied.');
 		const current = await projectDetail(ctx, projectId);
 		const base: ProjectInput = { name: current.name, startDate: current.startDate, endDate: current.endDate, notes: current.notes, pretixEventSlug: current.pretixEventSlug, pretixCheckinListId: current.pretixCheckinListId, feePerTicketMinor: current.feePerTicketMinor, ticketsSold: current.ticketsSold, checkOuts: current.checkOuts };
 		await updateProject(ctx, projectId, { ...base, ...projectFields(args) });
-		await aiAudit(ctx, c, 'ai.mcp.project_update', `project:${projectId}`);
 		return { payload: result(ctx, { projectId }), touched: [ctx] };
 	}
 	if (name === 'set_purpose_project') {
@@ -120,8 +122,8 @@ export async function mcpProjects(event: RequestEvent, c: Credential, orgs: TxnC
 		const projectId = args.project_id === null ? null : id(args, 'project_id', 'project');
 		const ctx = await recordOrg(selectOrgs(orgs, orgArg(args)), 'purposes', purposeId);
 		if (!ctx) throw error(404, 'Purpose not found.');
+		delegate(ctx, c, tool.scope!);
 		await setPurposeProject(ctx, purposeId, projectId);
-		await aiAudit(ctx, c, 'ai.mcp.purpose_project', `purpose:${purposeId}`);
 		return { payload: result(ctx, { purposeId, projectId }), touched: [ctx] };
 	}
 	if (name === 'create_purpose') {
@@ -129,7 +131,7 @@ export async function mcpProjects(event: RequestEvent, c: Credential, orgs: TxnC
 		if (typeof args.name !== 'string') throw error(400, 'name must be a string.');
 		if (args.kind !== 'income' && args.kind !== 'expense') throw error(400, 'kind must be income or expense.');
 		const projectId = args.project_id === undefined ? null : id(args, 'project_id', 'project');
-		const ctx = creationOrg(orgs, args, 'ManagePurposes');
+		const ctx = delegate(creationOrg(orgs, args, 'ManagePurposes'), c, tool.scope!);
 		if (projectId !== null) {
 			if (!ctx.can('ManageProjects')) throw error(403, 'Delegated scope or member permission denied.');
 			if (!(await qOne(ctx.db, 'SELECT 1 AS ok FROM projects WHERE id=?1 AND org_id=?2', [projectId, ctx.org.id]))) throw error(400, 'Choose a project of this organization.');
@@ -142,7 +144,8 @@ export async function mcpProjects(event: RequestEvent, c: Credential, orgs: TxnC
 		const row = await qOne<{ id: number }>(ctx.db, 'SELECT id FROM purposes WHERE org_id=?1 AND kind=?2 AND lower(name)=lower(?3)', [ctx.org.id, args.kind, args.name.trim()]);
 		if (!row) throw error(409, 'The purpose was not recorded.');
 		if (projectId !== null) await setPurposeProject(ctx, row.id, projectId);
-		await aiAudit(ctx, c, 'ai.mcp.purpose_create', `purpose:${row.id}`);
+		// createPurpose records the member's own audit trail; this is the single AI-attributed row.
+		await committedBy(ctx, 'purpose.created', `purpose:${row.id}`).run();
 		return { payload: result(ctx, { purposeId: row.id, projectId }), touched: [ctx] };
 	}
 	// sync_project_ticketing
@@ -150,6 +153,7 @@ export async function mcpProjects(event: RequestEvent, c: Credential, orgs: TxnC
 	const projectId = id(args, 'id', 'project');
 	const ctx = await recordOrg(selectOrgs(orgs, orgArg(args)), 'projects', projectId);
 	if (!ctx) throw error(404, 'Project not found.');
+	delegate(ctx, c, tool.scope!);
 	if (!ctx.can('ManageProjects')) throw error(403, 'Delegated scope or member permission denied.');
 	const p = await projectDetail(ctx, projectId);
 	let figures: Record<string, unknown>;
@@ -160,6 +164,5 @@ export async function mcpProjects(event: RequestEvent, c: Credential, orgs: TxnC
 		const r = await applyManualTicketFigures(ctx, projectId);
 		figures = { source: 'manual', collectedMinor: r.collectedMinor, refundOwedMinor: r.refundOwedMinor, paidTicketCount: null, checkOutCount: null, syncedAt: null };
 	}
-	await aiAudit(ctx, c, 'ai.mcp.project_sync', `project:${projectId}`);
 	return { payload: result(ctx, { projectId, ...figures }), touched: [ctx] };
 }

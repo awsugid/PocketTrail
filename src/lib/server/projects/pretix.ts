@@ -1,7 +1,7 @@
 // Minimal Pretix REST client (ADR 0014). Token is sent only in the Authorization header and never
 // appears in errors or logs. `fetchImpl` is injectable for tests.
 
-export type PretixErrorKind = 'unauthorized' | 'forbidden' | 'not_found' | 'rate_limited' | 'bad_response' | 'network';
+export type PretixErrorKind = 'unauthorized' | 'forbidden' | 'not_found' | 'rate_limited' | 'bad_response' | 'network' | 'currency';
 
 export class PretixError extends Error {
 	constructor(readonly kind: PretixErrorKind, message: string, readonly status: number | null = null) {
@@ -18,6 +18,12 @@ export interface PretixClientConfig {
 	/** Cap on a single Retry-After wait; default 10 s. */
 	maxRetryWaitMs?: number;
 	sleep?: (ms: number) => Promise<void>;
+	/** Per-request timeout; default 10 s. A timeout surfaces as a `network` error. */
+	timeoutMs?: number;
+	/** Overall budget for one client operation across pages and retries; default 45 s. */
+	deadlineMs?: number;
+	/** Page cap for one listing; default 500 pages (25 000 rows at 50 per page). */
+	maxPages?: number;
 }
 
 export interface PretixPosition { id: number; priceMinor: number }
@@ -43,18 +49,29 @@ export function pretixClient(cfg: PretixClientConfig) {
 	const sleep = cfg.sleep ?? defaultSleep;
 	const base = cfg.baseUrl.replace(/\/+$/, '');
 	const origin = new URL(base).origin;
+	const timeoutMs = cfg.timeoutMs ?? 10_000;
+	const deadlineMs = cfg.deadlineMs ?? 45_000;
+	const maxPages = cfg.maxPages ?? 500;
+	// Reset at the start of each public operation; checked before every request.
+	let deadline = Date.now() + deadlineMs;
+	const startOperation = () => { deadline = Date.now() + deadlineMs; };
 
-	async function get<T>(url: string): Promise<Page<T>> {
+	async function get<T>(url: string): Promise<T> {
 		for (let attempt = 0; ; attempt += 1) {
+			if (Date.now() > deadline) throw new PretixError('network', 'Pretix took too long to answer. Try again later.');
 			let res: Response;
 			try {
-				res = await doFetch(url, { headers: { Authorization: `Token ${cfg.token}`, Accept: 'application/json' } });
+				// `redirect: manual`: a redirect would re-send the token to wherever it points.
+				res = await doFetch(url, { headers: { Authorization: `Token ${cfg.token}`, Accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) });
 			} catch {
 				throw new PretixError('network', 'Could not reach Pretix. Check the base URL and try again.');
 			}
+			if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) {
+				throw new PretixError('bad_response', 'Pretix redirected the request. Use the final base URL (https) in the organization settings.', res.status || null);
+			}
 			if (res.ok) {
 				try {
-					return (await res.json()) as Page<T>;
+					return (await res.json()) as T;
 				} catch {
 					throw new PretixError('bad_response', 'Pretix returned a response that is not valid JSON.');
 				}
@@ -77,8 +94,11 @@ export function pretixClient(cfg: PretixClientConfig) {
 		for (const [k, v] of Object.entries(query)) first.searchParams.set(k, v);
 		let url: string | null = first.toString();
 		const out: T[] = [];
-		for (let pages = 0; url && pages < 2000; pages += 1) {
-			const page: Page<T> = await get<T>(url);
+		let pages = 0;
+		while (url) {
+			if (pages >= maxPages) throw new PretixError('bad_response', 'Pretix returned too many pages to sync.');
+			pages += 1;
+			const page: Page<T> = await get<Page<T>>(url);
 			out.push(...(page.results ?? []));
 			// Never follow `next` off the configured host: the token would leak.
 			url = page.next ? new URL(page.next, url).toString() : null;
@@ -90,19 +110,29 @@ export function pretixClient(cfg: PretixClientConfig) {
 	const eventPath = (event: string) => `/api/v1/organizers/${segment(cfg.organizerSlug)}/events/${segment(event)}`;
 
 	return {
+		/** The event's currency code, for the IDR check before amounts are stored as IDR minor units. */
+		async eventCurrency(event: string): Promise<string> {
+			startOperation();
+			const ev = await get<{ currency?: unknown }>(`${base}${eventPath(event)}/`);
+			if (typeof ev.currency !== 'string') throw new PretixError('bad_response', 'Pretix did not return the event currency.');
+			return ev.currency;
+		},
 		/** Positions of paid orders (canceled and pending excluded), with price in minor units. */
 		async paidPositions(event: string): Promise<PretixPosition[]> {
+			startOperation();
 			const rows = await all<{ id: number; price: unknown }>(`${eventPath(event)}/orderpositions/`, { order__status: 'p', page_size: '50' });
 			return rows.map((r) => ({ id: r.id, priceMinor: priceToMinor(r.price) }));
 		},
 		/** Distinct position ids with a successful, manual exit check-in on a list. */
 		async exitPositionIds(event: string, listId: number): Promise<number[]> {
+			startOperation();
 			const rows = await all<{ position: number; auto_checked_in?: boolean; type?: string }>(`${eventPath(event)}/checkins/`, {
 				type: 'exit', successful: 'true', list: String(listId), auto_checked_in: 'false', page_size: '50'
 			});
 			return [...new Set(rows.filter((r) => r.auto_checked_in !== true && (r.type === undefined || r.type === 'exit')).map((r) => r.position))];
 		},
 		async checkinLists(event: string): Promise<PretixCheckinList[]> {
+			startOperation();
 			const rows = await all<{ id: number; name: string }>(`${eventPath(event)}/checkinlists/`, { page_size: '50' });
 			return rows.map((r) => ({ id: r.id, name: r.name }));
 		}

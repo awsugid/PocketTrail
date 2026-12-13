@@ -671,6 +671,8 @@
 	"ticketing_token_replace": "Replace token",
 	"ticketing_token_new_placeholder": "New token",
 	"ticketing_token_hint": "Create it in Pretix under your team's API tokens.",
+	"ticketing_error_token_required": "Enter the Pretix API token.",
+	"ticketing_error_token_required_changed": "You changed the base URL or organizer, so enter the API token again. The old token is not reused for a new address.",
 	"ticketing_save": "Save connection",
 	"ticketing_updated": "Last updated {at}",
 	"ticketing_remove": "Remove connection",
@@ -709,6 +711,7 @@
 	"projects_ticketing_error_rate_limited": "Pretix is rate limiting requests. Try again in a minute.",
 	"projects_ticketing_error_bad_response": "Pretix returned an unexpected response. Try again later.",
 	"projects_ticketing_error_network": "Could not reach Pretix. Check the base URL and try again.",
+	"projects_ticketing_error_currency": "This Pretix event is not in rupiah (IDR). Sync only supports IDR events; enter the figures by hand.",
 	"projects_ticketing_compute": "Calculate",
 	"projects_ticketing_cash_help": "On-site cash: allocate the cash withdrawal to this project's purposes (refunds, spending, cash returned)."
 }

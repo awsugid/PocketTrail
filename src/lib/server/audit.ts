@@ -96,6 +96,21 @@ export function committed(
 		.bind(actor, org, action, target, nowMs());
 }
 
+/** Committed row for an acting member: attributed to the human, or, for an MCP delegation, to the AI
+ * on their behalf (actor_id NULL, actor_type 'AI', delegated user and client), like the transaction writes. */
+export function committedBy(
+	ctx: { db: D1Database; org: { id: number }; user: { id: string }; delegation?: { clientId: string } },
+	action: string,
+	target: string
+): D1PreparedStatement {
+	if (!ctx.delegation) return committed(ctx.db, ctx.org.id, ctx.user.id, action, target);
+	return ctx.db
+		.prepare(
+			"INSERT INTO audit_events(actor_id,org_id,action,target,outcome,created_at,actor_type,delegated_user_id,client_id) VALUES(NULL,?1,?2,?3,'committed',?4,'AI',?5,?6)"
+		)
+		.bind(ctx.org.id, action, target, nowMs(), ctx.user.id, ctx.delegation.clientId);
+}
+
 /** Change-gated variant for single-statement UPDATE/DELETE mutations: the
  * audit row is written only when the immediately preceding statement in the
  * same batch matched a row (changes() = 1). */

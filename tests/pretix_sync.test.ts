@@ -27,12 +27,13 @@ function world(granted: Permission[] = ['ViewTransactions', 'ManagePurposes', 'M
 	return { db, sqlite, ctx };
 }
 
-interface Data { positions: { id: number; price: string }[]; checkins: { position: number; auto_checked_in: boolean }[] }
+interface Data { currency?: string; positions: { id: number; price: string }[]; checkins: { position: number; auto_checked_in: boolean }[] }
 function fakeFetch(data: Data, seen: string[] = []): typeof fetch {
 	return (async (input: RequestInfo | URL, init?: RequestInit) => {
 		const url = new URL(String(input));
 		seen.push(`${url.pathname}?${url.searchParams}`);
 		expect((init?.headers as Record<string, string>).Authorization).toBe(`Token ${TOKEN}`);
+		if (url.pathname.endsWith('/events/ev/')) return new Response(JSON.stringify({ currency: data.currency ?? 'IDR' }), { status: 200 });
 		const rows = url.pathname.endsWith('/orderpositions/') ? data.positions : data.checkins;
 		const size = 2; // small pages to exercise `next`
 		const page = Number(url.searchParams.get('p') ?? '1');
@@ -176,6 +177,38 @@ describe('client errors', () => {
 	it('maps 403 and 404', async () => {
 		await expect(cfg((async () => new Response('', { status: 403 })) as typeof fetch).paidPositions('e')).rejects.toMatchObject({ kind: 'forbidden' });
 		await expect(cfg((async () => new Response('', { status: 404 })) as typeof fetch).paidPositions('e')).rejects.toMatchObject({ kind: 'not_found' });
+	});
+});
+
+describe('fetch hardening', () => {
+	const cfg = (f: typeof fetch, extra = {}) => pretixClient({ baseUrl: BASE, organizerSlug: 'o', token: TOKEN, fetchImpl: f, sleep: async () => {}, ...extra });
+	it('does not follow redirects and never re-sends the token', async () => {
+		const seen: { redirect?: string }[] = [];
+		const redirecting = (async (_u: unknown, init?: RequestInit) => {
+			seen.push({ redirect: init?.redirect });
+			return new Response(null, { status: 302, headers: { Location: 'https://evil.example/x' } });
+		}) as typeof fetch;
+		await expect(cfg(redirecting).checkinLists('e')).rejects.toMatchObject({ kind: 'bad_response' });
+		expect(seen).toEqual([{ redirect: 'manual' }]);
+	});
+	it('a request that outlives the timeout is a network error', async () => {
+		const hanging = ((_u: unknown, init?: RequestInit) => new Promise((_r, reject) => init!.signal!.addEventListener('abort', () => reject(new Error('aborted'))))) as typeof fetch;
+		await expect(cfg(hanging, { timeoutMs: 20 }).checkinLists('e')).rejects.toMatchObject({ kind: 'network' });
+	});
+	it('stops at the page cap and at the overall deadline', async () => {
+		const endless = (async (u: RequestInfo | URL) => new Response(JSON.stringify({ next: String(u), results: [] }))) as typeof fetch;
+		await expect(cfg(endless, { maxPages: 3 }).checkinLists('e')).rejects.toMatchObject({ kind: 'bad_response' });
+		await expect(cfg(endless, { deadlineMs: -1 }).checkinLists('e')).rejects.toMatchObject({ kind: 'network' });
+	});
+});
+
+describe('currency', () => {
+	it('refuses a non-IDR event before storing anything', async () => {
+		const w = await setup({ ...DATA, currency: 'EUR' });
+		const err = await syncProjectFromPretix(w.ctx, { fetch: w.fetch }, w.id).catch((e) => e);
+		expect(isHttpError(err) && err.status).toBe(400);
+		expect(err.body.pretixKind).toBe('currency');
+		expect(expected(w)).toEqual([]);
 	});
 });
 

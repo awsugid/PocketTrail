@@ -5,7 +5,8 @@
 		not_found: () => m.projects_ticketing_error_not_found(),
 		rate_limited: () => m.projects_ticketing_error_rate_limited(),
 		bad_response: () => m.projects_ticketing_error_bad_response(),
-		network: () => m.projects_ticketing_error_network()
+		network: () => m.projects_ticketing_error_network(),
+		currency: () => m.projects_ticketing_error_currency()
 	} as const;
 	function pretixError(f: object): string | null {
 		const kind = 'pretixKind' in f ? (f.pretixKind as keyof typeof pretixErrors | null) : null;

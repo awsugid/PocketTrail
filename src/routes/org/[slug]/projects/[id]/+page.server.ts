@@ -1,6 +1,6 @@
 import { fail, isHttpError, redirect } from '@sveltejs/kit';
 import { requireOrg, actionForm, numericPathId, txnShell } from '#lib/server/txns.ts';
-import { applyManualTicketFigures, deleteProject, pretixClient, projectDetail, readTicketingToken, setPurposeProject, syncProjectFromPretix, ticketingConnection, updateProject } from '#lib/server/projects.ts';
+import { applyManualTicketFigures, deleteProject, listCheckinLists, projectDetail, setPurposeProject, syncProjectFromPretix, ticketingConnection, updateProject } from '#lib/server/projects.ts';
 import { parseRupiah } from '#lib/fmt.ts';
 import { purposesWithoutProject } from '#lib/server/projects/links.ts';
 import { softFail } from '#lib/server/projects/web.ts';
@@ -35,12 +35,10 @@ async function ticketingState(ctx: Awaited<ReturnType<typeof requireOrg>>, proje
 	let checkinLists: { id: number; name: string }[] = [];
 	let checkinListsFailed = false;
 	if (connection && project.pretixEventSlug) {
-		try {
-			const conn = await readTicketingToken(ctx);
-			if (conn) checkinLists = await pretixClient({ baseUrl: conn.baseUrl, organizerSlug: conn.organizerSlug, token: conn.token }).checkinLists(project.pretixEventSlug);
-		} catch {
-			checkinListsFailed = true;
-		}
+		// Bounded (3 s per request, 5 pages) and never throws.
+		const lists = await listCheckinLists(ctx, project.pretixEventSlug);
+		if (lists === null) checkinListsFailed = true;
+		else checkinLists = lists;
 	}
 	return { connected: connection !== null, checkinLists, checkinListsFailed };
 }

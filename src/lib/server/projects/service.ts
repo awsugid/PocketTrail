@@ -3,7 +3,7 @@
 // audit_events row committed in the same batch as the change.
 import { error } from '@sveltejs/kit';
 import { qAll, qOne, nowMs } from '../db';
-import { committed } from '../audit';
+import { committedBy } from '../audit';
 import type { TxnCtx } from '../txns';
 import type { D1Database } from '#lib/d1.ts';
 import { isoAt, validDate } from '#lib/fmt.ts';
@@ -189,7 +189,7 @@ export async function createProject(ctx: TxnCtx, input: ProjectInput): Promise<n
 				 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?12) `
 			)
 			.bind(ctx.org.id, c.name, c.startDate, c.endDate, c.notes, c.pretixEventSlug, c.pretixCheckinListId, c.feePerTicketMinor, c.ticketsSold, c.checkOuts, me(ctx).id, now),
-		committed(ctx.db, ctx.org.id, ctx.user.id, 'project.created', `project:${c.name}`)
+		committedBy(ctx, 'project.created', `project:${c.name}`)
 	]);
 	const created = await qOne<{ id: number }>(ctx.db, 'SELECT id FROM projects WHERE org_id = ?1 AND lower(name) = lower(?2)', [ctx.org.id, c.name]);
 	if (!created) throw error(500, 'Project was not created.');
@@ -208,7 +208,7 @@ export async function updateProject(ctx: TxnCtx, id: number, input: ProjectInput
 				 WHERE id=?11 AND org_id=?12`
 			)
 			.bind(c.name, c.startDate, c.endDate, c.notes, c.pretixEventSlug, c.pretixCheckinListId, c.feePerTicketMinor, c.ticketsSold, c.checkOuts, nowMs(), id, ctx.org.id),
-		committed(ctx.db, ctx.org.id, ctx.user.id, 'project.updated', `project:${id}`)
+		committedBy(ctx, 'project.updated', `project:${id}`)
 	]);
 }
 
@@ -219,7 +219,7 @@ export async function deleteProject(ctx: TxnCtx, id: number): Promise<void> {
 	await ctx.db.batch([
 		ctx.db.prepare('UPDATE purposes SET project_id = NULL, ticket_role = NULL WHERE project_id = ?1 AND org_id = ?2').bind(id, ctx.org.id),
 		ctx.db.prepare('DELETE FROM projects WHERE id = ?1 AND org_id = ?2').bind(id, ctx.org.id),
-		committed(ctx.db, ctx.org.id, ctx.user.id, 'project.deleted', `project:${id}`)
+		committedBy(ctx, 'project.deleted', `project:${id}`)
 	]);
 }
 
@@ -236,7 +236,7 @@ export async function setPurposeProject(ctx: TxnCtx, purposeId: number, projectI
 		ctx.db
 			.prepare('INSERT INTO purpose_audit (org_id,purpose_id,actor_membership_id,action,previous_status,new_status,details,created_at) VALUES (?1,?2,?3,?4,NULL,NULL,?5,?6)')
 			.bind(ctx.org.id, purposeId, mine.id, 'project_changed', JSON.stringify({ before: purpose.project_id, after: projectId }), nowMs()),
-		committed(ctx.db, ctx.org.id, ctx.user.id, 'project.purpose_moved', `purpose:${purposeId}`)
+		committedBy(ctx, 'project.purpose_moved', `purpose:${purposeId}`)
 	]);
 }
 

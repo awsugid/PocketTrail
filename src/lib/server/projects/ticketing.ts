@@ -3,7 +3,7 @@
 // server-side sync code and must never be passed to page data, MCP output, logs or audit text.
 import { error } from '@sveltejs/kit';
 import { qOne, nowMs } from '../db';
-import { committed } from '../audit';
+import { committedBy } from '../audit';
 import type { TxnCtx } from '../txns';
 import { isoAt } from '#lib/fmt.ts';
 import { requirePermission } from '../purposes/shared';
@@ -19,7 +19,7 @@ export interface TicketingConnectionView {
 export interface TicketingConnectionInput {
 	baseUrl: string;
 	organizerSlug: string;
-	/** Omit (or leave blank) to keep the stored token while editing the URL or organizer. */
+	/** Blank keeps the stored token only while the base URL and organizer slug are unchanged; changing either needs a new token. */
 	token?: string | null;
 }
 
@@ -51,7 +51,11 @@ export async function saveTicketingConnection(ctx: TxnCtx, input: TicketingConne
 	if (!/^[A-Za-z0-9_.-]{1,100}$/.test(organizerSlug)) throw error(400, 'Enter the Pretix organizer slug (letters, digits, dash, underscore).');
 	const existing = await qOne<ConnectionRow>(ctx.db, 'SELECT * FROM org_ticketing_connections WHERE org_id = ?1', [ctx.org.id]);
 	const token = (input.token ?? '').trim();
-	if (token === '' && !existing) throw error(400, 'Enter the Pretix API token.');
+	if (token === '' && !existing) throw error(400, { message: 'Enter the Pretix API token.', pretixKind: 'token_required' });
+	// The stored token must never follow a changed destination: it would be sent to the new host.
+	if (token === '' && existing && (existing.base_url !== baseUrl || existing.organizer_slug !== organizerSlug)) {
+		throw error(400, { message: 'Changing the base URL or organizer needs a new API token. Enter the token for the new connection.', pretixKind: 'token_required_changed' });
+	}
 	if (token.length > 500) throw error(400, 'The Pretix API token looks too long.');
 	const encrypted = token === '' ? existing!.token_encrypted : await encryptToken(ctx.env.SECRET_SESSION_KEY, token);
 	const now = nowMs();
@@ -62,7 +66,7 @@ export async function saveTicketingConnection(ctx: TxnCtx, input: TicketingConne
 				 ON CONFLICT(org_id) DO UPDATE SET base_url=excluded.base_url, organizer_slug=excluded.organizer_slug, token_encrypted=excluded.token_encrypted, updated_at=excluded.updated_at`
 			)
 			.bind(ctx.org.id, baseUrl, organizerSlug, encrypted, now),
-		committed(ctx.db, ctx.org.id, ctx.user.id, token === '' ? 'ticketing.updated' : 'ticketing.token_set', `organizer:${organizerSlug}`)
+		committedBy(ctx, token === '' ? 'ticketing.updated' : 'ticketing.token_set', `organizer:${organizerSlug}`)
 	]);
 	return { baseUrl, organizerSlug, tokenSet: true, updatedAt: isoAt(now) };
 }
@@ -71,7 +75,7 @@ export async function removeTicketingConnection(ctx: TxnCtx): Promise<void> {
 	requirePermission(ctx, 'ManageProjects');
 	await ctx.db.batch([
 		ctx.db.prepare('DELETE FROM org_ticketing_connections WHERE org_id = ?1').bind(ctx.org.id),
-		committed(ctx.db, ctx.org.id, ctx.user.id, 'ticketing.removed', `org:${ctx.org.id}`)
+		committedBy(ctx, 'ticketing.removed', `org:${ctx.org.id}`)
 	]);
 }
 

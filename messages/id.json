@@ -656,6 +656,8 @@
 	"ticketing_token_replace": "Ganti token",
 	"ticketing_token_new_placeholder": "Token baru",
 	"ticketing_token_hint": "Bikin di Pretix, di menu token API tim kamu.",
+	"ticketing_error_token_required": "Isi token API Pretix dulu.",
+	"ticketing_error_token_required_changed": "Kamu ngubah URL atau organizer, jadi isi token API lagi. Token lama nggak dipakai buat alamat baru.",
 	"ticketing_save": "Simpan koneksi",
 	"ticketing_updated": "Terakhir diubah {at}",
 	"ticketing_remove": "Hapus koneksi",
@@ -694,6 +696,7 @@
 	"projects_ticketing_error_rate_limited": "Pretix lagi membatasi permintaan. Coba lagi satu menit lagi.",
 	"projects_ticketing_error_bad_response": "Pretix membalas dengan sesuatu yang nggak terduga. Coba lagi nanti.",
 	"projects_ticketing_error_network": "Pretix nggak bisa dihubungi. Cek URL dasarnya, lalu coba lagi.",
+	"projects_ticketing_error_currency": "Event Pretix ini bukan dalam rupiah (IDR). Sinkron cuma buat event IDR, jadi isi angkanya manual ya.",
 	"projects_ticketing_compute": "Hitung",
 	"projects_ticketing_cash_help": "Uang tunai di lokasi: alokasikan penarikan tunai ke tujuan proyek ini (refund, belanja, uang kembali)."
 }

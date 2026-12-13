@@ -2,7 +2,7 @@
 // (docs/projects.md, ADRs 0013-0014). Expected amounts never count as money.
 import { error } from '@sveltejs/kit';
 import { qOne, nowMs } from '../db';
-import { committed } from '../audit';
+import { committedBy } from '../audit';
 import type { TxnCtx } from '../txns';
 import type { D1Database } from '#lib/d1.ts';
 import { isoAt } from '#lib/fmt.ts';
@@ -64,14 +64,14 @@ export async function ensureTicketPurposes(db: D1Database, orgId: number, projec
 }
 
 /** Ensures the purposes, overwrites both expected amounts, stamps the project and audits it. */
-export async function applyTicketFigures(db: D1Database, orgId: number, projectId: number, figures: TicketFigures, source: ExpectedSource, atMs: number, actor: TicketActor): Promise<TicketPurposeIds> {
+export async function applyTicketFigures(db: D1Database, orgId: number, projectId: number, figures: TicketFigures, source: ExpectedSource, atMs: number, actor: TicketActor, delegation?: { clientId: string }): Promise<TicketPurposeIds> {
 	const project = await qOne<{ name: string }>(db, 'SELECT name FROM projects WHERE id = ?1 AND org_id = ?2', [projectId, orgId]);
 	if (!project) throw error(404, 'Project not found.');
 	const ids = await ensureTicketPurposes(db, orgId, projectId, project.name, actor.membershipId);
 	await setPurposeExpected(db, orgId, ids.collectedPurposeId, figures.collectedMinor, source, atMs);
 	await setPurposeExpected(db, orgId, ids.refundPurposeId, figures.refundOwedMinor, source, atMs);
 	if (source === 'pretix') await markProjectSynced(db, orgId, projectId, atMs);
-	await committed(db, orgId, actor.userId, source === 'pretix' ? 'project.ticket_synced' : 'project.ticket_figures_set', `project:${projectId}`).run();
+	await committedBy({ db, org: { id: orgId }, user: { id: actor.userId }, delegation }, source === 'pretix' ? 'project.ticket_synced' : 'project.ticket_figures_set', `project:${projectId}`).run();
 	return ids;
 }
 
@@ -91,6 +91,8 @@ export async function syncProjectFromPretix(ctx: TxnCtx, env: PretixSyncEnv, pro
 	const client = pretixClient({ baseUrl: conn.baseUrl, organizerSlug: conn.organizerSlug, token: conn.token, fetchImpl: env.fetch });
 	let positions, exits;
 	try {
+		const currency = await client.eventCurrency(project.pretix_event_slug);
+		if (currency.toUpperCase() !== 'IDR') throw new PretixError('currency', `The Pretix event uses ${currency}, but amounts are stored in IDR. Sync is only supported for IDR events.`);
 		positions = await client.paidPositions(project.pretix_event_slug);
 		exits = await client.exitPositionIds(project.pretix_event_slug, project.pretix_checkin_list_id);
 	} catch (cause) {
@@ -102,7 +104,7 @@ export async function syncProjectFromPretix(ctx: TxnCtx, env: PretixSyncEnv, pro
 	const collectedMinor = positions.reduce((sum, p) => sum + p.priceMinor, 0);
 	const refundOwedMinor = refundIds.reduce((sum, id) => sum + price.get(id)!, 0);
 	const at = nowMs();
-	await applyTicketFigures(ctx.db, ctx.org.id, projectId, { collectedMinor, refundOwedMinor }, 'pretix', at, { membershipId: me(ctx).id, userId: ctx.user.id });
+	await applyTicketFigures(ctx.db, ctx.org.id, projectId, { collectedMinor, refundOwedMinor }, 'pretix', at, { membershipId: me(ctx).id, userId: ctx.user.id }, ctx.delegation);
 	return { collectedMinor, refundOwedMinor, paidTicketCount: positions.length, checkOutCount: refundIds.length, syncedAt: isoAt(at) };
 }
 
@@ -111,6 +113,17 @@ export async function applyManualTicketFigures(ctx: TxnCtx, projectId: number): 
 	const p = await loadProject(ctx, projectId);
 	if (p.fee_per_ticket_minor === null || p.tickets_sold === null) throw error(400, 'Enter the fee per ticket and tickets sold first.');
 	const figures = { collectedMinor: p.fee_per_ticket_minor * p.tickets_sold, refundOwedMinor: p.fee_per_ticket_minor * (p.check_outs ?? 0) };
-	await applyTicketFigures(ctx.db, ctx.org.id, projectId, figures, 'manual', nowMs(), { membershipId: me(ctx).id, userId: ctx.user.id });
+	await applyTicketFigures(ctx.db, ctx.org.id, projectId, figures, 'manual', nowMs(), { membershipId: me(ctx).id, userId: ctx.user.id }, ctx.delegation);
 	return figures;
+}
+
+/** Check-in lists for the project page picker. Short timeout and never throws: a Pretix problem only disables the picker. */
+export async function listCheckinLists(ctx: TxnCtx, event: string, fetchImpl?: typeof fetch): Promise<{ id: number; name: string }[] | null> {
+	try {
+		const conn = await readTicketingToken(ctx);
+		if (!conn) return [];
+		return await pretixClient({ baseUrl: conn.baseUrl, organizerSlug: conn.organizerSlug, token: conn.token, fetchImpl, timeoutMs: 3_000, deadlineMs: 5_000, maxPages: 5 }).checkinLists(event);
+	} catch {
+		return null;
+	}
 }
