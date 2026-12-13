@@ -26,18 +26,21 @@ await suite.run(() => withWorker(async () => {
 			await page.locator(selector).click();
 			await page.getByRole('option', { name: optionName }).click();
 		}
+		// DatePicker keeps its value in a hidden input named after the field: set it the way a picked day would.
+		const setDate = (page, name, value) => page.locator(`input[name="${name}"]`).evaluate((el, v) => { el.value = v; }, value);
 		const alice = await signIn('Alice');
 
 		// ---- list, empty state, navigation entry
 		await alice.goto(`${ORG}/projects`);
 		suite.check('navigation has a "Proyek" entry', await alice.locator('#org-nav a', { hasText: 'Proyek' }).first().isVisible());
 		suite.check('empty list says there are no projects', await alice.getByText('Belum ada proyek').isVisible());
+		suite.check('no Pretix connection yet: the unlinked-events section is hidden', await alice.locator('[data-pretix-events]').count() === 0);
 		suite.check('ManageProjects sees the create form and create-from-tag', await alice.getByRole('heading', { name: 'Proyek baru' }).isVisible() && await alice.getByRole('heading', { name: 'Buat proyek dari tag' }).isVisible());
 
 		// ---- create a project
 		await alice.getByLabel('Nama').first().fill('Kemah Juni');
-		await alice.locator('#project-start').fill('2025-06-10');
-		await alice.locator('#project-end').fill('2025-06-12');
+		await setDate(alice, 'start_date', '2025-06-10');
+		await setDate(alice, 'end_date', '2025-06-12');
 		await alice.getByRole('button', { name: 'Buat proyek' }).click();
 		await alice.waitForURL(/\/projects\/\d+$/);
 		const projectId = alice.url().match(/projects\/(\d+)$/)[1];
@@ -48,7 +51,8 @@ await suite.run(() => withWorker(async () => {
 		await choose(alice, '#add-purpose', /workshop supplies/);
 		await alice.getByRole('button', { name: 'Masukkan ke proyek' }).click();
 		await alice.locator('[data-breakdown-table] tbody tr', { hasText: 'workshop supplies' }).waitFor();
-		const strip = await alice.locator('.summary-strip').innerText();
+		const strip = await alice.locator('[data-project-stats]').innerText();
+		suite.check('totals are three stat cards: money in, money out and net', await alice.locator('[data-project-stats] > div').count() === 3);
 		suite.check('totals: money out is the purpose\'s allocated amount (Rp 950.000)', /Uang keluar\s*\n?\s*Rp\s?950\.000/.test(strip) || /950\.000/.test(strip), strip.replace(/\s+/g, ' '));
 		suite.check('totals: money in is zero and net is negative', /Uang masuk\s*\n?\s*Rp\s?0/.test(strip) && /Bersih\s*\n?\s*-/.test(strip), strip.replace(/\s+/g, ' '));
 		const row = alice.locator('[data-breakdown-table] tbody tr', { hasText: 'workshop supplies' });
@@ -116,36 +120,48 @@ await suite.run(() => withWorker(async () => {
 		suite.check('the token is never present in the settings page HTML after save', !settingsHtml.includes(TOKEN) && !settingsText.includes(TOKEN));
 		suite.check('the stored values are shown (base URL, organizer)', (await alice.locator('#pretix-base-url').inputValue()) === 'https://tickets.example.test' && (await alice.locator('#pretix-organizer').inputValue()) === 'demo-org');
 		await alice.screenshot({ path: `${SHOTS}/settings-ticketing.png`, fullPage: true });
+		// "Tes koneksi" reads the events endpoint: the test host does not exist, so it fails with a translated reason.
+		await alice.getByRole('button', { name: 'Tes koneksi' }).click();
+		await alice.getByText(/Pretix nggak bisa dihubungi/).first().waitFor();
+		suite.check('"Tes koneksi" shows a translated failure when Pretix cannot be reached', await alice.getByRole('alert').getByText(/Pretix nggak bisa dihubungi/).isVisible());
+
+		// ---- project list: unlinked Pretix events section degrades to an inline, non-blocking notice
+		await alice.goto(`${ORG}/projects`);
+		await alice.locator('[data-pretix-events] [data-events-failed]').waitFor();
+		suite.check('unreachable Pretix shows an inline notice in the events section while the project list still renders', await alice.locator('[data-projects-table]').isVisible() && /Event dari Pretix nggak bisa dimuat/.test(await alice.locator('[data-pretix-events]').innerText()));
 
 		await alice.goto(`${ORG}/projects/${projectId}`);
-		suite.check('manual source is the default and a manual-figures form is shown', await alice.locator('#ticket-fee').isVisible() && await alice.getByText('Belum pernah sinkron').isVisible());
+		suite.check('a new project with a connection shows the event picker step; unreachable Pretix says so inline', await alice.locator('[data-ticketing-panel] [data-events-failed]').isVisible());
+		await alice.locator('[data-manual-link]').click();
+		suite.check('"Isi angka manual" opens the manual form', await alice.locator('#ticket-fee').isVisible() && await alice.getByText('Belum pernah sinkron').isVisible());
 		await alice.locator('#ticket-fee').fill('100000');
 		await alice.locator('#tickets-sold').fill('30');
 		await alice.locator('#check-outs').fill('4');
-		await alice.getByRole('button', { name: 'Simpan pengaturan tiket' }).click();
-		await alice.waitForURL(/\?saved=1$/);
-		await alice.getByRole('button', { name: 'Hitung', exact: true }).click();
+		const previewText = await alice.locator('[data-manual-preview]').innerText();
+		suite.check('manual form previews collected, refund and forfeited live', /Rp\s?3\.000\.000/.test(previewText) && /Rp\s?400\.000/.test(previewText) && /Rp\s?2\.600\.000/.test(previewText), previewText.replace(/\s+/g, ' '));
+		await alice.getByRole('button', { name: 'Simpan dan hitung' }).click();
 		await alice.waitForURL(/\?figures=1$/);
 		const collectedRow = alice.locator('[data-breakdown-table] tbody tr', { hasText: 'Commitment fee' }).first();
 		const refundRow = alice.locator('[data-breakdown-table] tbody tr', { hasText: 'Refund commitment fee' });
 		suite.check('"Hitung" creates both ticket purposes in the project with expected amounts', /3\.000\.000/.test(await collectedRow.locator('[data-expected]').innerText()) && /400\.000/.test(await refundRow.locator('[data-expected]').innerText()));
 		suite.check('the difference is shown and highlighted when not zero', /3\.000\.000/.test(await collectedRow.locator('[data-difference]').innerText()) && await collectedRow.locator('[data-difference].diff-off').count() === 1);
-		const checkText = await alice.locator('[data-commitment-check]').innerText();
-		suite.check('"Cek komitmen" summarizes collected and refund expected vs recorded', /Cek komitmen/.test(checkText) && /diharapkan Rp\s?3\.000\.000, tercatat Rp\s?0/.test(checkText) && /diharapkan Rp\s?400\.000/.test(checkText), checkText.replace(/\s+/g, ' '));
-		suite.check('totals still ignore expected amounts', /Uang masuk\s*\n?\s*Rp\s?0/.test(await alice.locator('.summary-strip').innerText()));
+		suite.check('totals still ignore expected amounts', /Uang masuk\s*\n?\s*Rp\s?0/.test(await alice.locator('[data-project-stats]').innerText()));
+		await alice.getByRole('button', { name: 'Ubah', exact: true }).click();
+		suite.check('"Ubah" opens the project edit section', await alice.locator('#edit-name').isVisible());
 		await alice.screenshot({ path: `${SHOTS}/project-ticketing.png`, fullPage: true });
 
 		// ---- read-only member
 		const bob = await signIn('Bob');
 		await bob.goto(`${ORG}/projects`);
-		suite.check('read-only member sees the list but no create or create-from-tag', await bob.getByText('Kemah Juni').first().isVisible() && await bob.getByRole('heading', { name: 'Proyek baru' }).count() === 0 && await bob.getByRole('heading', { name: 'Buat proyek dari tag' }).count() === 0);
+		suite.check('read-only member sees the list but no create, create-from-tag or Pretix events', await bob.getByText('Kemah Juni').first().isVisible() && await bob.locator('[data-pretix-events]').count() === 0 && await bob.getByRole('heading', { name: 'Proyek baru' }).count() === 0 && await bob.getByRole('heading', { name: 'Buat proyek dari tag' }).count() === 0);
 		await bob.goto(`${ORG}/projects/${projectId}`);
 		suite.check('read-only member sees totals and breakdown without edit, add, remove or delete',
-			await bob.locator('.summary-strip').isVisible() && await bob.locator('[data-breakdown-table]').isVisible()
-			&& await bob.getByRole('button', { name: /Simpan perubahan|Hapus proyek|Masukkan ke proyek|Keluarkan/ }).count() === 0);
+			await bob.locator('[data-project-stats]').isVisible() && await bob.locator('[data-breakdown-table]').isVisible()
+			&& await bob.getByRole('button', { name: /Simpan perubahan|Hapus proyek|Ubah|Masukkan ke proyek|Keluarkan/ }).count() === 0);
 		suite.check('read-only member sees the ticket figures panel but no controls',
 			await bob.locator('[data-ticketing-panel]').isVisible() && await bob.locator('[data-ticketing-readonly]').isVisible()
-			&& await bob.getByRole('button', { name: /Simpan pengaturan tiket|Hitung|Sinkron dari Pretix/ }).count() === 0 && await bob.locator('#ticket-fee').count() === 0);
+			&& await bob.getByRole('button', { name: /Simpan dan hitung|Sinkron dari Pretix|Ganti event|Tautkan event/ }).count() === 0 && await bob.locator('#ticket-fee').count() === 0);
+		suite.check('read-only member sees the ticket figures (collected, refund, forfeited) in the same cards', /Terkumpul/.test(await bob.locator('[data-ticketing-readonly]').innerText()) && /Hangus/.test(await bob.locator('[data-ticketing-readonly]').innerText()));
 		suite.check('read-only member sees expected, recorded and difference', await bob.locator('[data-expected]').count() > 0 && await bob.locator('[data-difference]').count() > 0);
 		const bobSettings = await bob.goto(`${ORG}/settings/ticketing`);
 		suite.check('read-only member cannot open the ticketing connection settings', bobSettings?.status() === 403);

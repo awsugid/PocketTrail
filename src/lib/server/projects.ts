@@ -5,3 +5,4 @@ export { ticketingConnection, saveTicketingConnection, removeTicketingConnection
 export { encryptToken, decryptToken } from './projects/crypto';
 export * from './projects/pretix';
 export * from './projects/sync';
+export * from './projects/events';

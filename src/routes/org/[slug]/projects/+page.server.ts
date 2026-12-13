@@ -1,6 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { requireOrg, actionForm, txnShell } from '#lib/server/txns.ts';
-import { createProject, listProjects } from '#lib/server/projects.ts';
+import { createProject, createProjectFromEvent, listPretixEvents, listProjects } from '#lib/server/projects.ts';
 import { createProjectFromTag, previewProjectFromTag, projectTagOptions } from '#lib/server/projects/from_tag.ts';
 import { softFail } from '#lib/server/projects/web.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -8,11 +8,14 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async (event) => {
 	const ctx = await requireOrg(event, event.params.slug, 'ViewTransactions');
 	const canManage = ctx.can('ManageProjects');
+	// Bounded and never throws: a Pretix problem only becomes an inline notice on the page.
+	const pretix = canManage ? await listPretixEvents(ctx) : null;
 	return {
 		shell: await txnShell(ctx),
 		projects: await listProjects(ctx),
 		canManage,
-		tags: canManage ? await projectTagOptions(ctx) : []
+		tags: canManage ? await projectTagOptions(ctx) : [],
+		pretixEvents: pretix && pretix.connected ? { failure: pretix.failure, events: pretix.events.filter((e) => e.linkedProject === null) } : null
 	};
 };
 
@@ -28,6 +31,14 @@ export const actions: Actions = {
 		const created = await softFail(() =>
 			createProject(ctx, { name: text(form, 'name'), startDate: text(form, 'start_date'), endDate: text(form, 'end_date'), notes: text(form, 'notes') })
 		);
+		if (typeof created !== 'number') return created;
+		redirect(303, `/org/${ctx.org.slug}/projects/${created}`);
+	},
+	// One click: a project with the event's name and dates, linked to the event.
+	fromEvent: async (event) => {
+		const ctx = await requireOrg(event, event.params.slug);
+		const form = await actionForm(event, ctx.session);
+		const created = await softFail(() => createProjectFromEvent(ctx, text(form, 'event_slug')));
 		if (typeof created !== 'number') return created;
 		redirect(303, `/org/${ctx.org.slug}/projects/${created}`);
 	},

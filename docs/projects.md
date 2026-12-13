@@ -20,7 +20,7 @@ Org settings hold one Pretix connection: base URL, organizer slug, token (encryp
 2. Sets their expected amounts:
    - Collected = sum of `price` of paid order positions: `orderpositions/?order__status=p` (canceled excluded).
    - Refund owed = distinct order positions with a successful, non-automatic (`auto_checked_in=false`) check-in of type `exit` on the chosen check-in list: `checkins/?type=exit&successful=true&list=ID`, times each position's `price`.
-3. Re-sync overwrites the expected amounts and records `syncedAt`.
+3. Re-sync overwrites the expected amounts and records `syncedAt`, and stores the paid-ticket and check-out counts in `tickets_sold` / `check_outs` so the project page can show them. The UI picks the event and check-in list from the organizer's Pretix events (`GET /events/`), and the project list offers one-click "make project" for unlinked IDR events.
 
 API: header `Authorization: Token <token>`; paginated `{count, next, results}`, 50 per page, follow `next`.
 
