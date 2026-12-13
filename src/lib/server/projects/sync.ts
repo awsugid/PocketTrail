@@ -105,6 +105,8 @@ export async function syncProjectFromPretix(ctx: TxnCtx, env: PretixSyncEnv, pro
 	const refundOwedMinor = refundIds.reduce((sum, id) => sum + price.get(id)!, 0);
 	const at = nowMs();
 	await applyTicketFigures(ctx.db, ctx.org.id, projectId, { collectedMinor, refundOwedMinor }, 'pretix', at, { membershipId: me(ctx).id, userId: ctx.user.id }, ctx.delegation);
+	// Keep the counts so the project page can show them; a Pretix-linked project has no manual figures.
+	await ctx.db.prepare('UPDATE projects SET tickets_sold = ?1, check_outs = ?2 WHERE id = ?3 AND org_id = ?4').bind(positions.length, refundIds.length, projectId, ctx.org.id).run();
 	return { collectedMinor, refundOwedMinor, paidTicketCount: positions.length, checkOutCount: refundIds.length, syncedAt: isoAt(at) };
 }
 

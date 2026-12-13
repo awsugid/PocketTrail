@@ -168,7 +168,12 @@ export function submit(form: HTMLFormElement, options: SubmitOptions = {}) {
 				if (status >= 500) return applyAction(result);
 				showError(form, (result.error as { message?: string } | undefined)?.message ?? 'Not saved.');
 			} else if (result.type === 'failure') {
-				const data = result.data as { message?: unknown; field?: unknown } | undefined;
+				const data = result.data as { message?: unknown; field?: unknown; error?: unknown } | undefined;
+				// A page-level failure (`{ error, pretixKind }`, see softFail) is rendered by the page from `form`, translated.
+				if (data?.message === undefined && typeof data?.error === 'string') {
+					await update({ reset: false });
+					return;
+				}
 				showError(form, String(data?.message ?? 'Not saved.'), typeof data?.field === 'string' ? data.field : undefined);
 			} else {
 				await update({ reset: current.reset ?? false });

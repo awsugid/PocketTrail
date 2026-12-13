@@ -29,6 +29,9 @@ export interface PretixClientConfig {
 export interface PretixPosition { id: number; priceMinor: number }
 export interface PretixCheckinList { id: number; name: string }
 
+/** An event of the organizer. Dates are Asia/Jakarta calendar dates (`…Date`); `live` is false for drafts. */
+export interface PretixEvent { slug: string; name: string; startDate: string | null; endDate: string | null; currency: string; live: boolean }
+
 interface Page<T> { next?: string | null; results?: T[] }
 
 /** "100000.00" -> 10000000 (IDR minor = x100). Exact decimal parsing, no float math. */
@@ -39,6 +42,29 @@ export function priceToMinor(price: unknown): number {
 	const cents = (frac + '00').slice(0, 2);
 	if (/[1-9]/.test(frac.slice(2))) throw new PretixError('bad_response', 'Pretix returned a price with more than two decimals.');
 	return Number(whole) * 100 + Number(cents);
+}
+
+/** Pretix names are an i18n dict (`{"en": "…", "id": "…"}`) or a plain string: prefer id, then en, then the first. */
+export function pickI18nName(name: unknown): string {
+	if (typeof name === 'string') return name;
+	if (name && typeof name === 'object') {
+		const dict = name as Record<string, unknown>;
+		for (const key of ['id', 'en']) if (typeof dict[key] === 'string' && dict[key]) return dict[key] as string;
+		for (const value of Object.values(dict)) if (typeof value === 'string' && value) return value;
+	}
+	return '';
+}
+
+/** ISO datetime from Pretix -> Asia/Jakarta calendar date (`YYYY-MM-DD`), or null when unset or unparseable. */
+export function jakartaDate(iso: unknown): string | null {
+	if (typeof iso !== 'string') return null;
+	const ms = Date.parse(iso);
+	return Number.isFinite(ms) ? new Date(ms + 7 * 3600_000).toISOString().slice(0, 10) : null;
+}
+
+function toEvent(row: { slug?: unknown; name?: unknown; date_from?: unknown; date_to?: unknown; currency?: unknown; live?: unknown }): PretixEvent {
+	if (typeof row.slug !== 'string' || row.slug === '' || typeof row.currency !== 'string') throw new PretixError('bad_response', 'Pretix returned an event in an unexpected format.');
+	return { slug: row.slug, name: pickI18nName(row.name) || row.slug, startDate: jakartaDate(row.date_from), endDate: jakartaDate(row.date_to), currency: row.currency, live: row.live === true };
 }
 
 const segment = (s: string) => encodeURIComponent(s);
@@ -110,6 +136,17 @@ export function pretixClient(cfg: PretixClientConfig) {
 	const eventPath = (event: string) => `/api/v1/organizers/${segment(cfg.organizerSlug)}/events/${segment(event)}`;
 
 	return {
+		/** All events of the organizer (drafts and past ones included), newest first. Bounded by the page cap. */
+		async events(): Promise<PretixEvent[]> {
+			startOperation();
+			const rows = await all<Parameters<typeof toEvent>[0]>('/api/v1/organizers/' + segment(cfg.organizerSlug) + '/events/', { page_size: '50', ordering: '-date_from' });
+			return rows.map(toEvent);
+		},
+		/** One event, for its name and dates. */
+		async event(event: string): Promise<PretixEvent> {
+			startOperation();
+			return toEvent({ slug: event, ...(await get<Parameters<typeof toEvent>[0]>(`${base}${eventPath(event)}/`)) });
+		},
 		/** The event's currency code, for the IDR check before amounts are stored as IDR minor units. */
 		async eventCurrency(event: string): Promise<string> {
 			startOperation();
