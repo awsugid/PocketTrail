@@ -170,10 +170,14 @@ await suite.run(() => withWorker(async () => {
 		await alice.goto(`${ORG}/settings/roles`);
 		const projectsBox = alice.getByRole('checkbox', { name: 'Viewer: Manage projects' });
 		const purposesBox = alice.getByRole('checkbox', { name: 'Viewer: Manage purposes' });
-		await projectsBox.click();
-		suite.check('ticking Manage projects also ticks Manage purposes', await projectsBox.isChecked() && await purposesBox.isChecked());
+		suite.check('Manage projects is disabled while Manage purposes is off', await projectsBox.isDisabled() && !(await projectsBox.isChecked()));
 		await purposesBox.click();
-		suite.check('unticking Manage purposes also unticks Manage projects', !(await purposesBox.isChecked()) && !(await projectsBox.isChecked()));
+		suite.check('ticking Manage purposes enables Manage projects', await projectsBox.isEnabled());
+		await projectsBox.click();
+		suite.check('ticking Manage projects keeps Manage purposes ticked', await projectsBox.isChecked() && await purposesBox.isChecked());
+		await purposesBox.click();
+		suite.check('unticking Manage purposes also unticks and disables Manage projects', !(await purposesBox.isChecked()) && !(await projectsBox.isChecked()) && await projectsBox.isDisabled());
+		await purposesBox.click();
 		await projectsBox.click();
 		await projectsBox.click();
 		suite.check('unticking Manage projects leaves Manage purposes as it was', !(await projectsBox.isChecked()) && await purposesBox.isChecked());

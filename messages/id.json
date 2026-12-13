@@ -698,5 +698,6 @@
 	"projects_ticketing_error_network": "Pretix nggak bisa dihubungi. Cek URL dasarnya, lalu coba lagi.",
 	"projects_ticketing_error_currency": "Event Pretix ini bukan dalam rupiah (IDR). Sinkron cuma buat event IDR, jadi isi angkanya manual ya.",
 	"projects_ticketing_compute": "Hitung",
-	"projects_ticketing_cash_help": "Uang tunai di lokasi: alokasikan penarikan tunai ke tujuan proyek ini (refund, belanja, uang kembali)."
+	"projects_ticketing_cash_help": "Uang tunai di lokasi: alokasikan penarikan tunai ke tujuan proyek ini (refund, belanja, uang kembali).",
+	"roles_perm_needs_purposes": "Butuh izin Kelola tujuan"
 }

@@ -713,5 +713,6 @@
 	"projects_ticketing_error_network": "Could not reach Pretix. Check the base URL and try again.",
 	"projects_ticketing_error_currency": "This Pretix event is not in rupiah (IDR). Sync only supports IDR events; enter the figures by hand.",
 	"projects_ticketing_compute": "Calculate",
-	"projects_ticketing_cash_help": "On-site cash: allocate the cash withdrawal to this project's purposes (refunds, spending, cash returned)."
+	"projects_ticketing_cash_help": "On-site cash: allocate the cash withdrawal to this project's purposes (refunds, spending, cash returned).",
+	"roles_perm_needs_purposes": "Needs the Manage purposes permission"
 }

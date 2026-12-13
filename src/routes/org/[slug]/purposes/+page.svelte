@@ -55,7 +55,7 @@
 							<td data-label="Total allocated" class="cell--num">{fmtMoney(entry.totalAllocatedMinor)}</td>
 							<td data-label="Transactions" class="cell--num">{entry.allocationCount}</td>
 							<td data-label="Owner"><OwnerChip members={entry.responsibles} /></td>
-							<td data-label={m.projects_label()}>{#if project}<a href="/org/{slug}/projects/{project.id}">{project.name}</a>{:else}<span class="muted">—</span>{/if}</td>
+							<td data-label={m.projects_label()}>{#if project}<a class="chip project-chip" href="/org/{slug}/projects/{project.id}">{project.name}</a>{:else}<span class="muted">—</span>{/if}</td>
 							<td data-label="Status"><StatusBadge status={entry.status} /></td>
 						</tr>
 						{#if expanded.includes(entry.id)}
@@ -93,3 +93,12 @@
 		</section>
 	{/if}
 </OrgShell>
+
+<style>
+	.project-chip {
+		min-height: 24px;
+		padding: 0 8px;
+		font-size: 12px;
+		white-space: nowrap;
+	}
+</style>
