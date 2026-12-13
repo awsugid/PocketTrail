@@ -24,5 +24,6 @@ test('pagination includes boundaries and gaps without enumerating every page', (
 	expect(pageNumbers(4, 7)).toEqual([1, 2, 3, 4, 5, 6, 7]);
 	expect(pageNumbers(50, 100)).toEqual([1, 'ellipsis', 49, 50, 51, 'ellipsis', 100]);
 	expect(pageNumbers(1, 1000000)).toEqual([1, 2, 'ellipsis', 1000000]);
-	expect(ledgerDate('2026-11-08')).toBe('Sunday, 8 Nov 2026');
+	expect(ledgerDate('2026-11-08', 'en')).toBe('Sunday, 8 Nov 2026');
+	expect(ledgerDate('2026-11-08', 'id')).toBe('Minggu, 8 Nov 2026');
 });

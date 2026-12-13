@@ -651,7 +651,7 @@ await withWorker(async () => {
 		await page.getByRole('grid').waitFor({ state: 'detached' });
 		check('Escape closes the date picker', (await page.getByRole('grid').count()) === 0);
 		await date.click();
-		await page.getByRole('button', { name: /, [A-Z][a-z]+ 15, \d{4}$/ }).first().click();
+		await page.getByRole('button', { name: /, (?:[A-Z][a-z]+ 15,|15 [A-Z][a-z]+) \d{4}$/ }).first().click();
 		const picked = await page.locator('input[name="date"]').inputValue();
 		check(
 			'date picker submits ISO and shows a human date',
@@ -701,7 +701,8 @@ await withWorker(async () => {
 			await cutoff.innerText()
 		);
 
-		// Inline confirm: no dialog; Revoke inside overflow menu becomes inline Revoke/Cancel with focus on Cancel.
+		// Confirmation: a modal dialog (not a native dialog, not an inline row); focus starts on Cancel,
+		// Esc and Cancel close it and restore focus to the menu button, Revoke submits.
 		await page.goto(`${ORIGIN}/org/demo-jakarta/settings/people`);
 		const moreForBob = page.getByRole('button', { name: /More actions for Bob/ });
 		await moreForBob.waitFor();
@@ -709,28 +710,52 @@ await withWorker(async () => {
 		page.on('dialog', () => (dialogs += 1));
 		await moreForBob.click();
 		await page.getByRole('menuitem', { name: /Revoke access for Bob/ }).click();
-		const confirmGroup = page.getByRole('group').filter({ hasText: 'Revoke Bob' });
-		check('revoke asks inline, not in a dialog', (await confirmGroup.count()) === 1 && dialogs === 0 && (await page.locator('dialog[open]').count()) === 0);
-		check('focus moves to Cancel, the safe choice, not the destructive button', (await page.evaluate(() => document.activeElement?.textContent?.trim())) === 'Cancel');
+		const confirmDialog = page.locator('[data-confirm-dialog]');
+		await confirmDialog.waitFor();
+		check('revoke asks in a modal dialog, not a native one', (await confirmDialog.getAttribute('role')) === 'alertdialog' && dialogs === 0 && (await confirmDialog.innerText()).includes('Revoke Bob'));
+		check('the revoke dialog uses the danger tone', (await confirmDialog.getAttribute('data-tone')) === 'danger');
+		check('focus moves to Cancel, the safe choice, not the destructive button', await page.evaluate(() => document.activeElement?.hasAttribute('data-confirm-cancel')));
 		await page.screenshot({ path: `${ROOT}/.wrangler/ui/confirm-1440.png`, fullPage: true });
 		shots.push('confirm-1440.png');
+		await page.keyboard.press('Tab');
+		await page.keyboard.press('Tab');
+		check('focus stays trapped inside the dialog', await page.evaluate(() => Boolean(document.activeElement?.closest('[data-confirm-dialog]'))));
 		await page.keyboard.press('Escape');
+		await confirmDialog.waitFor({ state: 'detached' });
 		check(
-			'Escape cancels the inline confirm and restores the button focus',
-			(await confirmGroup.count()) === 0 && (await page.evaluate(() => document.activeElement?.getAttribute('aria-label')?.includes('Bob')))
+			'Escape closes the dialog and restores the button focus',
+			(await confirmDialog.count()) === 0 && (await page.evaluate(() => document.activeElement?.getAttribute('aria-label')?.includes('Bob')))
 		);
 		await moreForBob.click();
 		await page.getByRole('menuitem', { name: /Revoke access for Bob/ }).click();
-		await page.waitForTimeout(5400);
-		check('an inline confirm does not revert while focus is inside it', (await confirmGroup.count()) === 1);
-		await page.locator('main').click({ position: { x: 5, y: 5 } });
-		await page.waitForTimeout(5400);
-		check('an inline confirm left alone, focus elsewhere, reverts by itself', (await confirmGroup.count()) === 0);
+		await confirmDialog.waitFor();
+		await page.locator('[data-confirm-cancel]').click();
+		await confirmDialog.waitFor({ state: 'detached' });
+		check('Cancel closes the dialog without revoking', (await page.getByRole('button', { name: /More actions for Bob/ }).count()) === 1 && (await page.locator('li', { hasText: 'Revoked' }).count()) === 0);
 
 		// The unified people form keeps rejected input inline and focused.
 		await page.goto(`${ORIGIN}/org/demo-jakarta/settings/people`);
 		await page.waitForFunction(() => document.querySelector('form[action="?/addMember"]') !== null);
 		await page.waitForTimeout(300);
+		// Client validation: in the user's language, beside the field, on the visible control.
+		await page.getByRole('button', { name: 'Add person' }).click();
+		const identityField = page.locator('input#member-identity');
+		const requiredMessage = await page.locator('.field-error').first().innerText();
+		check(
+			'an empty required field shows an inline message and focuses that field (no native bubble)',
+			(await identityField.getAttribute('aria-invalid')) === 'true' && /Wajib diisi|Required/.test(requiredMessage) && (await identityField.evaluate((node) => node === document.activeElement)) && page.url().endsWith('/settings/people'),
+			requiredMessage
+		);
+		await identityField.fill('not-an-email');
+		check('typing clears the field message', (await page.locator('.field-error').count()) === 0 || (await identityField.getAttribute('aria-invalid')) === null);
+		await page.getByRole('button', { name: 'Add person' }).click();
+		check('a malformed email gets the email message', /Email-nya belum bener|That email doesn't look right/.test(await page.locator('.field-error').first().innerText()));
+		await identityField.fill('bob@example.test');
+		await page.getByRole('button', { name: 'Add person' }).click();
+		check(
+			'a missing custom Select focuses its visible trigger, not a hidden input',
+			await page.evaluate(() => document.activeElement?.id === 'member-role' && document.activeElement.getAttribute('aria-invalid') === 'true')
+		);
 		await page.locator('input#member-identity').fill('bob@example.test');
 		await page.locator('button#member-role').click();
 		await page.getByRole('option').first().click();
@@ -871,9 +896,10 @@ await withWorker(async () => {
 		await page.getByRole('heading', { name: 'Synthetic browser item edited — Blue', exact: true }).waitFor();
 		check('inventory item names and variants save through the browser', (await page.locator('input#edit-item-variant').inputValue()) === 'Blue');
 		await page.getByRole('button', { name: 'Archive item', exact: true }).click();
-		const archiveConfirm = page.getByRole('group').filter({ hasText: 'Archive Synthetic browser item edited?' });
-		check('inventory archive asks inline and focuses Cancel',
-			await archiveConfirm.isVisible() && (await page.evaluate(() => document.activeElement?.textContent?.trim())) === 'Cancel');
+		const archiveConfirm = page.locator('[data-confirm-dialog]').filter({ hasText: 'Archive Synthetic browser item edited?' });
+		await archiveConfirm.waitFor();
+		check('inventory archive asks in a dialog and focuses Cancel',
+			await archiveConfirm.isVisible() && (await page.evaluate(() => document.activeElement?.hasAttribute('data-confirm-cancel'))));
 		await archiveConfirm.getByRole('button', { name: 'Archive', exact: true }).click();
 		await page.getByRole('button', { name: 'Restore item', exact: true }).waitFor();
 		check('archived item retains history and hides stock editing',
@@ -894,7 +920,7 @@ await withWorker(async () => {
 		await locationRow.waitFor();
 		check('location names save through the browser', await locationRow.isVisible());
 		await locationRow.getByRole('button', { name: 'Archive Synthetic browser location edited', exact: true }).click();
-		await locationRow.getByRole('group').getByRole('button', { name: 'Archive', exact: true }).click();
+		await page.locator('[data-confirm-dialog]').getByRole('button', { name: 'Archive', exact: true }).click();
 		await locationRow.waitFor({ state: 'detached' });
 		await page.getByRole('link', { name: 'Archived', exact: true }).click();
 		const archivedLocation = page.locator('li').filter({ hasText: 'Synthetic browser location edited' });
@@ -904,7 +930,7 @@ await withWorker(async () => {
 		check('locations archive and restore through the browser', true);
 
 		// Screenshot pass at both sizes: roles, notifications, new transaction (time
-		// control), routing picker, inline confirm, drawer, 375 form.
+		// control), routing picker, confirm dialog, drawer, 375 form.
 		for (const [width, height] of [[1440, 1000], [375, 900]]) {
 			await page.setViewportSize({ width, height });
 			for (const [name, path] of [
@@ -932,8 +958,11 @@ await withWorker(async () => {
 			await moreBtn.waitFor();
 			await moreBtn.click();
 			await page.getByRole('menuitem', { name: /Revoke access for Bob/ }).click();
-			await page.screenshot({ path: `${ROOT}/.wrangler/ui/confirm-inline-${width}.png`, fullPage: true });
-			shots.push(`confirm-inline-${width}.png`);
+			await page.locator('[data-confirm-dialog]').waitFor();
+			await page.screenshot({ path: `${ROOT}/.wrangler/ui/confirm-dialog-${width}.png`, fullPage: true });
+			shots.push(`confirm-dialog-${width}.png`);
+			await page.keyboard.press('Escape');
+			await page.locator('[data-confirm-dialog]').waitFor({ state: 'detached' });
 		}
 
 		// Last, because it adds a ledger row: a JavaScript-disabled context posts native controls.

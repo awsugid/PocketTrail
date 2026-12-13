@@ -122,12 +122,12 @@ it('computes daily cron slots and overdue state', () => {
 it('builds the settings status: config problems, last run, next run', async () => {
 	const ok = { ...env(), SECRET_SESSION_KEY: 'k'.repeat(32), GOOGLE_CLIENT_ID: 'g', SMTP_HOST: 'h', SMTP_PORT: '587', SMTP_USERNAME: 'u', SMTP_PASSWORD: 'p', SMTP_FROM: 'f@x.test', TURNSTILE_SITE_KEY: '0x4AAsite', TURNSTILE_SECRET_KEY: '0x4AAsecret' };
 	const now = Date.parse('2026-12-05T17:51:00Z');
-	expect(await digestStatus(world.db, ok, now)).toMatchObject({ configProblems: [], lastRun: null, overdue: false, nextRunLabel: '6 Dec 2026, 08:00' });
+	expect(await digestStatus(world.db, ok, now)).toMatchObject({ configProblems: [], lastRun: null, overdue: false, nextRunLabel: '6 Des 2026, 08:00' });
 
 	await recordScheduledRun(world.db, { job: DIGEST_JOB, started_at: Date.parse('2026-12-03T01:00:01Z'), finished_at: 0, status: 'skipped', reason: 'Configuration problem: APP_ORIGIN missing', orgs: 0, queued: 0, sent: 0, failed: 0 });
 	const status = await digestStatus(world.db, { ...ok, APP_ORIGIN: undefined }, now);
 	expect(status.configProblems).toEqual(['APP_ORIGIN missing']);
 	expect(status.configSummary).toBe('Configuration problem: APP_ORIGIN missing');
-	expect(status.lastRun).toMatchObject({ status: 'skipped', startedLabel: '3 Dec 2026, 08:00', reason: 'Configuration problem: APP_ORIGIN missing' });
+	expect(status.lastRun).toMatchObject({ status: 'skipped', startedLabel: '3 Des 2026, 08:00', reason: 'Configuration problem: APP_ORIGIN missing' });
 	expect(status.overdue).toBe(true);
 });

@@ -2,6 +2,7 @@
 	import { isEqualMonth, type DateValue } from "@internationalized/date";
 	import { Calendar as CalendarPrimitive } from "bits-ui";
 	import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
+	import { localeTag } from "#lib/fmt.ts";
 	import CalendarCaption from "./calendar-caption.svelte";
 	import CalendarCell from "./calendar-cell.svelte";
 	import CalendarDay from "./calendar-day.svelte";
@@ -27,7 +28,7 @@
 		weekdayFormat = "short",
 		buttonVariant = "ghost",
 		captionLayout = "label",
-		locale = "en-US",
+		locale = localeTag(),
 		months: monthsProp,
 		years,
 		monthFormat: monthFormatProp,
@@ -97,7 +98,7 @@ get along, so we shut typescript up by casting `value` to `never`.
 							<CalendarGridRow class="select-none">
 								{#each weekdays as weekday, i (i)}
 									<CalendarHeadCell>
-										{weekday.slice(0, 2)}
+										{weekday.slice(0, locale.startsWith("id") ? 3 : 2)}
 									</CalendarHeadCell>
 								{/each}
 							</CalendarGridRow>
