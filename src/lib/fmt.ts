@@ -4,6 +4,9 @@
 // Amounts from users or the database must stay under MAX_SAFE_MINOR so every
 // value survives the D1 number round-trip losslessly.
 
+import { isLocale, type Locale } from '#lib/i18n.ts';
+import { getLocale } from '#lib/paraglide/runtime.js';
+
 /** Matches MAX_SAFE_MINOR in src/fmt.rs. */
 export const MAX_SAFE_MINOR = 9_000_000_000_000_000;
 
@@ -46,27 +49,60 @@ export function fmtTs(instant: number | string): string {
 	return `${pad(y, 4)}-${pad(m)}-${pad(d)} ${pad(Math.floor(rem / 3600))}:${pad(Math.floor((rem % 3600) / 60))}`;
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** Short month names per locale (index 0 = January). The one list: emails share it. */
+export const MONTHS: Record<Locale, readonly string[]> = {
+	en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+	id: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+};
 
-/** ISO `YYYY-MM-DD` -> "1 Jan 2025", the one date format shown to people. */
-export function fmtDate(iso: string): string {
+/** Weekday names per locale (index 0 = Sunday, as `Date.getUTCDay`). */
+export const WEEKDAYS: Record<Locale, readonly string[]> = {
+	en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+	id: ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
+};
+
+/** The language the current page or request renders in (Paraglide). Outside any request it is the
+ * base locale. Pass an explicit locale where the reader is not the current user (emails). */
+export function currentLocale(): Locale {
+	try {
+		const value = getLocale();
+		return isLocale(value) ? value : 'id';
+	} catch {
+		return 'id';
+	}
+}
+
+/** BCP 47 tag for `Intl` and the calendar: `id-ID` or `en-US`. */
+export function localeTag(locale: Locale = currentLocale()): string {
+	return locale === 'id' ? 'id-ID' : 'en-US';
+}
+
+/** ISO `YYYY-MM-DD` -> "1 Jan 2025" (en) or "1 Mei 2025" (id), the one date format shown to people. */
+export function fmtDate(iso: string, locale: Locale = currentLocale()): string {
 	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-	return match ? `${Number(match[3])} ${MONTHS[Number(match[2]) - 1] ?? ''} ${match[1]}` : iso;
+	return match ? `${Number(match[3])} ${MONTHS[locale][Number(match[2]) - 1] ?? ''} ${match[1]}` : iso;
+}
+
+/** ISO `YYYY-MM-DD` -> "Tuesday, 3 Jun 2025" (en) or "Selasa, 3 Jun 2025" (id). */
+export function fmtDateLong(iso: string, locale: Locale = currentLocale()): string {
+	if (!validDate(iso)) return iso;
+	const weekday = WEEKDAYS[locale][new Date(`${iso}T00:00:00Z`).getUTCDay()] ?? '';
+	return `${weekday}, ${fmtDate(iso, locale)}`;
 }
 
 /** Epoch milliseconds -> "3 Jun 2025, 10:23" (Jakarta): the one human moment
  * format. Only the audit trail keeps the sortable `fmtTs` form. An unset
  * (epoch or earlier) time is "—", never 1970. */
-export function fmtMoment(instant: number | string): string {
+export function fmtMoment(instant: number | string, locale: Locale = currentLocale()): string {
 	const ms = instantMs(instant);
 	if (!(ms > 0)) return '—';
 	const stamp = fmtTs(ms);
-	return `${fmtDate(stamp.slice(0, 10))}, ${stamp.slice(11)}`;
+	return `${fmtDate(stamp.slice(0, 10), locale)}, ${stamp.slice(11)}`;
 }
 
 /** A civil date and optional `HH:MM` as one human string: "3 Jun 2025, 10:23". */
-export function fmtDateTime(iso: string, time?: string | null): string {
-	return time ? `${fmtDate(iso)}, ${time}` : fmtDate(iso);
+export function fmtDateTime(iso: string, time?: string | null, locale: Locale = currentLocale()): string {
+	return time ? `${fmtDate(iso, locale)}, ${time}` : fmtDate(iso, locale);
 }
 
 /** Like `fmtTs`, but an unset (epoch or earlier) time is "—", never 1970. */

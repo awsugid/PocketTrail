@@ -354,14 +354,10 @@ export function emailText(t: {
 
 // ------------------------------------------------------------- formatting
 
-const MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-
 /** A statement date (`YYYY-MM-DD`, already Asia/Jakarta) for people:
  * `4 Mar 2025` (en, as fmtDate) or `4 Mei 2025` (id). */
 export function emailDate(iso: string, locale: Locale | undefined): string {
-	if (emailLocale(locale) === 'en') return fmtDate(iso);
-	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-	return match ? `${Number(match[3])} ${MONTHS_ID[Number(match[2]) - 1] ?? ''} ${match[1]}` : iso;
+	return fmtDate(iso, emailLocale(locale));
 }
 
 /** An instant in Jakarta time with its zone: `23 Nov 2026, 14:35 WIB (UTC+07:00)`

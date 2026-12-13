@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { tick } from 'svelte';
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import Select from '#lib/components/ui/FormSelect.svelte';
@@ -8,6 +7,7 @@
 	import { initials } from '#lib/components/list/helpers.ts';
 	import { enhanced } from '#lib/controls.svelte.ts';
 	import { submit } from '#lib/forms.ts';
+	import { confirmDialog } from '#lib/confirm.ts';
 
 	interface Member {
 		id: number;
@@ -32,17 +32,9 @@
 	const roleDirty = $derived(roleDraft !== String(member.roleId));
 
 	let menuOpen = $state(false);
-	let confirming = $state(false);
 	let menuRef = $state<HTMLDivElement | null>(null);
 	let triggerRef = $state<HTMLButtonElement | null>(null);
-	let cancelRef = $state<HTMLButtonElement | null>(null);
-	let confirmBoxRef = $state<HTMLDivElement | null>(null);
-
-	const confirmMessage = $derived(
-		member.invited
-			? `Withdraw the invitation for ${member.name}? Their mappings are removed and their open transactions return to the pocket owner.`
-			: `Revoke ${member.name}? Access and notifications end now.`
-	);
+	let removeForm = $state<HTMLFormElement | null>(null);
 
 	// Close overflow menu on Escape or outside click.
 	$effect(() => {
@@ -66,55 +58,15 @@
 		};
 	});
 
-	// Inline confirm: focus Cancel, auto-revert after 5s when focus is outside.
-	let revertTimer: ReturnType<typeof setTimeout> | undefined;
-	function armRevert() {
-		clearTimeout(revertTimer);
-		revertTimer = setTimeout(() => {
-			if (!confirming) return;
-			if (confirmBoxRef && confirmBoxRef.contains(document.activeElement)) {
-				armRevert();
-			} else {
-				confirming = false;
-			}
-		}, 5000);
-	}
-
+	// Revoking asks in a modal dialog, then submits the hidden remove form.
 	async function startConfirm() {
 		menuOpen = false;
-		confirming = true;
-		await tick();
-		cancelRef?.focus();
-		armRevert();
+		const [title, description] = member.invited
+			? [`Withdraw the invitation for ${member.name}?`, 'Their mappings are removed and their open transactions return to the pocket owner.']
+			: [`Revoke ${member.name}?`, 'Access and notifications end now.'];
+		if (await confirmDialog({ title, description, confirmLabel: member.invited ? 'Withdraw' : 'Revoke', tone: 'danger' })) removeForm?.requestSubmit();
+		else triggerRef?.focus();
 	}
-
-	function cancelConfirm(refocus = true) {
-		clearTimeout(revertTimer);
-		confirming = false;
-		if (refocus) triggerRef?.focus();
-	}
-
-	$effect(() => {
-		if (!confirming || !confirmBoxRef) return;
-		const node = confirmBoxRef;
-		const onKey = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') {
-				event.stopPropagation();
-				cancelConfirm(true);
-			} else {
-				armRevert();
-			}
-		};
-		node.addEventListener('keydown', onKey);
-		node.addEventListener('pointermove', armRevert);
-		node.addEventListener('pointerdown', armRevert);
-		return () => {
-			clearTimeout(revertTimer);
-			node.removeEventListener('keydown', onKey);
-			node.removeEventListener('pointermove', armRevert);
-			node.removeEventListener('pointerdown', armRevert);
-		};
-	});
 
 	const roleItems = $derived(roles.map((role) => ({ value: String(role.id), label: role.name })));
 </script>
@@ -248,35 +200,10 @@
 		{/if}
 	</div>
 
-	{#if confirming}
-		<div
-			bind:this={confirmBoxRef}
-			class="confirm member-row__confirm"
-			role="group"
-			aria-labelledby="confirm-member-{member.id}"
-		>
-			<span id="confirm-member-{member.id}" class="confirm__text" role="status" aria-live="polite">
-				{confirmMessage}
-			</span>
-			<div class="member-row__confirm-actions">
-				<button
-					bind:this={cancelRef}
-					type="button"
-					class="btn btn--sm member-row__confirm-btn"
-					onclick={() => cancelConfirm(true)}
-				>
-					Cancel
-				</button>
-				<form method="POST" action="?/removeMember" use:submit>
-					<input type="hidden" name="csrf_token" value={csrfToken} />
-					<input type="hidden" name="id" value={member.id} />
-					<button type="submit" class="btn btn--sm btn--danger btn--solid member-row__confirm-btn">
-						Revoke
-					</button>
-				</form>
-			</div>
-		</div>
-	{/if}
+	<form bind:this={removeForm} method="POST" action="?/removeMember" use:submit hidden>
+		<input type="hidden" name="csrf_token" value={csrfToken} />
+		<input type="hidden" name="id" value={member.id} />
+	</form>
 </li>
 
 <style>
@@ -482,26 +409,12 @@
 		line-height: 1.4;
 	}
 
-	.member-row__confirm {
-		grid-column: 1 / -1;
-		padding-top: 10px;
-		border-top: 1px dashed var(--border);
-		justify-content: space-between;
-	}
-
-	.member-row__confirm-actions {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-	}
-
 	@media (max-width: 720px) {
 		.member-row {
 			grid-template-columns: minmax(0, 1fr) 44px;
 			grid-template-areas:
 				'identity overflow'
-				'role role'
-				'confirm confirm';
+				'role role';
 			gap: 12px 10px;
 			padding: 16px;
 		}
@@ -556,15 +469,6 @@
 		.overflow-item {
 			min-height: 44px;
 			font-size: 14px;
-		}
-
-		.member-row__confirm {
-			grid-area: confirm;
-		}
-
-		.member-row__confirm-btn {
-			min-height: 44px;
-			padding-inline: 16px;
 		}
 	}
 </style>

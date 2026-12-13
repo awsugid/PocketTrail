@@ -1553,6 +1553,14 @@ fieldset {
 	outline-offset: 2px;
 }
 
+/* Inline message beside one invalid field (client validation and server errors that name a field). */
+.field-error {
+	margin: 2px 0 0;
+	color: var(--danger);
+	font-size: 12px;
+	font-weight: 550;
+}
+
 .form-error {
 	margin: 0;
 	padding: 8px 12px;

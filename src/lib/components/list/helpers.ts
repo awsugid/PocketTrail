@@ -1,3 +1,5 @@
+import type { Locale } from '#lib/i18n.ts';
+import { fmtDateLong } from '#lib/fmt.ts';
 import { statusLabel, type TransactionStatus } from '../../review_rules';
 
 export type Status = TransactionStatus;
@@ -25,9 +27,8 @@ export function pageNumbers(page: number, count: number): (number | 'ellipsis')[
 	return visible.flatMap((n, i) => i && n - (visible[i - 1] ?? n) > 1 ? ['ellipsis' as const, n] : [n]);
 }
 
-export function ledgerDate(date: string): string {
-	const parsed = new Date(`${date}T00:00:00Z`);
-	return Number.isNaN(parsed.getTime()) ? date : new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(parsed);
+export function ledgerDate(date: string, locale?: Locale): string {
+	return fmtDateLong(date, locale);
 }
 
 /** The one initials rule (people and organizations): the first letter or digit of each of the first

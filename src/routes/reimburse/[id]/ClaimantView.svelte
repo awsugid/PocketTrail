@@ -8,6 +8,8 @@
 	import Notice from '#lib/components/Notice.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { confirmDialog } from '#lib/confirm.ts';
 	import ClaimFields from '#lib/components/claims/ClaimFields.svelte';
 	import ClaimStatusChip from '#lib/components/claims/ClaimStatusChip.svelte';
 	import DuplicateNotice from '#lib/components/claims/DuplicateNotice.svelte';
@@ -27,7 +29,13 @@
 	let failure = $state<{ which: Which; data: ClaimFormFailureData } | null>(null);
 	let done = $state<Which | null>(initialForm?.resubmitted ? 'resubmit' : initialForm?.withdrawn ? 'withdraw' : null);
 	let busy = $state<Which | null>(null);
-	let confirmWithdraw = $state(false);
+
+	async function askWithdraw(event: MouseEvent) {
+		event.preventDefault();
+		const form = (event.currentTarget as HTMLButtonElement).form;
+		const ok = await confirmDialog({ title: m.claim_withdraw_confirm(), confirmLabel: m.claim_withdraw_yes(), cancelLabel: m.claim_withdraw_keep(), tone: 'danger' });
+		if (ok) form?.requestSubmit();
+	}
 
 	// Revise form state, prefilled from the claim (or what a no-JS round trip sent back).
 	const sentBack = untrack(() => initialForm?.values);
@@ -256,23 +264,15 @@
 		{#if data.can.withdraw}
 			<section class="panel claim-withdraw">
 				<div class="panel__body">
-					<form method="POST" action="?/withdraw" class="claim-withdraw__form" use:claimAction={{ which: 'withdraw', after: () => (confirmWithdraw = false) }}>
+					<form method="POST" action="?/withdraw" class="claim-withdraw__form" use:claimAction={{ which: 'withdraw' }}>
 						<input type="hidden" name="csrf_token" value={data.csrfToken} />
 						<input type="hidden" name="revision" value={data.claim.revision} />
 						<div class="claim-withdraw__text">
 							<strong>{m.claim_withdraw_heading()}</strong>
 							<p class="hint">{m.claim_withdraw_hint()}</p>
 						</div>
-						{#if confirmWithdraw}
-							<div class="claim-withdraw__confirm" role="group" aria-label={m.claim_withdraw_confirm()}>
-								<span role="status">{m.claim_withdraw_confirm()}</span>
-								<button class="btn" type="button" onclick={() => (confirmWithdraw = false)}>{m.claim_withdraw_keep()}</button>
-								<button class="btn btn--danger" type="submit" disabled={busy !== null}>{m.claim_withdraw_yes()}</button>
-							</div>
-						{:else}
-							<!-- Without JavaScript this button submits directly (the inline confirm needs a script). -->
-							<button class="btn btn--danger" type="submit" onclick={(event) => { event.preventDefault(); confirmWithdraw = true; }}>{m.claim_withdraw_button()}</button>
-						{/if}
+						<!-- Without JavaScript this button submits directly; with it, a dialog asks first. -->
+						<Button type="submit" variant="destructive" disabled={busy !== null} onclick={askWithdraw}>{m.claim_withdraw_button()}</Button>
 						{#if failure?.which === 'withdraw'}<p class="form-error" role="alert">{errorText(failure.data.code)}</p>{/if}
 					</form>
 				</div>
@@ -372,12 +372,6 @@
 	}
 	.claim-withdraw__text p {
 		margin: 2px 0 0;
-	}
-	.claim-withdraw__confirm {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 8px;
 	}
 	.claim-withdraw__form .form-error {
 		flex-basis: 100%;

@@ -3,6 +3,7 @@
 	import { RangeCalendar as RangeCalendarPrimitive } from "bits-ui";
 	import type { ButtonVariant } from "#lib/components/ui/button/index.js";
 	import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
+	import { localeTag } from "#lib/fmt.ts";
 	import RangeCalendarCaption from "./range-calendar-caption.svelte";
 	import RangeCalendarCell from "./range-calendar-cell.svelte";
 	import RangeCalendarDay from "./range-calendar-day.svelte";
@@ -27,7 +28,7 @@
 		class: className,
 		buttonVariant = "ghost",
 		captionLayout = "label",
-		locale = "en-US",
+		locale = localeTag(),
 		months: monthsProp,
 		years,
 		monthFormat: monthFormatProp,
@@ -94,7 +95,7 @@
 							<RangeCalendarGridRow class="select-none">
 								{#each weekdays as weekday, i (i)}
 									<RangeCalendarHeadCell>
-										{weekday.slice(0, 2)}
+										{weekday.slice(0, locale.startsWith("id") ? 3 : 2)}
 									</RangeCalendarHeadCell>
 								{/each}
 							</RangeCalendarGridRow>
