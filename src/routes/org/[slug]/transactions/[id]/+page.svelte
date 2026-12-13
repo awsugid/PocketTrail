@@ -17,6 +17,7 @@
 	import DiscussionPanel from '#lib/components/DiscussionPanel.svelte';
 	import RichComposer from '#lib/components/RichComposer.svelte';
 	import { submit, unsavedGuard } from '#lib/forms.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import type { PageData } from './$types';
 	import { page } from '$app/state';
 
@@ -326,6 +327,7 @@
 											<span class="rows__sub">
 												{allocation.overrideName ? `Handled by ${allocation.overrideName}` : allocation.effectiveNames.length > 0 ? `Responsible: ${allocation.effectiveNames.join(', ')}` : 'No responsible member'}
 											</span>
+											{#if data.projectOfPurpose[allocation.purposeId]}{@const project = data.projectOfPurpose[allocation.purposeId]!}<span class="rows__sub" data-allocation-project>{m.projects_label()}: <a href="/org/{data.shell.org.slug}/projects/{project.id}">{project.name}</a></span>{/if}
 										</span>
 										<span class="alloc__side">
 											<span class="cell--nowrap">{allocation.amountLabel}</span>

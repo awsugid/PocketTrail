@@ -19,6 +19,8 @@
 	import RichComposer from '#lib/components/RichComposer.svelte';
 	import { submit, unsavedGuard } from '#lib/forms.ts';
 	import { fmtDate, fmtMoment, fmtTs } from '#lib/fmt.ts';
+	import Select from '#lib/components/ui/FormSelect.svelte';
+	import * as m from '#lib/paraglide/messages.js';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form?: ActionData } = $props();
@@ -31,6 +33,8 @@
 	let responsible = $state<string[]>(initialResponsibles());
 	let seeded: number | undefined;
 	let assigning = $state(false);
+	let projectChoice = $state('');
+	$effect(() => { projectChoice = data.project ? String(data.project.id) : ''; });
 	const returnTxn = $derived(purpose.allocations[0]);
 	const tabs = ['documentation', 'transactions', 'history'] as const;
 	const tab = $derived(tabs.find((item) => item === page.url.searchParams.get('tab')) ?? 'documentation');
@@ -73,6 +77,7 @@
 			{#if purpose.responsibles.length > 0}
 				<span>{purpose.responsibles.map((member) => member.name).join(', ')}</span>
 			{/if}
+			<span data-purpose-project>{m.projects_label()}: {#if data.project}<a href="/org/{data.shell.org.slug}/projects/{data.project.id}">{data.project.name}</a>{:else}{m.projects_purpose_none()}{/if}</span>
 		{/snippet}
 	</PageHead></div>
  <p class="linked-transactions">Linked transaction{purpose.allocations.length === 1 ? '' : 's'}: {#each purpose.allocations as allocation, index}{#if index > 0} · {/if}<a href={allocation.url}>{allocation.counterparty}</a>{:else}<span class="muted">None yet</span>{/each}</p>
@@ -87,6 +92,16 @@
 
 	{#if data.msg}
 		<Notice tone="success">{data.msg}</Notice>
+	{/if}
+	{#if data.projectSaved}<Notice tone="success">{m.projects_purpose_saved()}</Notice>{/if}
+	{#if form && 'error' in form && form.error}<Notice tone="danger">{form.error}</Notice>{/if}
+	{#if data.canManageProjects}
+		<form method="POST" action="?/project" class="form form--inline purpose-project" use:submit>
+			<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
+			<div class="field"><Label for="purpose-project">{m.projects_label()}</Label>
+				<Select id="purpose-project" name="project_id" placeholder={m.projects_purpose_none()} items={[{ value: '', label: m.projects_purpose_none() }, ...data.projectChoices.map((p) => ({ value: String(p.id), label: p.name }))]} bind:value={projectChoice} /></div>
+			<Button class="" type="submit" variant="outline">{m.projects_purpose_save()}</Button>
+		</form>
 	{/if}
 
 		{#if (assigning || page.url.searchParams.get('assign') === '1') && purpose.can.assign}<div class="panel assignment"><form method="POST" action="?/responsibles" class="form" use:submit use:unsavedGuard>

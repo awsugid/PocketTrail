@@ -17,6 +17,7 @@
 	import StatusBadge from '#lib/components/list/StatusBadge.svelte';
 	import { statuses, type Status } from '#lib/components/list/helpers.ts';
 	import { submit, unsavedGuard } from '#lib/forms.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -38,25 +39,27 @@
 <OrgShell {...data.shell} active="purposes">
 	<PageHead title="Purposes" icon="tag" />
 	<SummaryStrip title="Matching purposes" items={cards} />
-	<FilterBar selection={data.selection} options={data.filterOptions} needsActionCount={data.summary.needsActionCount} {counts} purposes />
+	<FilterBar selection={data.selection} options={{ ...data.filterOptions, projects: data.projectOptions }} needsActionCount={data.summary.needsActionCount} {counts} purposes />
 	{#if data.entries.length > 0}
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable table needs keyboard access.) -->
 		<div class="panel"><div class="table-scroll" tabindex="0" role="region" aria-label="Purposes table">
 			<table class="ledger list-table stack" use:stack>
 				<caption class="visually-hidden">Purposes with total allocated, transactions, responsible members, and status</caption>
-				<thead><tr><th scope="col"><span class="visually-hidden">Allocated transactions</span></th><th scope="col">Purpose</th><th scope="col" class="cell--num">Total allocated</th><th scope="col" class="cell--num">Transactions</th><th scope="col">Responsible</th><th scope="col">Status</th></tr></thead>
+				<thead><tr><th scope="col"><span class="visually-hidden">Allocated transactions</span></th><th scope="col">Purpose</th><th scope="col" class="cell--num">Total allocated</th><th scope="col" class="cell--num">Transactions</th><th scope="col">Responsible</th><th scope="col">{m.projects_label()}</th><th scope="col">Status</th></tr></thead>
 				<tbody>
 					{#each data.entries as entry (entry.id)}
+						{@const project = data.projectOfPurpose[entry.id]}
 						<tr data-tone={entry.tone}>
 							<td><Button variant="ghost" size="icon-sm" class="row-expand" aria-label={`Transactions for ${entry.name}`} aria-expanded={expanded.includes(entry.id)} aria-controls={`transactions-${entry.id}`} onclick={() => expanded = expanded.includes(entry.id) ? expanded.filter(id => id !== entry.id) : [...expanded, entry.id]}><Icon name="chevron" size={16} /></Button></td>
 							<td data-label="Purpose" class="row-identity"><a href={entry.url}>{entry.name}</a><span class="cell__sub">{entry.kindLabel}</span></td>
 							<td data-label="Total allocated" class="cell--num">{fmtMoney(entry.totalAllocatedMinor)}</td>
 							<td data-label="Transactions" class="cell--num">{entry.allocationCount}</td>
 							<td data-label="Owner"><OwnerChip members={entry.responsibles} /></td>
+							<td data-label={m.projects_label()}>{#if project}<a href="/org/{slug}/projects/{project.id}">{project.name}</a>{:else}<span class="muted">—</span>{/if}</td>
 							<td data-label="Status"><StatusBadge status={entry.status} /></td>
 						</tr>
 						{#if expanded.includes(entry.id)}
-							<tr class="list-detail" id={`transactions-${entry.id}`}><td colspan="6">
+							<tr class="list-detail" id={`transactions-${entry.id}`}><td colspan="7">
 								<ul class="allocation-list" aria-label="Allocated transactions">
 									{#each entry.transactions as transaction (transaction.id)}
 										<li><span class="cell--nowrap">{fmtDate(transaction.date)}</span><div><a href="/org/{slug}/transactions/{transaction.id}">{transaction.counterparty}</a>{#if transaction.bankId}<span class="cell__sub">{transaction.bankId}</span>{/if}</div><span class="cell--num">{fmtMoney(transaction.allocatedMinor)}</span><StatusBadge status={transaction.status} /></li>

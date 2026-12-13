@@ -10,6 +10,9 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { qOne, nowMs } from '#lib/server/db.ts';
 import { committedIfChanged } from '#lib/server/audit.ts';
 import { purposeClaim } from '#lib/server/claims/reviewer.ts';
+import { setPurposeProject } from '#lib/server/projects.ts';
+import { projectRefs, projectsOfPurposes } from '#lib/server/projects/links.ts';
+import { softFail } from '#lib/server/projects/web.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -18,15 +21,28 @@ export const load: PageServerLoad = async (event) => {
 	return {
 		shell: await txnShell(ctx),
 		purpose,
+		project: (await projectsOfPurposes(ctx, [purpose.id]))[purpose.id] ?? null,
+		canManageProjects: ctx.can('ManageProjects'),
+		projectChoices: ctx.can('ManageProjects') ? await projectRefs(ctx) : [],
 		historicalAdmin: ctx.can('ManageRoles') && ctx.can('ApproveTransactions'),
 		// A purpose created from a reimbursement claim shows that claim (package G).
 		claim: await purposeClaim(ctx.db, ctx.org.id, purpose.id),
 		exemption: await qOne<{id:number;source_reference:string;reason:string}>(ctx.db,'SELECT id,source_reference,reason FROM historical_approval_exemptions WHERE org_id=?1 AND purpose_id=?2 AND revoked_at IS NULL',[ctx.org.id,numericPathId(event.params.id)]),
-		msg: event.url.searchParams.get('msg')
+		msg: event.url.searchParams.get('msg'),
+		projectSaved: event.url.searchParams.get('projectSaved') === '1'
 	};
 };
 
 export const actions: Actions = {
+	project: async (event) => {
+		const ctx = await requireOrg(event, event.params.slug);
+		const form = await actionForm(event, ctx.session);
+		const raw = form.get('project_id');
+		const projectId = typeof raw === 'string' && raw !== '' ? Number(raw) : null;
+		const result = await softFail(() => setPurposeProject(ctx, numericPathId(event.params.id), projectId));
+		if (result) return result;
+		redirect(303, `${event.url.pathname}?projectSaved=1`);
+	},
 	exempt: async (event) => {
 		const ctx=await requireOrg(event,event.params.slug,'ManageRoles');
 		if(!ctx.can('ApproveTransactions') || !ctx.can('ViewTransactions')) throw error(403,'Administrator and approval access required.');

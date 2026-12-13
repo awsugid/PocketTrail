@@ -40,7 +40,8 @@ export async function filteredLedgerPage(db: D1Database, orgId: number, selectio
  && (!selection.q || [t.counterparty,t.bankId ?? '',...t.allocations.map(a => a.purposeName)].some(s => s.toLowerCase().includes(selection.q.toLowerCase())))
  && (!selection.fromDate || t.date >= selection.fromDate) && (!selection.toDate || t.date <= selection.toDate)
  && (!selection.dir || (selection.dir === 'in') === isIncome(t.amountMinor))
- && intersects(selection.actor,data.actorIds.get(t.id) ?? []) && intersects(selection.purpose,t.allocations.map(a => a.purposeId)));
+ && intersects(selection.actor,data.actorIds.get(t.id) ?? []) && intersects(selection.purpose,t.allocations.map(a => a.purposeId))
+ && intersects(selection.project,t.allocations.flatMap(a => { const project = data.purposeProject.get(a.purposeId); return project ? [project.id] : []; })));
  const rows=scopeRows.filter(t=>matchesCommon(selection,t,Math.abs(t.amountMinor),data.tagIds.get(t.id) ?? []));
  const pockets=await qAll<{id:number;name:string;opening_balance_minor:number}>(db,'SELECT id,name,opening_balance_minor FROM pockets WHERE org_id=?1 ORDER BY id',[orgId]);
  const scopedIds=[...new Set(scopeRows.map(t=>t.pocketId))];
@@ -57,5 +58,5 @@ export async function filteredLedgerPage(db: D1Database, orgId: number, selectio
  const actionRows = rows.filter(t => needsAction(t.tone));
  const summary = {pocket,counts,closingBalanceMinor:rows[0]?.balanceMinor ?? null,incomeMinor:income,expenseMinor:expense,netMinor:income-expense,needsActionCount:actionRows.length,needsActionAmountMinor:actionRows.reduce((s,t) => s+Math.abs(t.amountMinor),0),pendingReviewCount:rows.filter(t => t.status === 'pending_review').length,changesRequestedCount:rows.filter(t => t.status === 'changes_requested').length};
  const paged = take===undefined ? paginate(rows,selection.page) : {entries:rows.slice(0,take),total:rows.length,pageCount:Math.max(1,Math.ceil(rows.length/50)),page:1,hasNext:false};
- return {...paged, entries:paged.entries.map(t => ({...t,counterparty:counterpartyDisplay(t.counterparty),amountLabel:fmtMoney(t.amountMinor),balanceLabel:t.balanceMinor === null ? '—' : fmtMoney(t.balanceMinor),statusLabel:statusLabel(t.status)})),summary,selection:{...selection,page:paged.page},filterOptions:data.filterOptions};
+ return {...paged, entries:paged.entries.map(t => ({...t,counterparty:counterpartyDisplay(t.counterparty),amountLabel:fmtMoney(t.amountMinor),balanceLabel:t.balanceMinor === null ? '—' : fmtMoney(t.balanceMinor),statusLabel:statusLabel(t.status)})),summary,selection:{...selection,page:paged.page},filterOptions:data.filterOptions,projectOptions:data.projectOptions};
 }

@@ -88,7 +88,8 @@ const SUITES = [
 	{ name: 'org-logo', group: 'e2e', command: ['node', 'e2e/org-logo.mjs'], describe: 'organization logo upload/replace/remove, public image route, shell and switcher (Playwright)' },
 	{ name: 'claims', group: 'e2e', command: ['node', 'e2e/claims.mjs'], describe: 'reimbursement claims: claimant flow (submit, withdraw, revise, thread) and reviewers (pool, Lewati/Tolak/Minta revisi/Setujui, org queue, mark paid) at 390 and 1440 (Playwright)' },
 	{ name: 'entry', group: 'e2e', command: ['node', 'e2e/entry.mjs'], describe: 'reimbursement entry points: claimant home and shell, reviewer badge, My work claims, member home unchanged (Playwright)' },
-	{ name: 'email-history', group: 'e2e', command: ['node', 'e2e/email-history.mjs'], describe: 'email history list, preview and permissions (Playwright)' }
+	{ name: 'email-history', group: 'e2e', command: ['node', 'e2e/email-history.mjs'], describe: 'email history list, preview and permissions (Playwright)' },
+	{ name: 'projects', group: 'e2e', command: ['node', 'e2e/projects.mjs'], describe: 'projects: create, add purpose, totals, read-only member, transaction/purpose project filter, create from tag, role editor link (Playwright)' }
 ];
 
 // -------------------------------------------------------------------- args

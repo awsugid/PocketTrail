@@ -39,7 +39,7 @@
 	</PageHead>
 	<SummaryStrip title="Matching transactions" items={cards} />
 	{#if data.summary.pocket && data.summary.pocket.balanceMinor !== null && data.summary.pocket.balanceReportedAt !== null}<p class="muted pocket-balance">{data.summary.pocket.name} balance after {fmtDate(new Date(Date.parse(data.summary.pocket.balanceReportedAt) + 7 * 3600000).toISOString().slice(0, 10))} <strong class="cell--num">{fmtMoney(data.summary.pocket.balanceMinor)}</strong></p>{/if}
-	<FilterBar selection={data.selection} options={data.filterOptions} counts={data.summary.counts} needsActionCount={data.summary.needsActionCount} />
+	<FilterBar selection={data.selection} options={{ ...data.filterOptions, projects: data.projectOptions }} counts={data.summary.counts} needsActionCount={data.summary.needsActionCount} />
 	{#if data.entries.length > 0}
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable table needs keyboard access.) -->
 		<div class="panel"><div class="table-scroll" tabindex="0" role="region" aria-label="Ledger table">

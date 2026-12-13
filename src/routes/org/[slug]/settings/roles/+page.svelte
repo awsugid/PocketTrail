@@ -133,6 +133,17 @@
 
 	// Track checked permissions for the New role checklist.
 	let newRolePerms = $state<Record<string, boolean>>({});
+
+	// ADR 0015: ManageProjects needs ManagePurposes. Ticking the first ticks the second; unticking the second unticks the first.
+	function linkPermissions(granted: Record<string, boolean>, permId: string, value: boolean) {
+		granted[permId] = value;
+		if (permId === 'ManageProjects' && value) granted.ManagePurposes = true;
+		if (permId === 'ManagePurposes' && !value) granted.ManageProjects = false;
+	}
+	function setGranted(roleId: number, permId: string, value: boolean | undefined) {
+		const row = draft[roleId];
+		if (row) linkPermissions(row.granted, permId, Boolean(value));
+	}
 </script>
 
 <svelte:head>
@@ -270,7 +281,7 @@
 													id={checkId}
 													name="perm:{selectedRole.id}"
 													value={permission.id}
-													bind:checked={draft[selectedRole.id]!.granted[permission.id]}
+													bind:checked={() => draft[selectedRole.id]!.granted[permission.id], (value) => setGranted(selectedRole.id, permission.id, value)}
 												/>
 											</span>
 										</label>
@@ -329,7 +340,7 @@
 														<LabeledCheckbox
 															name="perm:{role.id}"
 															value={permission.id}
-															bind:checked={draft[role.id]!.granted[permission.id]}
+															bind:checked={() => draft[role.id]!.granted[permission.id], (value) => setGranted(role.id, permission.id, value)}
 														>
 															<span class="visually-hidden">{role.name}: {permission.label}</span>
 														</LabeledCheckbox>
@@ -419,7 +430,7 @@
 														value={permission.id}
 														checked={Boolean(newRolePerms[permission.id])}
 														onCheckedChange={(checked) => {
-															newRolePerms[permission.id] = Boolean(checked);
+															linkPermissions(newRolePerms, permission.id, Boolean(checked));
 														}}
 													/>
 												</span>

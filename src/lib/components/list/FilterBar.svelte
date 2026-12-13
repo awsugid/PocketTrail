@@ -16,8 +16,9 @@
  import SegmentedFilter from './SegmentedFilter.svelte';
  import { fmtDate, fmtMoney, rupiahInput } from '#lib/fmt.ts';
  import { filterHref, statuses } from './helpers';
- interface Selection { q: string; status: string | null; fromDate: string | null; toDate: string | null; minMinor: number | null; maxMinor: number | null; dir: string | null; kind: string | null; tag: number[]; responsible: number[]; actor: number[]; purpose: number[]; }
- interface Options { tags: { id: number; name: string; usageCount: number }[]; members: { id: number; name: string }[]; actors: { id: number; name: string; pattern: string; pocketId: number }[]; purposes: { id: number; name: string }[]; }
+ import * as m from '#lib/paraglide/messages.js';
+ interface Selection { q: string; status: string | null; fromDate: string | null; toDate: string | null; minMinor: number | null; maxMinor: number | null; dir: string | null; kind: string | null; tag: number[]; responsible: number[]; actor: number[]; purpose: number[]; project: number[]; }
+ interface Options { tags: { id: number; name: string; usageCount: number }[]; members: { id: number; name: string }[]; actors: { id: number; name: string; pattern: string; pocketId: number }[]; purposes: { id: number; name: string }[]; projects: { id: number; name: string }[]; }
  let { selection, options, purposes = false, needsActionCount = 0, counts }: { selection: Selection; options: Options; purposes?: boolean; needsActionCount?: number; counts?: { needsMyAction: number; all: number; needsDetails: number; inReview: number; approved: number; changesRequested: number; complete: number } } = $props();
  let open = $state(false);
  let query = $state('');
@@ -36,24 +37,24 @@
   draft = structuredClone(selection);
   range = { start: selection.fromDate ? parseDate(selection.fromDate) : undefined, end: selection.toDate ? parseDate(selection.toDate) : undefined };
  }
- function toggleDraft(key: 'tag' | 'responsible' | 'actor' | 'purpose', id: number) { draft[key] = draft[key].includes(id) ? draft[key].filter(n => n !== id) : [...draft[key], id]; }
+ function toggleDraft(key: 'tag' | 'responsible' | 'actor' | 'purpose' | 'project', id: number) { draft[key] = draft[key].includes(id) ? draft[key].filter(n => n !== id) : [...draft[key], id]; }
  function apply(event: SubmitEvent) {
   event.preventDefault();
   const form = new FormData(event.currentTarget as HTMLFormElement);
   const params = new URLSearchParams(page.url.search);
-  for (const key of ['min', 'max', 'dir', 'from', 'to', 'tag', 'responsible', 'actor', 'purpose', 'page']) params.delete(key);
+  for (const key of ['min', 'max', 'dir', 'from', 'to', 'tag', 'responsible', 'actor', 'purpose', 'project', 'page']) params.delete(key);
   for (const key of ['min', 'max']) { const value = String(form.get(key) ?? '').trim(); if (value) params.set(key, value); }
   if (!purposes) {
    if (draft.dir) params.set('dir', draft.dir);
    if (range.start) params.set('from', range.start.toString());
    if (range.end) params.set('to', range.end.toString());
   }
-  for (const key of ['tag', 'responsible', 'actor', 'purpose'] as const) for (const id of draft[key]) params.append(key, String(id));
+  for (const key of ['tag', 'responsible', 'actor', 'purpose', 'project'] as const) for (const id of draft[key]) params.append(key, String(id));
   open = false;
   void navigate(`${page.url.pathname}${params.size ? `?${params}` : ''}`);
  }
  const tags = $derived([...options.tags].sort((a, b) => b.usageCount - a.usageCount || a.name.localeCompare(b.name)));
- const popupCount = $derived(Number(selection.minMinor !== null || selection.maxMinor !== null) + selection.responsible.length + (purposes ? selection.tag.length : Number(!!selection.fromDate || !!selection.toDate) + Number(!!selection.dir) + selection.actor.length + selection.purpose.length + selection.tag.length));
+ const popupCount = $derived(Number(selection.minMinor !== null || selection.maxMinor !== null) + selection.responsible.length + selection.project.length + (purposes ? selection.tag.length : Number(!!selection.fromDate || !!selection.toDate) + Number(!!selection.dir) + selection.actor.length + selection.purpose.length + selection.tag.length));
  const chips = $derived.by(() => {
   const result: { label: string; keys: string[]; value?: string }[] = [];
   if (selection.q) result.push({ label: `Search: ${selection.q}`, keys: ['q'] });
@@ -62,7 +63,7 @@
   if (selection.dir) result.push({ label: `Direction: ${selection.dir === 'in' ? 'In' : 'Out'}`, keys: ['dir'] });
   if (selection.fromDate || selection.toDate) result.push({ label: `Date: ${selection.fromDate ? fmtDate(selection.fromDate) : 'Any'} – ${selection.toDate ? fmtDate(selection.toDate) : 'Any'}`, keys: ['from', 'to'] });
   if (selection.minMinor !== null || selection.maxMinor !== null) result.push({ label: `${purposes ? 'Total' : 'Amount'}: ${selection.minMinor !== null ? fmtMoney(selection.minMinor) : 'Any'} – ${selection.maxMinor !== null ? fmtMoney(selection.maxMinor) : 'Any'}`, keys: ['min', 'max'] });
-  for (const group of [{ key: 'tag', label: 'Tag', items: tags }, { key: 'responsible', label: 'Responsible', items: options.members }, { key: 'actor', label: 'Actor', items: options.actors }, { key: 'purpose', label: 'Purpose', items: options.purposes }] as const) for (const id of selection[group.key]) result.push({ label: `${group.label}: ${group.items.find(i => i.id === id)?.name ?? id}`, keys: [group.key], value: String(id) });
+  for (const group of [{ key: 'tag', label: 'Tag', items: tags }, { key: 'responsible', label: 'Responsible', items: options.members }, { key: 'actor', label: 'Actor', items: options.actors }, { key: 'purpose', label: 'Purpose', items: options.purposes }, { key: 'project', label: m.projects_label(), items: options.projects }] as const) for (const id of selection[group.key]) result.push({ label: `${group.label}: ${group.items.find(i => i.id === id)?.name ?? id}`, keys: [group.key], value: String(id) });
   return result;
  });
  function remove(chip: typeof chips[number]) {
@@ -92,6 +93,7 @@
      {#if !purposes}<FacetFilter label="Tag" items={tags} selected={draft.tag} onchange={id => toggleDraft('tag', id)} />{/if}
      <FacetFilter label="Responsible member" items={options.members} selected={draft.responsible} onchange={id => toggleDraft('responsible', id)} members />
      {#if !purposes}<FacetFilter label="Actor" items={options.actors.map(actor => ({ ...actor, name: `${actor.name} · ${actor.pattern} · Pocket ${actor.pocketId}` }))} selected={draft.actor} onchange={id => toggleDraft('actor', id)} /><FacetFilter label="Purpose" items={options.purposes} selected={draft.purpose} onchange={id => toggleDraft('purpose', id)} />{:else}<FacetFilter label="Tag" items={tags} selected={draft.tag} onchange={id => toggleDraft('tag', id)} />{/if}
+     <FacetFilter label={m.projects_label()} items={options.projects} selected={draft.project} onchange={id => toggleDraft('project', id)} />
      <div class="flex gap-2"><Button type="submit">Apply</Button><Button variant="outline" onclick={() => { open = false; void navigate(page.url.pathname); }}>Reset</Button><Button variant="ghost" onclick={() => open = false}>Cancel</Button></div>
     </form>{/if}
    </Popover.Content>

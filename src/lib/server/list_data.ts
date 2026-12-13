@@ -22,7 +22,7 @@ interface TransactionRow {
  evidence_unavailable_reason: string; evidence_count: number; responsible_membership_id: number | null;
  pocket_id: number; pocket_name: string; suppressed: number;
 }
-interface PurposeRow { id: number; name: string; kind: PurposeKind; status: string; notes: string; evidence_count: number }
+interface PurposeRow { id: number; name: string; kind: PurposeKind; status: string; notes: string; evidence_count: number; project_id: number | null }
 interface AllocationRow { purpose_id: number; transaction_id: number; amount_minor: number; responsible_membership_id: number | null }
 export interface ListAllocation { purposeId: number; purposeName: string; amountMinor: number; status: ListStatus; responsibles: ListMember[] }
 export interface TransactionListEntry {
@@ -41,7 +41,7 @@ export interface PurposeListEntry {
 }
 export async function readListData(db: D1Database, orgId: number, viewer: ListViewer) {
  // ponytail: loads whole org then filters in memory; fine for small orgs. Move filters/aggregates/pagination into SQL when list loads get slow.
- const [transactions, purposes, allocations, responsibleRows, members, tags, transactionTags, actors] = await Promise.all([
+ const [transactions, purposes, allocations, responsibleRows, members, tags, transactionTags, actors, projects] = await Promise.all([
  qAll<TransactionRow>(db, `SELECT t.*, (SELECT name FROM pockets WHERE id=t.pocket_id AND org_id=t.org_id) AS pocket_name, (SELECT COUNT(*) FROM documents d WHERE d.org_id=t.org_id AND d.transaction_id=t.id AND d.kind='evidence' AND d.superseded=0) evidence_count FROM transactions t WHERE t.org_id=?1 ORDER BY t.txn_date DESC, COALESCE(t.txn_time,'') DESC, t.id DESC`, [orgId]),
  qAll<PurposeRow>(db, `SELECT p.*, (SELECT COUNT(*) FROM documents d WHERE d.org_id=p.org_id AND d.purpose_id=p.id AND d.kind='evidence' AND d.superseded=0) evidence_count FROM purposes p WHERE p.org_id=?1 ORDER BY p.kind, lower(p.name), p.id`, [orgId]),
  qAll<AllocationRow>(db, `SELECT a.* FROM allocations a JOIN purposes p ON p.id=a.purpose_id AND p.org_id=a.org_id JOIN transactions t ON t.id=a.transaction_id AND t.org_id=a.org_id WHERE a.org_id=?1 ORDER BY a.id`, [orgId]),
@@ -49,7 +49,8 @@ export async function readListData(db: D1Database, orgId: number, viewer: ListVi
  qAll<ListMember>(db, `SELECT m.id,u.name,u.picture FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.org_id=?1 ORDER BY u.name COLLATE NOCASE,m.id`, [orgId]),
  qAll<{id: number; name: string; usageCount: number}>(db, `SELECT g.id,g.name,COUNT(t.id) usageCount FROM tags g LEFT JOIN transaction_tags tt ON tt.tag_id=g.id AND tt.org_id=g.org_id LEFT JOIN transactions t ON t.id=tt.transaction_id AND t.org_id=g.org_id WHERE g.org_id=?1 GROUP BY g.id ORDER BY usageCount DESC,g.name COLLATE NOCASE,g.id`, [orgId]),
  qAll<{transaction_id: number; tag_id: number}>(db, `SELECT tt.transaction_id,tt.tag_id FROM transaction_tags tt JOIN transactions t ON t.id=tt.transaction_id AND t.org_id=tt.org_id WHERE tt.org_id=?1`, [orgId]),
- qAll<{id: number; pattern: string; pocket_id: number; membership_id: number; name: string}>(db, `SELECT a.id,a.pattern,a.pocket_id,a.membership_id,u.name FROM actor_mappings a JOIN memberships m ON m.id=a.membership_id AND m.org_id=a.org_id JOIN users u ON u.id=m.user_id WHERE a.org_id=?1 ORDER BY a.id`, [orgId])
+ qAll<{id: number; pattern: string; pocket_id: number; membership_id: number; name: string}>(db, `SELECT a.id,a.pattern,a.pocket_id,a.membership_id,u.name FROM actor_mappings a JOIN memberships m ON m.id=a.membership_id AND m.org_id=a.org_id JOIN users u ON u.id=m.user_id WHERE a.org_id=?1 ORDER BY a.id`, [orgId]),
+ qAll<{id: number; name: string}>(db, `SELECT id,name FROM projects WHERE org_id=?1 ORDER BY name COLLATE NOCASE,id`, [orgId])
  ]);
  const reviews = await expenseReviews(db,orgId,viewer.membershipIds);
  const memberMap = new Map(members.map(m => [m.id,m]));
@@ -87,5 +88,8 @@ export async function readListData(db: D1Database, orgId: number, viewer: ListVi
  return {id:p.id,name:p.name,kind:p.kind,totalAllocatedMinor:allocated.reduce((s,a) => s+a.amount_minor,0),status,tone:viewerTone(status,isMine(responsibles),canDecide),responsibles,
  transactions:allocated.map(a => { const t = entryMap.get(a.transaction_id)!; return {id:t.id,date:t.date,counterparty:t.counterparty,bankId:t.bankId,allocatedMinor:a.amount_minor,status:t.status}; }).sort((a,b) => b.date.localeCompare(a.date) || b.id-a.id)};
  });
- return {entries,purposeEntries,tagIds,actorIds,filterOptions:{tags,members,actors:actors.map(a => ({id:a.id,name:a.name,pattern:a.pattern,pocketId:a.pocket_id,membershipId:a.membership_id})),purposes:purposes.map(p => ({id:p.id,name:p.name}))}};
+ // Projects (docs/projects.md) travel beside the entries, not inside them: the MCP list shapes stay as they are until the MCP slice.
+ const projectMap = new Map(projects.map(p => [p.id,p]));
+ const purposeProject = new Map(purposes.flatMap(p => { const project = p.project_id === null ? undefined : projectMap.get(p.project_id); return project ? [[p.id,project] as const] : []; }));
+ return {entries,purposeEntries,tagIds,actorIds,projectOptions:projects,purposeProject,filterOptions:{tags,members,actors:actors.map(a => ({id:a.id,name:a.name,pattern:a.pattern,pocketId:a.pocket_id,membershipId:a.membership_id})),purposes:purposes.map(p => ({id:p.id,name:p.name}))}};
 }

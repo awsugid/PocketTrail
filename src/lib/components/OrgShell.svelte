@@ -64,6 +64,7 @@
 		{ key: 'actions', label: m.nav_my_work(), path: 'actions', icon: 'actions' },
 		{ key: 'transactions', label: m.nav_ledger(), path: 'transactions', icon: 'ledger' },
 		{ key: 'purposes', label: m.nav_purposes(), path: 'purposes', icon: 'tag' },
+		{ key: 'projects', label: m.nav_projects(), path: 'projects', icon: 'folder' },
 		{ key: 'imports', label: m.nav_imports(), path: 'imports', icon: 'imports' },
 		{ key: 'inventory', label: m.nav_inventory(), path: 'inventory', icon: 'inventory' },
 		{ key: 'settings', label: m.nav_settings(), path: 'settings', icon: 'settings' }

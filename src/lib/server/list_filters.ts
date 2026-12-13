@@ -8,7 +8,7 @@ export interface ListFilters {
  q: string; status: ListStatus | 'needs_action' | null;
  fromDate: string | null; toDate: string | null; minMinor: number | null; maxMinor: number | null;
  dir: 'in' | 'out' | null; kind: 'income' | 'expense' | null;
- tag: number[]; responsible: number[]; actor: number[]; purpose: number[]; page: number;
+ tag: number[]; responsible: number[]; actor: number[]; purpose: number[]; project: number[]; page: number;
 }
 export function parseListFilters(params: URLSearchParams): ListFilters {
  const ids = (key: string) => [...new Set(params.getAll(key).filter(v => /^[1-9]\d*$/.test(v)).map(Number).filter(Number.isSafeInteger))];
@@ -22,7 +22,7 @@ export function parseListFilters(params: URLSearchParams): ListFilters {
  if (from && to && from > to) { from = null; to = null; }
  if (min !== null && max !== null && min > max) { min = null; max = null; }
  return { q: q.length <= 300 ? q : '', status, fromDate: from, toDate: to, minMinor: min, maxMinor: max, dir: dir === 'in' || dir === 'out' ? dir : null,
- kind: kind === 'income' || kind === 'expense' ? kind : null, tag: ids('tag'), responsible: ids('responsible'), actor: ids('actor'), purpose: ids('purpose'), page };
+ kind: kind === 'income' || kind === 'expense' ? kind : null, tag: ids('tag'), responsible: ids('responsible'), actor: ids('actor'), purpose: ids('purpose'), project: ids('project'), page };
 }
 export const intersects = (selected: readonly number[], actual: readonly number[]) => !selected.length || selected.some(id => actual.includes(id));
 export function matchesCommon(f: ListFilters, row: { status: ListStatus; tone: ViewerTone; responsibles: { id: number }[] }, amount: number, tags: number[]): boolean {

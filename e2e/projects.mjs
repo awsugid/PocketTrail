@@ -1,0 +1,154 @@
+// Projects (S2) in the rendered UI against the built Worker: create a project, add a purpose, totals,
+// read-only member, transaction filter and project on the transaction page, purpose project picker,
+// "Buat proyek dari tag" preview and confirm, and the role editor's ManageProjects => ManagePurposes link.
+// Alice is an Admin (ManageProjects); Bob is an Approver (ViewTransactions only). Default UI language is Bahasa Indonesia.
+import { mkdirSync } from 'node:fs';
+import { chromium } from 'playwright';
+import { ORIGIN, withWorker } from './harness.mjs';
+import { createSuite } from './report.mjs';
+
+const suite = createSuite('projects');
+const SHOTS = process.env.SHOTS_DIR ?? new URL('../test-results/projects/', import.meta.url).pathname;
+const ORG = `${ORIGIN}/org/demo-jakarta`;
+
+await suite.run(() => withWorker(async () => {
+	mkdirSync(SHOTS, { recursive: true });
+	const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+	try {
+		async function signIn(identity) {
+			const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+			await page.goto(`${ORIGIN}/login`);
+			await page.getByRole('button', { name: new RegExp(identity) }).click();
+			await page.waitForURL((url) => url.pathname !== '/login');
+			return page;
+		}
+		async function choose(page, selector, optionName) {
+			await page.locator(selector).click();
+			await page.getByRole('option', { name: optionName }).click();
+		}
+		const alice = await signIn('Alice');
+
+		// ---- list, empty state, navigation entry
+		await alice.goto(`${ORG}/projects`);
+		suite.check('navigation has a "Proyek" entry', await alice.locator('#org-nav a', { hasText: 'Proyek' }).first().isVisible());
+		suite.check('empty list says there are no projects', await alice.getByText('Belum ada proyek').isVisible());
+		suite.check('ManageProjects sees the create form and create-from-tag', await alice.getByRole('heading', { name: 'Proyek baru' }).isVisible() && await alice.getByRole('heading', { name: 'Buat proyek dari tag' }).isVisible());
+
+		// ---- create a project
+		await alice.getByLabel('Nama').first().fill('Kemah Juni');
+		await alice.locator('#project-start').fill('2025-06-10');
+		await alice.locator('#project-end').fill('2025-06-12');
+		await alice.getByRole('button', { name: 'Buat proyek' }).click();
+		await alice.waitForURL(/\/projects\/\d+$/);
+		const projectId = alice.url().match(/projects\/(\d+)$/)[1];
+		suite.check('creating lands on the project page with name and dates', await alice.getByRole('heading', { name: 'Kemah Juni' }).isVisible() && /10 Jun 2025/.test(await alice.locator('[data-project-dates]').innerText()));
+		suite.check('empty project shows empty breakdown', await alice.getByText('Belum ada tujuan di proyek ini').isVisible());
+
+		// ---- add a purpose, totals
+		await choose(alice, '#add-purpose', /workshop supplies/);
+		await alice.getByRole('button', { name: 'Masukkan ke proyek' }).click();
+		await alice.locator('[data-breakdown-table] tbody tr', { hasText: 'workshop supplies' }).waitFor();
+		const strip = await alice.locator('.summary-strip').innerText();
+		suite.check('totals: money out is the purpose\'s allocated amount (Rp 950.000)', /Uang keluar\s*\n?\s*Rp\s?950\.000/.test(strip) || /950\.000/.test(strip), strip.replace(/\s+/g, ' '));
+		suite.check('totals: money in is zero and net is negative', /Uang masuk\s*\n?\s*Rp\s?0/.test(strip) && /Bersih\s*\n?\s*-/.test(strip), strip.replace(/\s+/g, ' '));
+		const row = alice.locator('[data-breakdown-table] tbody tr', { hasText: 'workshop supplies' });
+		suite.check('breakdown row links to the purpose with its recorded amount', (await row.locator('a').getAttribute('href')).includes('/purposes/1') && /950\.000/.test(await row.innerText()));
+		await alice.screenshot({ path: `${SHOTS}/project-detail.png`, fullPage: true });
+
+		// ---- list shows totals
+		await alice.goto(`${ORG}/projects`);
+		const listRow = alice.locator('[data-projects-table] tbody tr', { hasText: 'Kemah Juni' });
+		suite.check('list shows dates and money out for the project', /10 Jun 2025/.test(await listRow.innerText()) && /950\.000/.test(await listRow.innerText()));
+
+		// ---- transactions: filter by project, and project on the transaction page
+		await alice.goto(`${ORG}/transactions?project=${projectId}`);
+		const body = await alice.locator('main').innerText();
+		suite.check('transaction list filtered by project keeps matching transactions only', body.includes('Demo Coffee Supplier') && body.includes('Demo Cloud Provider') && !body.includes('Demo Venue'), body.slice(0, 300));
+		suite.check('active filter chip names the project', await alice.getByText('Proyek: Kemah Juni').first().isVisible());
+		await alice.goto(`${ORG}/transactions/1`);
+		suite.check('transaction page shows the project beside the allocation', await alice.locator('[data-allocation-project]', { hasText: 'Kemah Juni' }).first().isVisible());
+		await alice.goto(`${ORG}/transactions?project=999999`);
+		suite.check('a project with no allocations filters everything out', !(await alice.locator('main').innerText()).includes('Demo Coffee Supplier'));
+
+		// ---- purposes: column, filter, set and clear on the purpose page
+		await alice.goto(`${ORG}/purposes?project=${projectId}`);
+		const purposesText = await alice.locator('main').innerText();
+		suite.check('purposes list filters by project and shows the project', purposesText.includes('workshop supplies') && !purposesText.includes('attendee coffee') && purposesText.includes('Kemah Juni'));
+		await alice.goto(`${ORG}/purposes/2`);
+		suite.check('purpose without a project says so', (await alice.locator('[data-purpose-project]').innerText()).includes('Tanpa proyek'));
+		await choose(alice, '#purpose-project', 'Kemah Juni');
+		await alice.getByRole('button', { name: 'Simpan proyek' }).click();
+		await alice.locator('[data-purpose-project]', { hasText: 'Kemah Juni' }).waitFor();
+		suite.check('setting a project on a purpose shows it', await alice.getByText('Proyek diperbarui').isVisible());
+		await choose(alice, '#purpose-project', 'Tanpa proyek');
+		await alice.getByRole('button', { name: 'Simpan proyek' }).click();
+		await alice.locator('[data-purpose-project]', { hasText: 'Tanpa proyek' }).waitFor();
+		suite.check('clearing the project on a purpose works', (await alice.locator('[data-purpose-project]').innerText()).includes('Tanpa proyek'));
+
+		// ---- create project from tag
+		await alice.goto(`${ORG}/projects`);
+		await choose(alice, '#from-tag-tag', /Workshop/);
+		await alice.locator('#from-tag-name').fill('Workshop Juni');
+		await alice.getByRole('button', { name: 'Lihat pratinjau' }).click();
+		await alice.locator('[data-from-tag-step="2"]').waitFor();
+		const preview = alice.locator('[data-from-tag-step="2"]');
+		const moving = preview.locator('tr', { hasText: 'attendee coffee' });
+		const skipped = preview.locator('tr', { hasText: 'workshop supplies' });
+		suite.check('preview lists the purpose that will move', /Dipindah ke proyek/.test(await moving.innerText()));
+		suite.check('preview lists untagged money the purpose carries and skips purposes already in a project', /50\.000/.test(await skipped.innerText()) && /Sudah di proyek Kemah Juni, dilewati/.test(await skipped.innerText()), await skipped.innerText());
+		await alice.screenshot({ path: `${SHOTS}/from-tag-preview.png`, fullPage: true });
+		await alice.getByRole('button', { name: /Buat proyek dan pindahkan tujuan \(1\)/ }).click();
+		await alice.waitForURL(/\/projects\/\d+\?moved=1&skipped=1$/);
+		const moved = [await alice.getByRole('heading', { name: 'Workshop Juni' }).isVisible(), await alice.locator('[data-breakdown-table]').getByText('attendee coffee').isVisible(), await alice.getByText(/Dilewati karena sudah ada di proyek lain: 1/).isVisible()];
+		suite.check('confirming creates the project with the moved purpose and says what was skipped', moved.every(Boolean), JSON.stringify(moved));
+
+		// ---- read-only member
+		const bob = await signIn('Bob');
+		await bob.goto(`${ORG}/projects`);
+		suite.check('read-only member sees the list but no create or create-from-tag', await bob.getByText('Kemah Juni').first().isVisible() && await bob.getByRole('heading', { name: 'Proyek baru' }).count() === 0 && await bob.getByRole('heading', { name: 'Buat proyek dari tag' }).count() === 0);
+		await bob.goto(`${ORG}/projects/${projectId}`);
+		suite.check('read-only member sees totals and breakdown without edit, add, remove or delete',
+			await bob.locator('.summary-strip').isVisible() && await bob.locator('[data-breakdown-table]').isVisible()
+			&& await bob.getByRole('button', { name: /Simpan perubahan|Hapus proyek|Masukkan ke proyek|Keluarkan/ }).count() === 0);
+		await bob.goto(`${ORG}/purposes/1`);
+		suite.check('read-only member sees the purpose\'s project but no picker', (await bob.locator('[data-purpose-project]').innerText()).includes('Kemah Juni') && await bob.locator('#purpose-project').count() === 0);
+		await bob.goto(`${ORG}/transactions/1`);
+		const csrf = await bob.locator('input[name=csrf_token]').first().getAttribute('value');
+		const statuses = await bob.evaluate(async ({ csrf, base, id }) => {
+			const post = async (path, fields) => (await fetch(`${base}${path}`, { method: 'POST', body: new URLSearchParams({ csrf_token: csrf, ...fields }), redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' } })).status;
+			return {
+				update: await post(`/projects/${id}?/update`, { name: 'Hacked' }),
+				del: await post(`/projects/${id}?/delete`, {}),
+				create: await post('/projects?/create', { name: 'Hacked' }),
+				setProject: await post('/purposes/2?/project', { project_id: id })
+			};
+		}, { csrf, base: `/org/demo-jakarta`, id: projectId });
+		suite.check('read-only member cannot write projects even with a valid form post', Object.values(statuses).every((s) => s === 403), JSON.stringify(statuses));
+		await alice.goto(`${ORG}/projects/${projectId}`);
+		suite.check('the project is unchanged after the rejected posts', await alice.getByRole('heading', { name: 'Kemah Juni' }).isVisible());
+
+		// ---- role editor: ManageProjects <=> ManagePurposes
+		await alice.goto(`${ORG}/settings/roles`);
+		const projectsBox = alice.getByRole('checkbox', { name: 'Viewer: Manage projects' });
+		const purposesBox = alice.getByRole('checkbox', { name: 'Viewer: Manage purposes' });
+		await projectsBox.click();
+		suite.check('ticking Manage projects also ticks Manage purposes', await projectsBox.isChecked() && await purposesBox.isChecked());
+		await purposesBox.click();
+		suite.check('unticking Manage purposes also unticks Manage projects', !(await purposesBox.isChecked()) && !(await projectsBox.isChecked()));
+		await projectsBox.click();
+		await projectsBox.click();
+		suite.check('unticking Manage projects leaves Manage purposes as it was', !(await projectsBox.isChecked()) && await purposesBox.isChecked());
+
+		// ---- delete (detaches purposes)
+		await alice.goto(`${ORG}/projects/${projectId}`);
+		await alice.getByRole('button', { name: 'Hapus proyek' }).click();
+		await alice.getByRole('button', { name: 'Hapus', exact: true }).click();
+		await alice.waitForURL(`${ORG}/projects`);
+		suite.check('deleting a project removes it from the list and keeps its purpose', !(await alice.locator('[data-projects-table]').innerText()).includes('Kemah Juni') && (await (await alice.request.get(`${ORG}/purposes/1`)).status()) === 200);
+
+		await alice.close();
+		await bob.close();
+	} finally {
+		await browser.close();
+	}
+}, { seeds: ['e2e/fixtures/projects.sql'] }));

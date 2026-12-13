@@ -93,7 +93,7 @@ export async function mcpRead(credential: Credential, orgs: TxnCtx[], name: stri
 	const pages = await Promise.all(chosen.map(async (ctx) => ({ ctx, page: await filteredLedgerPage(ctx.db, ctx.org.id, flat, listViewer(ctx), take) })));
 	const merged = pages.flatMap(({ ctx, page }) => page.entries.map((entry) => ({ org: orgRef(ctx), ...entry })))
 		.sort((a, b) => cmp(b.date, a.date) || cmp(b.time ?? '', a.time ?? '') || a.org.id - b.org.id || b.id - a.id);
-	return { data: { ...paged(merged, pages.reduce((sum, { page }) => sum + page.total, 0), filters.page), selection: { ...(pages[0]?.page.selection ?? flat), page: filters.page }, ...single(pages), organizations: pages.map(({ ctx, page }) => ({ org: orgRef(ctx), total: page.total, summary: page.summary, filterOptions: page.filterOptions })) }, touched: chosen };
+	return { data: { ...paged(merged, pages.reduce((sum, { page }) => sum + page.total, 0), filters.page), selection: { ...withoutProject(pages[0]?.page.selection ?? flat), page: filters.page }, ...single(pages), organizations: pages.map(({ ctx, page }) => ({ org: orgRef(ctx), total: page.total, summary: page.summary, filterOptions: page.filterOptions })) }, touched: chosen };
 }
 
 /** Exactly one organization in scope: keep the classic top-level summary/filterOptions. Never combined across organizations. */
@@ -104,4 +104,10 @@ function single(pages: Array<{ page: { summary: unknown; filterOptions: unknown 
 function paged<T>(merged: T[], total: number, requested: number) {
 	const pageCount = Math.max(1, Math.ceil(total / PAGE)), page = Math.min(requested, pageCount);
 	return { entries: merged.slice((page - 1) * PAGE, page * PAGE), total, pageCount, page, hasNext: page < pageCount };
+}
+
+// The web Project filter is not an MCP filter yet (MCP slice): keep it out of the reported selection.
+function withoutProject<T extends object>(selection: T): Omit<T, 'project'> {
+	const { project: _project, ...rest } = selection as T & { project?: unknown };
+	return rest;
 }
