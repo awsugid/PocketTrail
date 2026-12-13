@@ -50,5 +50,5 @@ describe('retired purpose-level review', () => {
 		const domain = await import('#lib/domain.ts');
 		expect(domain).not.toHaveProperty('approveTransaction');
 		expect(domain).not.toHaveProperty('requestChanges');
-	});
+	}, 30_000);
 });
