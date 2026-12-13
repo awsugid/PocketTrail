@@ -469,15 +469,17 @@ await withWorker(async () => {
 				(await page.getByText(/Needs details/).count()) >= 1,
 			'detail content missing'
 		);
-		await page.locator('summary').filter({ hasText: /^Edit allocations$/ }).click();
+		await page.getByRole('button', { name: /^(Ubah alokasi|Edit allocation)$/ }).click();
 		const labelAudit = await page.evaluate(() =>
 			[...document.querySelectorAll('label')].map((label) => `${label.getAttribute('for') ?? '?'}=${(label.textContent ?? '').trim()}`)
 		);
-		const countA = await page.getByRole('textbox', { name: /Justification/ }).count();
-		const countB = await page.getByRole('combobox', { name: 'Inherited responsible member', exact: true }).count();
+		const noteBefore = await page.getByRole('textbox', { name: /Catatan perubahan|Change note/ }).count();
+		await page.locator('input[name="alloc_amount[]"]').first().fill('1');
+		const countA = await page.getByRole('textbox', { name: /Catatan perubahan|Change note/ }).count();
+		const countB = await page.getByRole('combobox', { name: /^(Penanggung jawab utama|Default responsible member)$/  }).count();
 		check(
 			'detail page labels its primary money inputs',
-			countA === 1 && countB === 1,
+			noteBefore === 0 && countA === 1 && countB === 1,
 			`explanation=${countA} responsible=${countB} :: ${labelAudit.join(' | ')}`
 		);
 		check(

@@ -57,6 +57,8 @@
 	let allocations = $state<AllocDraft[]>(initial.allocations);
 	let responsible = $state(initial.responsible);
 	let seededRevision: number | null = null;
+	let editing = $state(false);
+	let quickPurpose = $state('');
 
 
 	// Re-seed when the server hands back a new revision (an action reload).
@@ -68,6 +70,25 @@
 		const next = draftOf();
 		allocations = next.allocations;
 		responsible = next.responsible;
+		editing = false;
+		quickPurpose = '';
+	});
+
+	function cancelEdit() {
+		const saved = draftOf();
+		allocations = saved.allocations;
+		responsible = saved.responsible;
+		quickPurpose = '';
+		editing = false;
+	}
+
+	// The change note matters only when the draft differs from what is saved (a new
+	// allocation counts); the server still decides whether responsibility changed.
+	const showNote = $derived.by(() => {
+		if (allocations.length === 0) return true;
+		const saved = draftOf();
+		if (responsible !== saved.responsible || allocations.length !== saved.allocations.length) return true;
+		return allocations.some((row, i) => row.purpose !== saved.allocations[i]?.purpose || row.amount !== saved.allocations[i]?.amount || row.member !== saved.allocations[i]?.member);
 	});
 
 	// The hint follows the draft being typed, not the saved allocations.
@@ -212,122 +233,118 @@
 						<span class="count">{txn.allocations.length}</span>
 					{/if}
 				</div>
-				{#if txn.can.allocate}
-					<div class="panel__body"><details><summary class="btn">Edit allocations</summary>
-						<form method="POST" action="?/allocations" class="form" use:submit use:unsavedGuard>
+					{#if txn.can.allocate && !editing}
+						<div class="panel__body"><div class="form-actions"><Button type="button" variant="secondary" onclick={() => (editing = true)}><Icon name="pencil" size={16} />{m.alloc_edit()}</Button></div></div>
+					{:else if txn.can.allocate}
+						<div class="panel__body">
+						<form method="POST" action="?/allocations" class="stack" use:submit use:unsavedGuard>
 							<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 							<input type="hidden" name="revision" value={txn.revision} />
-							{#if !txn.isIncome}
-								<div class="field">
-									<Label for="responsible">Inherited responsible member</Label>
-									<MemberPicker
-										id="responsible"
-										name="responsible_member_id"
-										members={txn.members}
-										allowNone
-										bind:value={responsible}
-									/>
-									<p class="hint">Used by purposes without their own responsible members.</p>
-								</div>
-							{/if}
 							{#if allocations.length === 0}
-								<div class="field">
-									<Label for="quick-purpose">Purpose</Label>
-									<Combobox id="quick-purpose" name="quick_purpose" options={purposeOptions} maxlength={300} />
-									<p class="hint">Choose an existing purpose or enter a new name. The full transaction amount is allocated.</p>
-								</div>
-								<div class="field">
-									<Label for="quick-notes">Description</Label>
-									<Textarea class="" id="quick-notes" name="quick_notes" maxlength={16000} rows={3}></Textarea>
-								</div>
-								<div class="field">
-									<Label for="quick-invoice">Invoice URL</Label>
-									<Input class="" id="quick-invoice" name="quick_invoice" type="url" maxlength={2000} />
-									<p class="hint">Saved as a link in purpose notes, not as an uploaded document.</p>
-								</div>
-								<Button class="" type="button" onclick={() => { allocations = [{ purpose: '', amount: rupiahInput(bankAbs), member: '' }]; }}>Split across purposes</Button>
-							{:else}
-							<fieldset class="form">
-								<legend>Purpose allocations <span class="muted">({txn.kindLabel.toLowerCase()})</span></legend>
-								<div class="split-head" aria-hidden="true">
-									<span>Purpose</span>
-									<span>Amount</span>
-									<span>Handled by</span>
-									<span></span>
-								</div>
-								{#each allocations as row, index (index)}
-									<div class="split-row">
-										<div class="field">
-											<Label class="visually-hidden" for="alloc-purpose-{index}">Purpose {index + 1}</Label>
-											<Combobox id="alloc-purpose-{index}" name="alloc_purpose[]" options={purposeOptions} bind:value={row.purpose} required maxlength={300} />
-										</div>
-										<div class="field">
-											<Label class="visually-hidden" for="alloc-amount-{index}">Amount {index + 1}</Label>
-											<MoneyInput id="alloc-amount-{index}" name="alloc_amount[]" bind:value={row.amount} required />
-										</div>
-										<div class="field">
-											<Label class="visually-hidden" for="alloc-member-{index}">Responsible override {index + 1}</Label>
-											<MemberPicker id="alloc-member-{index}" name="alloc_member[]" members={txn.members} allowNone noneLabel={inheritLabel} bind:value={row.member} />
-										</div>
-										<Button
-											class="row-action"
-											type="button"
-											aria-label="Remove purpose {index + 1}"
-											onclick={() => removeAllocation(index)}
-										>
-											<Icon name="trash" size={16} />
-										</Button>
+								<div class="form-grid">
+									<div class="field field--wide">
+										<Label for="quick-purpose">{m.alloc_purpose()}</Label>
+										<Combobox id="quick-purpose" name="quick_purpose" options={purposeOptions} maxlength={300} bind:value={quickPurpose} />
+										<p class="hint">{data.canManagePurposes ? m.alloc_purpose_hint_create() : m.alloc_purpose_hint_pick()}</p>
+										{#if data.canManagePurposes}<div><Button type="button" variant="ghost" size="sm" onclick={() => { quickPurpose = ''; document.getElementById('quick-purpose')?.focus(); }}>{m.alloc_create_new()}</Button></div>{/if}
 									</div>
-								{/each}
-								<div class="form-actions">
-									<Button class="" type="button" aria-label="Add purpose" onclick={addAllocation} variant="outline" size="sm">
-										<Icon name="plus" size={14} />Add
-									</Button>
+									<div class="field field--wide">
+										<Label for="quick-notes">{m.alloc_description()}</Label>
+										<Textarea class="" id="quick-notes" name="quick_notes" maxlength={16000} rows={3}></Textarea>
+									</div>
+									<div class="field field--wide">
+										<Label for="quick-invoice">{m.alloc_invoice()}</Label>
+										<Input class="" id="quick-invoice" name="quick_invoice" type="url" maxlength={2000} />
+										<p class="hint">{m.alloc_invoice_hint()}</p>
+									</div>
 								</div>
-								<p class="hint" role="status">
-									{#if draftTotal === null}
-										Enter the unallocated amount as digits, for example {fmtMoney(bankAbs)}.
-									{:else if bankAbs - draftTotal > 0}
-										{fmtMoney(bankAbs - draftTotal)} remains unallocated
-										{#if !txn.isIncome}(allowed while drafting; review needs the full amount){/if}.
-									{:else if bankAbs - draftTotal === 0}
-										Fully allocated{#if !txn.isIncome}; ready for purpose documentation{/if}.
-									{:else}
-										Allocations exceed the bank amount by {fmtMoney(draftTotal - bankAbs)}.
-									{/if}
-								</p>
-							</fieldset>
+								<div><Button class="" type="button" variant="ghost" size="sm" onclick={() => { allocations = [{ purpose: quickPurpose, amount: rupiahInput(bankAbs), member: '' }]; }}>{m.alloc_split()}</Button></div>
+							{:else}
+								<fieldset class="stack">
+									<legend>{m.alloc_split_title()} <span class="muted">({txn.kindLabel.toLowerCase()})</span></legend>
+									<div class="split-head" aria-hidden="true">
+										<span>{m.alloc_purpose()}</span>
+										<span>{m.alloc_amount()}</span>
+										<span>{m.alloc_responsible()}</span>
+										<span></span>
+									</div>
+									{#each allocations as row, index (index)}
+										<div class="split-row">
+											<div class="field">
+												<Label class="visually-hidden" for="alloc-purpose-{index}">{m.alloc_row_purpose({ n: index + 1 })}</Label>
+												<Combobox id="alloc-purpose-{index}" name="alloc_purpose[]" options={purposeOptions} bind:value={row.purpose} required maxlength={300} />
+											</div>
+											<div class="field">
+												<Label class="visually-hidden" for="alloc-amount-{index}">{m.alloc_row_amount({ n: index + 1 })}</Label>
+												<MoneyInput id="alloc-amount-{index}" name="alloc_amount[]" bind:value={row.amount} required />
+											</div>
+											<div class="field">
+												<Label class="visually-hidden" for="alloc-member-{index}">{m.alloc_row_member({ n: index + 1 })}</Label>
+												<MemberPicker id="alloc-member-{index}" name="alloc_member[]" members={txn.members} allowNone noneLabel={inheritLabel} bind:value={row.member} />
+											</div>
+											<Button class="row-action" type="button" variant="ghost" aria-label={m.alloc_row_remove({ n: index + 1 })} onclick={() => removeAllocation(index)}>
+												<Icon name="trash" size={16} />
+											</Button>
+										</div>
+									{/each}
+									<div><Button class="" type="button" onclick={addAllocation} variant="ghost" size="sm"><Icon name="plus" size={14} />{m.alloc_add_row()}</Button></div>
+									<p class="hint alloc-remaining" class:alloc-remaining--off={draftTotal === null || bankAbs - draftTotal !== 0} role="status" style={draftTotal === null || bankAbs - draftTotal !== 0 ? 'color: var(--warning-text); font-weight: 600' : ''}>
+										{#if draftTotal === null}
+											{m.alloc_remaining_invalid({ amount: fmtMoney(bankAbs) })}
+										{:else if bankAbs - draftTotal > 0}
+											{m.alloc_remaining()}: {fmtMoney(bankAbs - draftTotal)}{#if !txn.isIncome}. {m.alloc_remaining_draft()}{/if}
+										{:else if bankAbs - draftTotal === 0}
+											{m.alloc_remaining()}: {fmtMoney(0)}. {m.alloc_remaining_ok()}
+										{:else}
+											{m.alloc_remaining_over({ amount: fmtMoney(draftTotal - bankAbs) })}
+										{/if}
+									</p>
+								</fieldset>
 							{/if}
-							<div class="field">
-								<RichComposer
-									id="alloc-justification"
-									name="justification"
-									label="Justification (required when responsibility changes)"
-									rows={2}
-									maxlength={4000}
-									placeholder="Required whenever responsibility changes; new responsibles and @mentions are emailed"
-									members={txn.members}
-								/>
-							</div>
+							{#if !txn.isIncome}
+								<fieldset class="stack">
+									<legend>{m.alloc_responsible()}</legend>
+									<div class="field">
+										<Label for="responsible">{m.alloc_responsible_label()}</Label>
+										<MemberPicker id="responsible" name="responsible_member_id" members={txn.members} allowNone bind:value={responsible} />
+										<p class="hint">{m.alloc_responsible_hint()}</p>
+									</div>
+								</fieldset>
+							{/if}
+							{#if showNote}
+								<div class="field">
+									<RichComposer
+										id="alloc-justification"
+										name="justification"
+										label={m.alloc_note()}
+										rows={2}
+										maxlength={4000}
+										placeholder={m.alloc_note_placeholder()}
+										hint={m.alloc_note_hint()}
+										members={txn.members}
+									/>
+								</div>
+							{/if}
 							<div class="form-actions">
-								<Button class="" type="submit" variant="default"><Icon name="check" size={16} />Save allocations</Button>
+								<Button class="" type="submit" variant="default"><Icon name="check" size={16} />{m.alloc_save()}</Button>
+								<Button class="" type="button" variant="secondary" onclick={cancelEdit}>{m.alloc_cancel()}</Button>
 							</div>
 						</form>
-					</details></div>
-				{/if}
+						</div>
+					{/if}
 
-				{#if txn.allocations.length > 0}
+				{#if txn.allocations.length > 0 && !editing}
 					<ul class="rows">
 						{#each txn.allocations as allocation (allocation.id)}
 							<li>
 								<div class="alloc">
 									<div class="alloc-summary">
 										<span class="rows__main">
-											<strong><a href={allocation.url}>{allocation.purposeName}</a></strong>
+											<strong><a href={allocation.url}>{allocation.purposeName}</a></strong>{#if data.projectOfPurpose[allocation.purposeId]}{@const project = data.projectOfPurpose[allocation.purposeId]!} <a class="badge badge--info" data-allocation-project href="/org/{data.shell.org.slug}/projects/{project.id}">{project.name}</a>{/if}
 											<span class="rows__sub">
-												{allocation.overrideName ? `Handled by ${allocation.overrideName}` : allocation.effectiveNames.length > 0 ? `Responsible: ${allocation.effectiveNames.join(', ')}` : 'No responsible member'}
+												{allocation.overrideName ? m.alloc_handled_by({ name: allocation.overrideName }) : allocation.effectiveNames.length > 0 ? m.alloc_responsible_names({ names: allocation.effectiveNames.join(', ') }) : m.alloc_no_responsible()}
 											</span>
-											{#if data.projectOfPurpose[allocation.purposeId]}{@const project = data.projectOfPurpose[allocation.purposeId]!}<span class="rows__sub" data-allocation-project>{m.projects_label()}: <a href="/org/{data.shell.org.slug}/projects/{project.id}">{project.name}</a></span>{/if}
+
 										</span>
 										<span class="alloc__side">
 											<span class="cell--nowrap">{allocation.amountLabel}</span>

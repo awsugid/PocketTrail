@@ -1,8 +1,6 @@
 {
 	"$schema": "https://inlang.com/schema/inlang-message-format",
-
 	"shell_skip_to_content": "Skip to content",
-
 	"topbar_menu": "Menu",
 	"topbar_brand_label": "PocketTrail, all organizations",
 	"topbar_switch_org": "Switch organization, current: {name}",
@@ -17,7 +15,6 @@
 	"topbar_profile": "Profile",
 	"topbar_platform_admin": "Platform admin",
 	"topbar_sign_out": "Sign out",
-
 	"nav_my_work": "My work",
 	"nav_ledger": "Ledger",
 	"nav_purposes": "Purposes",
@@ -33,7 +30,6 @@
 	"nav_add": "Add",
 	"nav_more": "More",
 	"nav_nojs_label": "Organization navigation",
-
 	"settings_nav_overview": "Overview",
 	"settings_nav_organization": "Organization",
 	"settings_nav_pockets": "Pockets",
@@ -46,27 +42,23 @@
 	"settings_nav_sections_label": "Settings sections",
 	"settings_nav_mobile_label": "Settings navigation",
 	"settings_nav_jump_label": "Jump to settings section",
-
 	"auth_plane_label": "About PocketTrail",
 	"auth_plane_title": "Community finances, explained.",
 	"auth_plane_lede": "PocketTrail keeps your community's bank movements, receipts and approvals in one shared ledger.",
 	"auth_foot_invite_only": "Invite-only",
 	"auth_foot_google": "Google confirms who you are; your organization decides what you see",
-
 	"trust_bank_title": "Bank-backed ledger",
 	"trust_bank_text": "Every entry comes from your bank statement, not from memory.",
 	"trust_receipts_title": "Receipts on every expense",
 	"trust_receipts_text": "Each expense carries its receipt and the purpose it paid for.",
 	"trust_approval_title": "Independent approval",
 	"trust_approval_text": "Someone other than the spender approves every expense.",
-
 	"gis_failed_title": "Google sign-in couldn't load",
 	"gis_blocked_body": "Your browser or a content blocker stopped accounts.google.com. Allow it, or turn off the blocker for this site, then reload.",
 	"gis_reload": "Reload page",
 	"gis_unavailable": "Google sign-in unavailable",
 	"gis_loading": "Loading Google sign-in…",
 	"gis_needs_js_title": "Google sign-in needs JavaScript",
-
 	"login_tab_title": "Sign in",
 	"login_eyebrow": "Sign in",
 	"login_heading_again": "Sign in again",
@@ -87,7 +79,6 @@
 	"login_notice_return": "Sign in to open {pageName}. You'll go straight there.",
 	"login_fixtures_eyebrow": "Local fixtures · loopback only",
 	"login_new_here": "New here? You can't sign up. Ask your organization's organizers to invite your email.",
-
 	"error_title_400": "That didn't save",
 	"error_title_403": "You don't have access to this page",
 	"error_title_404": "Page not found",
@@ -110,7 +101,6 @@
 	"error_details": "Details",
 	"error_go_back": "Go back",
 	"error_code": "Error {status}",
-
 	"profile_tab_title": "Profile",
 	"profile_heading": "Profile",
 	"profile_account_heading": "Account",
@@ -122,7 +112,6 @@
 	"profile_language_help": "Used for pages and for emails sent to you. It follows you to every organization and device.",
 	"profile_language_save": "Save language",
 	"profile_language_saved": "Language saved.",
-
 	"profile_notifications_heading": "Email notifications",
 	"profile_notifications_legend": "Email me about",
 	"profile_notifications_help": "Every kind of email is on until you turn it off. Your choice applies to all your organizations. Invitations and sign-in emails always arrive.",
@@ -140,7 +129,6 @@
 	"profile_notifications_mentions_help": "When someone mentions you, or a discussion you follow has a new message.",
 	"profile_notifications_assignments_label": "Assignments",
 	"profile_notifications_assignments_help": "When you become responsible for a transaction or a purpose.",
-
 	"topbar_claim_new": "Submit a reimbursement",
 	"topbar_claims": "My reimbursements",
 	"profile_payout_help": "Where reimbursements are sent. It prefills every claim you submit; organizers see it only once they approve your claim.",
@@ -284,7 +272,6 @@
 	"claim_error_payout_holder_invalid": "Write the account holder's name.",
 	"claim_error_turnstile_failed": "The robot check didn't go through. Try sending again.",
 	"claim_error_turnstile_unavailable": "Reimbursements can't be submitted right now. Try again later.",
-
 	"nav_claims": "Reimburse",
 	"nav_claims_inbox": "Incoming reimbursements",
 	"nav_claims_org": "Organization reimbursements",
@@ -298,7 +285,6 @@
 	"home_claims_all": "All your reimbursements",
 	"work_claims_heading": "Reimbursements",
 	"work_claims_inbox_waiting": "Claims waiting for a reviewer: {count}",
-
 	"claim_review_approve": "Approve",
 	"claim_review_changes": "Request changes",
 	"claim_review_decline": "Decline",
@@ -588,7 +574,6 @@
 	"email_digest_claims_only_lead_other": "{count} reimbursements are waiting for review. Check the receipts and decide in PocketTrail.",
 	"email_digest_claims_only_button": "Review reimbursements",
 	"email_digest_claims_only_footer": "You're getting this weekly summary because reimbursements are waiting for your review.",
-
 	"nav_projects": "Projects",
 	"projects_label": "Project",
 	"projects_title": "Projects",
@@ -713,5 +698,37 @@
 	"projects_ticketing_error_network": "Could not reach Pretix. Check the base URL and try again.",
 	"projects_ticketing_error_currency": "This Pretix event is not in rupiah (IDR). Sync only supports IDR events; enter the figures by hand.",
 	"projects_ticketing_compute": "Calculate",
-	"projects_ticketing_cash_help": "On-site cash: allocate the cash withdrawal to this project's purposes (refunds, spending, cash returned)."
+	"projects_ticketing_cash_help": "On-site cash: allocate the cash withdrawal to this project's purposes (refunds, spending, cash returned).",
+	"alloc_edit": "Edit allocation",
+	"alloc_cancel": "Cancel",
+	"alloc_save": "Save allocation",
+	"alloc_purpose": "Purpose",
+	"alloc_purpose_hint_create": "Pick a purpose from the list, or create a new one.",
+	"alloc_purpose_hint_pick": "Pick a purpose from the list.",
+	"alloc_create_new": "+ Create new purpose",
+	"alloc_description": "Description",
+	"alloc_invoice": "Invoice link",
+	"alloc_invoice_hint": "Saved as a link in the purpose notes, not as an uploaded file.",
+	"alloc_split": "Split across several purposes",
+	"alloc_split_title": "Split across purposes",
+	"alloc_amount": "Amount",
+	"alloc_row_purpose": "Purpose {n}",
+	"alloc_row_amount": "Amount {n}",
+	"alloc_row_member": "Specific responsible member {n}",
+	"alloc_row_remove": "Remove purpose {n}",
+	"alloc_add_row": "Add purpose",
+	"alloc_remaining": "Remaining to allocate",
+	"alloc_remaining_ok": "Everything is allocated.",
+	"alloc_remaining_over": "Over by {amount}",
+	"alloc_remaining_invalid": "Enter the amount as digits, for example {amount}.",
+	"alloc_remaining_draft": "Review needs the full amount; you can save a partial draft first.",
+	"alloc_responsible": "Responsible member",
+	"alloc_responsible_label": "Default responsible member",
+	"alloc_responsible_hint": "Used by purposes that have no responsible member of their own.",
+	"alloc_note": "Change note",
+	"alloc_note_hint": "Required when responsibility changes. New responsible members and @mentions get an email.",
+	"alloc_note_placeholder": "Why is responsibility changing?",
+	"alloc_handled_by": "Handled by {name}",
+	"alloc_responsible_names": "Responsible: {names}",
+	"alloc_no_responsible": "No responsible member"
 }
