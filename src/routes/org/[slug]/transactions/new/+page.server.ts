@@ -2,7 +2,9 @@ import { actionForm, activeMembers, createTransaction, DuplicateBankIdError, req
 import { nowMs, qOne } from '#lib/server/db.ts';
 import { fmtTs } from '#lib/fmt.ts';
 import { pocketsOf } from '#lib/server/rows.ts';
-import { error, fail } from '@sveltejs/kit';
+import { fail } from '@sveltejs/kit';
+import { parseRupiah } from '#lib/fmt.ts';
+import * as m from '#lib/paraglide/messages.js';
 import type { Actions, PageServerLoad } from './$types';
 
 // Manual creation. The page itself needs only ledger visibility; the create
@@ -28,15 +30,19 @@ export const actions: Actions = {
 		const form = await actionForm(event, ctx.session);
 		const direction = String(form.get('direction') ?? '');
 		if (direction === 'out' && !String(form.get('responsible_member_id') ?? '').trim()) {
-			throw error(400, 'Choose a responsible member for money out.');
+			return fail(400, { message: m.new_error_responsible(), field: 'responsible_member_id' });
 		}
+		const amount = parseRupiah(String(form.get('amount') ?? ''));
+		if (amount === null || amount <= 0) return fail(400, { message: m.validation_money(), field: 'amount' });
+		const balanceText = String(form.get('balance') ?? '').trim();
+		if (balanceText && parseRupiah(balanceText) === null) return fail(400, { message: m.validation_money(), field: 'balance' });
 		const bankId = String(form.get('bank_id') ?? '').trim();
 		if (bankId.length > 200) {
-			return fail(400, { message: 'Bank ID must be 200 characters or fewer.', field: 'bank_id' });
+			return fail(400, { message: m.new_error_bank_id_long(), field: 'bank_id' });
 		}
 		const rawPocket = String(form.get('pocket_id') ?? '').trim();
 		const pocketId = /^[0-9]{1,15}$/.test(rawPocket) ? Number(rawPocket) : 0;
-		const duplicate = { message: 'A transaction with that bank ID already exists in this pocket.', field: 'bank_id' };
+		const duplicate = { message: m.new_error_bank_id_duplicate(), field: 'bank_id' };
 		if (bankId && pocketId > 0) {
 			const existing = await qOne<{ id: number }>(
 				ctx.db,

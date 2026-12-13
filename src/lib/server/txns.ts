@@ -15,7 +15,7 @@ export { downloadDocument, moveEvidence, uploadDocument, type EvidenceItem } fro
 export { parseSplits, validateResponsiblesActive, type SplitParseResult, type ValidSplit } from './txns/splits';
 export { historyFacts, type AuditEntryView, type FactRow } from './txns/history';
 export { saveDetails, saveTag } from './txns/details';
-export { saveAllocations, type AllocationDraftRow } from './txns/allocations';
+export { saveAllocations, JUSTIFICATION_REQUIRED, type AllocationDraftRow } from './txns/allocations';
 export { submitDocumentation } from './txns/submission';
 export { approveExpense, requestExpenseChanges } from './txns/review';
 export { addComment } from './txns/comments';

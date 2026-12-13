@@ -15,6 +15,10 @@ import { byteLen, formInt, formStr, formStrings } from './forms';
 import { auditEventStatement, auditStatement, commitMutation, destination, requireRevision } from './mutation';
 import { loadFull } from './queries';
 
+/** The rejection for a responsibility change without a justification. The web route recognises this
+ * exact text and answers it in the reader's language, beside the field; MCP keeps the English. */
+export const JUSTIFICATION_REQUIRED = 'A justification is required whenever responsibility changes.';
+
 export interface AllocationDraftRow {
 	purposeId: number;
 	amountMinor: number;
@@ -186,7 +190,7 @@ export async function saveAllocations(ctx: TxnCtx, txnId: number, form: FormData
 	const justification = formStr(form, 'justification').trim();
 	if (byteLen(justification) > 4000) throw error(400, 'Justification must be at most 4,000 characters.');
 	if (responsibilityChanged && justification === '') {
-		throw error(400, 'A justification is required whenever responsibility changes.');
+		throw error(400, JUSTIFICATION_REQUIRED);
 	}
 	if (!structureChanged) return destination(ctx, txnId, 'Allocations unchanged');
 

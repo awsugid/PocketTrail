@@ -12,9 +12,12 @@
  import Icon from '../Icon.svelte';
  import SearchIcon from '@lucide/svelte/icons/search';
  import FormSelect from '../ui/FormSelect.svelte';
+ import MoneyInput from '../ui/MoneyInput.svelte';
  import FacetFilter from './FacetFilter.svelte';
  import SegmentedFilter from './SegmentedFilter.svelte';
+ import { statusText } from './statusText';
  import { fmtDate, fmtMoney, rupiahInput } from '#lib/fmt.ts';
+ import { validate } from '#lib/forms.ts';
  import { filterHref, statuses } from './helpers';
  import * as m from '#lib/paraglide/messages.js';
  interface Selection { q: string; status: string | null; fromDate: string | null; toDate: string | null; minMinor: number | null; maxMinor: number | null; dir: string | null; kind: string | null; tag: number[]; responsible: number[]; actor: number[]; purpose: number[]; project: number[]; }
@@ -53,17 +56,20 @@
   open = false;
   void navigate(`${page.url.pathname}${params.size ? `?${params}` : ''}`);
  }
+ const statusLabelOf = (value: string) => value === 'needs_action' ? m.filter_status_needs_action() : value === '' ? m.filter_status_all() : value === 'pending_review' ? m.filter_status_in_review() : statusText(value as Parameters<typeof statusText>[0]);
+ const kindLabelOf = (value: string) => value === 'income' ? m.filter_type_income() : value === 'expense' ? m.filter_type_expense() : value;
  const tags = $derived([...options.tags].sort((a, b) => b.usageCount - a.usageCount || a.name.localeCompare(b.name)));
  const popupCount = $derived(Number(selection.minMinor !== null || selection.maxMinor !== null) + selection.responsible.length + selection.project.length + (purposes ? selection.tag.length : Number(!!selection.fromDate || !!selection.toDate) + Number(!!selection.dir) + selection.actor.length + selection.purpose.length + selection.tag.length));
  const chips = $derived.by(() => {
   const result: { label: string; keys: string[]; value?: string }[] = [];
-  if (selection.q) result.push({ label: `Search: ${selection.q}`, keys: ['q'] });
-  if (selection.status) result.push({ label: statuses.find(s => s.value === selection.status)?.label ?? selection.status, keys: ['status'] });
-  if (selection.kind) result.push({ label: `Kind: ${selection.kind}`, keys: ['kind'] });
-  if (selection.dir) result.push({ label: `Direction: ${selection.dir === 'in' ? 'In' : 'Out'}`, keys: ['dir'] });
-  if (selection.fromDate || selection.toDate) result.push({ label: `Date: ${selection.fromDate ? fmtDate(selection.fromDate) : 'Any'} – ${selection.toDate ? fmtDate(selection.toDate) : 'Any'}`, keys: ['from', 'to'] });
-  if (selection.minMinor !== null || selection.maxMinor !== null) result.push({ label: `${purposes ? 'Total' : 'Amount'}: ${selection.minMinor !== null ? fmtMoney(selection.minMinor) : 'Any'} – ${selection.maxMinor !== null ? fmtMoney(selection.maxMinor) : 'Any'}`, keys: ['min', 'max'] });
-  for (const group of [{ key: 'tag', label: 'Tag', items: tags }, { key: 'responsible', label: 'Responsible', items: options.members }, { key: 'actor', label: 'Actor', items: options.actors }, { key: 'purpose', label: 'Purpose', items: options.purposes }, { key: 'project', label: m.projects_label(), items: options.projects }] as const) for (const id of selection[group.key]) result.push({ label: `${group.label}: ${group.items.find(i => i.id === id)?.name ?? id}`, keys: [group.key], value: String(id) });
+  const any = m.filter_any();
+  if (selection.q) result.push({ label: m.filter_chip_search({ value: selection.q }), keys: ['q'] });
+  if (selection.status) result.push({ label: statusLabelOf(selection.status), keys: ['status'] });
+  if (selection.kind) result.push({ label: m.filter_chip_kind({ value: kindLabelOf(selection.kind) }), keys: ['kind'] });
+  if (selection.dir) result.push({ label: m.filter_chip_direction({ value: selection.dir === 'in' ? m.filter_dir_in() : m.filter_dir_out() }), keys: ['dir'] });
+  if (selection.fromDate || selection.toDate) result.push({ label: m.filter_chip_date({ from: selection.fromDate ? fmtDate(selection.fromDate) : any, to: selection.toDate ? fmtDate(selection.toDate) : any }), keys: ['from', 'to'] });
+  if (selection.minMinor !== null || selection.maxMinor !== null) result.push({ label: (purposes ? m.filter_chip_total : m.filter_chip_amount)({ from: selection.minMinor !== null ? fmtMoney(selection.minMinor) : any, to: selection.maxMinor !== null ? fmtMoney(selection.maxMinor) : any }), keys: ['min', 'max'] });
+  for (const group of [{ key: 'tag', label: m.filter_tag(), items: tags }, { key: 'responsible', label: m.filter_responsible(), items: options.members }, { key: 'actor', label: m.filter_actor(), items: options.actors }, { key: 'purpose', label: m.filter_purpose(), items: options.purposes }, { key: 'project', label: m.projects_label(), items: options.projects }] as const) for (const id of selection[group.key]) result.push({ label: m.filter_chip_group({ group: group.label, name: group.items.find(i => i.id === id)?.name ?? String(id) }), keys: [group.key], value: String(id) });
   return result;
  });
  function remove(chip: typeof chips[number]) {
@@ -75,29 +81,29 @@
 </script>
 
 <div class="mb-4" data-list-filters>
- <div class="list-filter-bar" aria-label="List filters">
-  <form class="list-filter-search relative" role="search" aria-label={purposes ? 'Search purposes' : 'Search ledger'} onsubmit={(event) => { event.preventDefault(); change('q', query); }}>
-   <span class="pointer-events-none absolute left-2 top-2 text-muted-foreground"><SearchIcon size={16} /></span>
-   <Input type="search" id="list-search" name="q" aria-label="Search" bind:value={query} maxlength={300} placeholder={purposes ? 'Search purposes…' : 'Search ledger…'} class="pl-8" />
+ <div class="list-filter-bar" aria-label={m.filter_bar_label()}>
+  <form class="list-filter-search relative" role="search" aria-label={purposes ? m.filter_search_purposes_label() : m.filter_search_ledger_label()} onsubmit={(event) => { event.preventDefault(); change('q', query); }}>
+   <span class="pointer-events-none absolute left-2 top-2.5 text-muted-foreground"><SearchIcon size={16} /></span>
+   <Input type="search" id="list-search" name="q" aria-label={m.filter_search()} bind:value={query} maxlength={300} placeholder={purposes ? m.filter_search_purposes() : m.filter_search_ledger()} class="pl-8" />
   </form>
-  <SegmentedFilter label="Status filter" selected={selection.status || ''} options={statuses.map(option => ({ value: option.value, label: option.value === 'needs_action' ? 'Needs my action' : option.value === 'pending_review' ? 'In review' : option.label, href: filterHref(new URL(page.url.href), 'status', option.value), count: counts ? ({ needs_action: counts.needsMyAction, '': counts.all, needs_details: counts.needsDetails, pending_review: counts.inReview, approved: counts.approved, changes_requested: counts.changesRequested, complete: counts.complete }[option.value]) : option.value === 'needs_action' ? needsActionCount : undefined }))} />
-  {#if purposes}<form method="GET" class="filter-kind"><input type="hidden" name="q" value={selection.q} />{#if selection.status}<input type="hidden" name="status" value={selection.status} />{/if}<label for="filter-kind">Type</label><FormSelect id="filter-kind" name="kind" auto value={selection.kind ?? ''} items={[{ value: '', label: 'All types' }, { value: 'expense', label: 'Expense' }, { value: 'income', label: 'Income' }]} onchange={value => change('kind', value)} /><noscript><button class="btn" type="submit">Apply</button></noscript></form>{/if}
+  <SegmentedFilter label={m.filter_status_label()} selected={selection.status || ''} options={statuses.map(option => ({ value: option.value, label: statusLabelOf(option.value), href: filterHref(new URL(page.url.href), 'status', option.value), count: counts ? ({ needs_action: counts.needsMyAction, '': counts.all, needs_details: counts.needsDetails, pending_review: counts.inReview, approved: counts.approved, changes_requested: counts.changesRequested, complete: counts.complete }[option.value]) : option.value === 'needs_action' ? needsActionCount : undefined }))} />
+  {#if purposes}<form method="GET" class="filter-kind"><input type="hidden" name="q" value={selection.q} />{#if selection.status}<input type="hidden" name="status" value={selection.status} />{/if}<label for="filter-kind">{m.filter_type()}</label><FormSelect id="filter-kind" name="kind" auto value={selection.kind ?? ''} items={[{ value: '', label: m.filter_type_all() }, { value: 'expense', label: m.filter_type_expense() }, { value: 'income', label: m.filter_type_income() }]} onchange={value => change('kind', value)} /><noscript><Button type="submit">{m.filter_apply()}</Button></noscript></form>{/if}
   <Popover.Root bind:open onOpenChange={value => { if (value) begin(); }}>
-   <Popover.Trigger>{#snippet child({ props })}<Button {...props} variant="outline" aria-label={`Filters${popupCount ? `, ${popupCount} active` : ''}`}><Icon name="filter" size={16} />Filters{#if popupCount}<Badge variant="secondary">{popupCount}</Badge>{/if}</Button>{/snippet}</Popover.Trigger>
-   <Popover.Content align="end" class="w-[min(420px,calc(100vw-24px))] max-h-[80vh] overflow-y-auto">
-    {#if draft}<form class="flex flex-col gap-4" onsubmit={apply}>
-     <h2>Filters</h2>
-     {#if !purposes}<div class="flex flex-col gap-2"><Label>Date range</Label><Popover.Root><Popover.Trigger>{#snippet child({ props })}<Button {...props} variant="outline" class="justify-start" aria-label="Date range">{range.start ? fmtDate(range.start.toString()) : 'Start date'} – {range.end ? fmtDate(range.end.toString()) : 'End date'}</Button>{/snippet}</Popover.Trigger><Popover.Content class="w-auto p-0"><RangeCalendar bind:value={range} locale="en-GB" /></Popover.Content></Popover.Root></div>{/if}
-     <div class="grid grid-cols-2 gap-3">{#each ['min', 'max'] as bound}<div class="flex flex-col gap-2"><Label for={`filter-${bound}`}>{purposes ? 'Total' : 'Amount'} {bound} (IDR)</Label><div class="relative"><span class="absolute left-2 top-1 text-muted-foreground">Rp</span><Input id={`filter-${bound}`} name={bound} type="number" inputmode="decimal" min="0" step="0.01" class="pl-8" value={draft[bound === 'min' ? 'minMinor' : 'maxMinor'] === null ? '' : rupiahInput(draft[bound === 'min' ? 'minMinor' : 'maxMinor']!)} /></div></div>{/each}</div>
-     {#if !purposes}<div class="flex flex-col gap-2"><Label>Direction</Label><ToggleGroup.Root type="single" variant="outline" value={draft.dir || 'all'} onValueChange={value => draft.dir = value === 'all' ? null : value}><ToggleGroup.Item value="all">All</ToggleGroup.Item><ToggleGroup.Item value="in">In</ToggleGroup.Item><ToggleGroup.Item value="out">Out</ToggleGroup.Item></ToggleGroup.Root></div>{/if}
-     {#if !purposes}<FacetFilter label="Tag" items={tags} selected={draft.tag} onchange={id => toggleDraft('tag', id)} />{/if}
-     <FacetFilter label="Responsible member" items={options.members} selected={draft.responsible} onchange={id => toggleDraft('responsible', id)} members />
-     {#if !purposes}<FacetFilter label="Actor" items={options.actors.map(actor => ({ ...actor, name: `${actor.name} · ${actor.pattern} · Pocket ${actor.pocketId}` }))} selected={draft.actor} onchange={id => toggleDraft('actor', id)} /><FacetFilter label="Purpose" items={options.purposes} selected={draft.purpose} onchange={id => toggleDraft('purpose', id)} />{:else}<FacetFilter label="Tag" items={tags} selected={draft.tag} onchange={id => toggleDraft('tag', id)} />{/if}
+   <Popover.Trigger>{#snippet child({ props })}<Button {...props} variant="outline" aria-label={popupCount ? m.filter_button_active({ count: popupCount }) : m.filter_button()}><Icon name="filter" size={16} />{m.filter_button()}{#if popupCount}<Badge variant="secondary">{popupCount}</Badge>{/if}</Button>{/snippet}</Popover.Trigger>
+   <Popover.Content align="end" collisionPadding={8} class="w-[min(420px,calc(100vw-24px))] max-h-[80vh] overflow-y-auto">
+    {#if draft}<form class="flex flex-col gap-4" onsubmit={apply} use:validate>
+     <h2>{m.filter_title()}</h2>
+     {#if !purposes}<div class="flex flex-col gap-2"><Label>{m.filter_date_range()}</Label><Popover.Root><Popover.Trigger>{#snippet child({ props })}<Button {...props} variant="outline" class="justify-start" aria-label={m.filter_date_range()}>{range.start ? fmtDate(range.start.toString()) : m.filter_date_start()} – {range.end ? fmtDate(range.end.toString()) : m.filter_date_end()}</Button>{/snippet}</Popover.Trigger><Popover.Content class="w-auto p-0" collisionPadding={8}><RangeCalendar bind:value={range} /></Popover.Content></Popover.Root></div>{/if}
+     <div class="grid grid-cols-2 gap-3">{#each ['min', 'max'] as bound}<div class="flex flex-col gap-2"><Label for={`filter-${bound}`}>{bound === 'min' ? (purposes ? m.filter_total_min() : m.filter_amount_min()) : (purposes ? m.filter_total_max() : m.filter_amount_max())}</Label><MoneyInput id={`filter-${bound}`} name={bound} value={draft[bound === 'min' ? 'minMinor' : 'maxMinor'] === null ? '' : rupiahInput(draft[bound === 'min' ? 'minMinor' : 'maxMinor']!)} /></div>{/each}</div>
+     {#if !purposes}<div class="flex flex-col gap-2"><Label>{m.filter_direction()}</Label><ToggleGroup.Root type="single" variant="outline" value={draft.dir || 'all'} onValueChange={value => draft.dir = value === 'all' || !value ? null : value}><ToggleGroup.Item value="all">{m.filter_dir_all()}</ToggleGroup.Item><ToggleGroup.Item value="in">{m.filter_dir_in()}</ToggleGroup.Item><ToggleGroup.Item value="out">{m.filter_dir_out()}</ToggleGroup.Item></ToggleGroup.Root></div>{/if}
+     {#if !purposes}<FacetFilter label={m.filter_tag()} items={tags} selected={draft.tag} onchange={id => toggleDraft('tag', id)} />{/if}
+     <FacetFilter label={m.filter_responsible_member()} items={options.members} selected={draft.responsible} onchange={id => toggleDraft('responsible', id)} members />
+     {#if !purposes}<FacetFilter label={m.filter_actor()} items={options.actors.map(actor => ({ ...actor, name: m.filter_actor_item({ name: actor.name, pattern: actor.pattern, pocketId: actor.pocketId }) }))} selected={draft.actor} onchange={id => toggleDraft('actor', id)} /><FacetFilter label={m.filter_purpose()} items={options.purposes} selected={draft.purpose} onchange={id => toggleDraft('purpose', id)} />{:else}<FacetFilter label={m.filter_tag()} items={tags} selected={draft.tag} onchange={id => toggleDraft('tag', id)} />{/if}
      <FacetFilter label={m.projects_label()} items={options.projects} selected={draft.project} onchange={id => toggleDraft('project', id)} />
-     <div class="flex gap-2"><Button type="submit">Apply</Button><Button variant="outline" onclick={() => { open = false; void navigate(page.url.pathname); }}>Reset</Button><Button variant="ghost" onclick={() => open = false}>Cancel</Button></div>
+     <div class="flex gap-2"><Button type="submit">{m.filter_apply()}</Button><Button variant="outline" onclick={() => { open = false; void navigate(page.url.pathname); }}>{m.filter_reset()}</Button><Button variant="ghost" onclick={() => open = false}>{m.filter_cancel()}</Button></div>
     </form>{/if}
    </Popover.Content>
   </Popover.Root>
  </div>
- {#if chips.length}<div class="mt-2 flex flex-wrap items-center gap-2" aria-label="Active filters">{#each chips as chip (chip.label)}<Badge variant="secondary" class="gap-1">{chip.label}<Button variant="ghost" size="icon-xs" type="button" class="inline-flex rounded-sm focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Remove ${chip.label}`} onclick={() => remove(chip)}><Icon name="close" size={12} /></Button></Badge>{/each}<Button variant="ghost" size="sm" onclick={() => void navigate(page.url.pathname)}>Clear all</Button></div>{/if}
+ {#if chips.length}<div class="mt-2 flex flex-wrap items-center gap-2" aria-label={m.filter_active_label()}>{#each chips as chip (chip.label)}<Badge variant="secondary" class="h-9 gap-1 px-3 text-sm">{chip.label}<Button variant="ghost" size="icon-xs" type="button" class="inline-flex rounded-sm focus-visible:ring-2 focus-visible:ring-ring" aria-label={m.filter_chip_remove({ label: chip.label })} onclick={() => remove(chip)}><Icon name="close" size={12} /></Button></Badge>{/each}<Button variant="ghost" onclick={() => void navigate(page.url.pathname)}>{m.filter_clear_all()}</Button></div>{/if}
 </div>

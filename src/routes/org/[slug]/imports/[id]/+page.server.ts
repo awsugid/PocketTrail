@@ -1,4 +1,7 @@
+import { isHttpError } from '@sveltejs/kit';
+import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
+import * as m from '#lib/paraglide/messages.js';
 
 import { confirmImport, importBatchPage } from '#lib/server/imports.ts';
 import { qAll, qOne } from '#lib/server/db.ts';
@@ -52,6 +55,13 @@ export const actions: Actions = {
 	confirm: async (event) => {
 		const ctx = await requireOrg(event, event.params.slug, 'ImportStatements');
 		await actionForm(event, ctx.session);
-		return confirmImport(ctx, numericPathId(event.params.id));
+		try {
+			return await confirmImport(ctx, numericPathId(event.params.id));
+		} catch (cause) {
+			// A batch that cannot be confirmed (incomplete staging, no active pocket owner, warnings)
+			// is explained in the reader's language; nothing was committed.
+			if (isHttpError(cause) && cause.status === 409) return fail(409, { message: m.import_error_confirm_blocked() });
+			throw cause;
+		}
 	}
 };

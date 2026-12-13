@@ -9,6 +9,7 @@
 	import PageHead from '#lib/components/PageHead.svelte';
 	import { submit } from '#lib/forms.ts';
 	import { stack } from '#lib/table.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -36,20 +37,20 @@
 		return 'info';
 	}
 	function badgeLabel(status: string): string {
-		if (status === 'imported') return data.preview ? 'Will import' : 'Imported';
-		if (status === 'duplicate_unchanged') return data.preview ? 'Skip (unchanged)' : 'Unchanged';
-		if (status === 'conflict') return 'Conflict';
-		if (status === 'needs_review') return 'Needs review';
+		if (status === 'imported') return data.preview ? m.import_item_will_import() : m.import_item_imported();
+		if (status === 'duplicate_unchanged') return data.preview ? m.import_item_skip() : m.import_item_unchanged();
+		if (status === 'conflict') return m.import_item_conflict();
+		if (status === 'needs_review') return m.import_item_needs_review();
 		return status;
 	}
 </script>
 
 <svelte:head>
-	<title>{data.preview ? 'Review transactions' : 'Import batch'} · {data.shell.org.name}</title>
+	<title>{data.preview ? m.import_review_title() : m.import_batch_title()} · {data.shell.org.name}</title>
 </svelte:head>
 
 <OrgShell {...data.shell} active="imports">
-	<PageHead title={data.preview ? 'Review transactions' : 'Import batch'} icon="imports" back={{ href: base, label: 'Choose PDF' }}>
+	<PageHead title={data.preview ? m.import_review_title() : m.import_batch_title()} icon="imports" back={{ href: base, label: m.import_choose_pdf() }}>
 		{#snippet meta()}
 			<span>#{data.batch.id}</span>
 			<span>{data.pocketName}</span>
@@ -62,23 +63,23 @@
 	{#if hasResult}
 		<div class="stats" role="status">
 			<span class="badge badge--{(counts.imported ?? 0) > 0 ? 'approved' : 'muted'}">
-				<Icon name="check" size={12} />{counts.imported ?? 0} {data.preview ? 'new' : 'imported'}
+				<Icon name="check" size={12} />{data.preview ? m.import_stat_new({ count: counts.imported ?? 0 }) : m.import_stat_imported({ count: counts.imported ?? 0 })}
 			</span>
 			<span class="badge badge--muted">
-				<Icon name="info" size={12} />{counts.duplicate_unchanged ?? 0} unchanged
+				<Icon name="info" size={12} />{m.import_stat_unchanged({ count: counts.duplicate_unchanged ?? 0 })}
 			</span>
 			<span class="badge badge--{(counts.conflict ?? 0) > 0 ? 'changes' : 'muted'}">
-				<Icon name="alert" size={12} />{counts.conflict ?? 0} conflicts
+				<Icon name="alert" size={12} />{m.import_stat_conflicts({ count: counts.conflict ?? 0 })}
 			</span>
 			<span class="badge badge--{(counts.needs_review ?? 0) > 0 ? 'needs' : 'muted'}">
-				<Icon name="alert" size={12} />{counts.needs_review ?? 0} to review
+				<Icon name="alert" size={12} />{m.import_stat_review({ count: counts.needs_review ?? 0 })}
 			</span>
 		</div>
 	{/if}
 
 	{#if data.warnings.length > 0}
 		<Notice tone={data.blockingWarnings ? 'danger' : 'warning'}>
-			<strong>{data.blockingWarnings ? 'Resolve before confirming' : 'Extraction notes'}</strong>
+			<strong>{data.blockingWarnings ? m.import_warn_blocking() : m.import_warn_notes()}</strong>
 			<ul>
 				{#each data.warnings as warning, index (index)}<li>{warning}</li>{/each}
 			</ul>
@@ -87,36 +88,36 @@
 
 	{#if data.ownerRequired}
 		<Notice tone="danger">
-			This pocket has no active owner. Set one in <a href="/org/{data.shell.org.slug}/settings/pockets">Settings › Pockets</a>, then stage again.
+			{m.import_owner_before()}<a href="/org/{data.shell.org.slug}/settings/pockets">{m.new_no_pocket_link()}</a>{m.import_owner_after()}
 		</Notice>
 	{/if}
 
 	{#if data.items.length === 0}
 		<div class="panel">
-			<Empty icon="imports" title="No importable rows" inline />
+			<Empty icon="imports" title={m.import_no_rows()} inline />
 		</div>
 	{:else if data.preview}
-		<div class="stack preview-groups" aria-label="Preview groups">
+		<div class="stack preview-groups" aria-label={m.import_groups_label()}>
 			<section class="panel" aria-labelledby="group-new-heading">
 				<div class="panel__head">
 					<Icon name="check" size={16} />
-					<h2 id="group-new-heading">New ({counts.imported ?? newItems.length})</h2>
-					<span class="group-sub">Will be added to the ledger on confirmation</span>
+					<h2 id="group-new-heading">{m.import_group_new({ count: counts.imported ?? newItems.length })}</h2>
+					<span class="group-sub">{m.import_group_new_sub()}</span>
 				</div>
 				{#if newItems.length === 0}
-					<div class="panel__body"><p class="muted group-empty">No new movements in this statement.</p></div>
+					<div class="panel__body"><p class="muted group-empty">{m.import_group_new_empty()}</p></div>
 				{:else}
 					<div class="table-scroll">
 						<table class="ledger stack" use:stack>
-							<caption class="visually-hidden">New statement entries to import</caption>
+							<caption class="visually-hidden">{m.import_caption_new()}</caption>
 							<thead>
 								<tr>
-									<th scope="col">Counterparty</th>
-									<th scope="col">Date</th>
-									<th scope="col" class="cell--num">Amount</th>
-									<th scope="col">Responsible</th>
-									<th scope="col">Result</th>
-									<th scope="col">Message</th>
+									<th scope="col">{m.ledger_col_counterparty()}</th>
+									<th scope="col">{m.ledger_col_date()}</th>
+									<th scope="col" class="cell--num">{m.ledger_col_amount()}</th>
+									<th scope="col">{m.ledger_col_responsible()}</th>
+									<th scope="col">{m.import_col_result()}</th>
+									<th scope="col">{m.import_col_message()}</th>
 								</tr>
 							</thead>
 							<tbody>
@@ -129,15 +130,15 @@
 											{/if}
 											<span class="cell__sub mono">{item.bankId || '—'}</span>
 										</td>
-										<td class="cell--nowrap" data-label="Date">{fmtDateTime(item.date, item.time)}</td>
-										<td class="cell--num" data-label="Amount">{item.amountLabel}</td>
-										<td data-label="Responsible">{item.responsibleName ?? 'Unassigned'}</td>
-										<td class="cell--nowrap" data-label="Result">
+										<td class="cell--nowrap" data-label={m.ledger_col_date()}>{fmtDateTime(item.date, item.time)}</td>
+										<td class="cell--num" data-label={m.ledger_col_amount()}>{item.amountLabel}</td>
+										<td data-label={m.ledger_col_responsible()}>{item.responsibleName ?? m.import_unassigned()}</td>
+										<td class="cell--nowrap" data-label={m.import_col_result()}>
 											<span class="badge badge--{badgeTone(item.status)}">
 												<Icon name={badgeIcon(item.status)} size={12} />{badgeLabel(item.status)}
 											</span>
 										</td>
-										<td data-label="Message">{item.message || '—'}</td>
+										<td data-label={m.import_col_message()}>{item.message || '—'}</td>
 									</tr>
 								{/each}
 							</tbody>
@@ -149,21 +150,21 @@
 			<section class="panel" aria-labelledby="group-attention-heading">
 				<div class="panel__head">
 					<Icon name="alert" size={16} />
-					<h2 id="group-attention-heading">Needs attention ({conflicts})</h2>
-					<span class="group-sub">{conflicts > 0 ? 'Conflicts or rows missing a bank ID are never overwritten' : 'No conflicts or missing IDs'}</span>
+					<h2 id="group-attention-heading">{m.import_group_attention({ count: conflicts })}</h2>
+					<span class="group-sub">{conflicts > 0 ? m.import_group_attention_sub() : m.import_group_attention_none()}</span>
 				</div>
 				{#if attentionItems.length > 0}
 					<div class="table-scroll">
 						<table class="ledger stack" use:stack>
-							<caption class="visually-hidden">Statement entries needing attention</caption>
+							<caption class="visually-hidden">{m.import_caption_attention()}</caption>
 							<thead>
 								<tr>
-									<th scope="col">Counterparty</th>
-									<th scope="col">Date</th>
-									<th scope="col" class="cell--num">Amount</th>
-									<th scope="col">Result</th>
-									<th scope="col">Message</th>
-									<th scope="col"><span class="visually-hidden">Transaction</span></th>
+									<th scope="col">{m.ledger_col_counterparty()}</th>
+									<th scope="col">{m.ledger_col_date()}</th>
+									<th scope="col" class="cell--num">{m.ledger_col_amount()}</th>
+									<th scope="col">{m.import_col_result()}</th>
+									<th scope="col">{m.import_col_message()}</th>
+									<th scope="col"><span class="visually-hidden">{m.import_col_transaction()}</span></th>
 								</tr>
 							</thead>
 							<tbody>
@@ -176,17 +177,17 @@
 											{/if}
 											<span class="cell__sub mono">{item.bankId || '—'}</span>
 										</td>
-										<td class="cell--nowrap" data-label="Date">{fmtDateTime(item.date, item.time)}</td>
-										<td class="cell--num" data-label="Amount">{item.amountLabel}</td>
-										<td class="cell--nowrap" data-label="Result">
+										<td class="cell--nowrap" data-label={m.ledger_col_date()}>{fmtDateTime(item.date, item.time)}</td>
+										<td class="cell--num" data-label={m.ledger_col_amount()}>{item.amountLabel}</td>
+										<td class="cell--nowrap" data-label={m.import_col_result()}>
 											<span class="badge badge--{badgeTone(item.status)}">
 												<Icon name={badgeIcon(item.status)} size={12} />{badgeLabel(item.status)}
 											</span>
 										</td>
-										<td data-label="Message">{item.message || '—'}</td>
+										<td data-label={m.import_col_message()}>{item.message || '—'}</td>
 										<td class="cell--nowrap">
 											{#if item.transactionId}
-												<a href="/org/{data.shell.org.slug}/transactions/{item.transactionId}">Open<span class="visually-hidden"> transaction</span></a>
+												<a href="/org/{data.shell.org.slug}/transactions/{item.transactionId}">{m.import_open()}<span class="visually-hidden"> {m.import_open_hidden()}</span></a>
 											{/if}
 										</td>
 									</tr>
@@ -199,12 +200,12 @@
 
 			<details class="panel fold review-fold" open={data.possibleManualMatches.length > 0}>
 				<summary>
-					<span class="review-fold__title">Possible manual match ({data.possibleManualMatches.length})</span>
-					<span class="review-fold__sub">Same pocket, matching amount, within 1 day</span>
+					<span class="review-fold__title">{m.import_match_title({ count: data.possibleManualMatches.length })}</span>
+					<span class="review-fold__sub">{m.import_match_sub()}</span>
 				</summary>
 				<div class="review-fold__body">
 					{#if data.possibleManualMatches.length === 0}
-						<p class="muted group-empty">No likely manual matches were found.</p>
+						<p class="muted group-empty">{m.import_match_empty()}</p>
 					{:else}
 						<ul class="match-list">
 							{#each data.possibleManualMatches as match (match.key)}
@@ -213,10 +214,10 @@
 										<strong>{match.counterparty}</strong>
 										<span class="match-item__meta">{match.itemDate} · {match.amountLabel}</span>
 										<p class="match-item__manual">
-											Manual entry: {match.manualCounterparty} · {match.manualDate} · {match.manualAmountLabel}
+											{m.import_match_manual({ counterparty: match.manualCounterparty, date: match.manualDate, amount: match.manualAmountLabel })}
 										</p>
 									</div>
-									<a class="btn btn--sm" href="/org/{data.shell.org.slug}/transactions/{match.transactionId}">Compare entry</a>
+									<Button variant="outline" size="sm" href="/org/{data.shell.org.slug}/transactions/{match.transactionId}">{m.import_match_compare()}</Button>
 								</li>
 							{/each}
 						</ul>
@@ -226,12 +227,12 @@
 
 			<details class="panel fold review-fold">
 				<summary>
-					<span class="review-fold__title">Already in ledger ({counts.duplicate_unchanged ?? unchangedItems.length})</span>
-					<span class="review-fold__sub">Exact bank matches will be skipped</span>
+					<span class="review-fold__title">{m.import_exists_title({ count: counts.duplicate_unchanged ?? unchangedItems.length })}</span>
+					<span class="review-fold__sub">{m.import_exists_sub()}</span>
 				</summary>
 				<div class="review-fold__body">
 					{#if unchangedItems.length === 0}
-						<p class="muted group-empty">No rows in this statement are already in the ledger.</p>
+						<p class="muted group-empty">{m.import_exists_empty()}</p>
 					{:else}
 						<ul class="review-rows">
 							{#each unchangedItems as item, index (index)}
@@ -254,15 +255,15 @@
 		<div class="panel">
 			<div class="table-scroll">
 				<table class="ledger stack" use:stack>
-					<caption class="visually-hidden">Statement entries and how each was handled</caption>
+					<caption class="visually-hidden">{m.import_caption_all()}</caption>
 					<thead>
 						<tr>
-							<th scope="col">Counterparty</th>
-							<th scope="col" class="cell--num">Amount</th>
-							<th scope="col">Responsible</th>
-							<th scope="col">Result</th>
-							<th scope="col">Message</th>
-							<th scope="col"><span class="visually-hidden">Transaction</span></th>
+							<th scope="col">{m.ledger_col_counterparty()}</th>
+							<th scope="col" class="cell--num">{m.ledger_col_amount()}</th>
+							<th scope="col">{m.ledger_col_responsible()}</th>
+							<th scope="col">{m.import_col_result()}</th>
+							<th scope="col">{m.import_col_message()}</th>
+							<th scope="col"><span class="visually-hidden">{m.import_col_transaction()}</span></th>
 						</tr>
 					</thead>
 					<tbody>
@@ -275,17 +276,17 @@
 									{/if}
 									<span class="cell__sub mono">{item.bankId || '—'}</span>
 								</td>
-								<td class="cell--num" data-label="Amount">{item.amountLabel}</td>
-								<td data-label="Responsible">{item.responsibleName ?? 'Unassigned'}</td>
-								<td class="cell--nowrap" data-label="Result">
+								<td class="cell--num" data-label={m.ledger_col_amount()}>{item.amountLabel}</td>
+								<td data-label={m.ledger_col_responsible()}>{item.responsibleName ?? m.import_unassigned()}</td>
+								<td class="cell--nowrap" data-label={m.import_col_result()}>
 									<span class="badge badge--{badgeTone(item.status)}">
 										<Icon name={badgeIcon(item.status)} size={12} />{badgeLabel(item.status)}
 									</span>
 								</td>
-								<td data-label="Message">{item.message || '—'}</td>
+								<td data-label={m.import_col_message()}>{item.message || '—'}</td>
 								<td class="cell--nowrap">
 									{#if item.transactionId}
-										<a href="/org/{data.shell.org.slug}/transactions/{item.transactionId}">Open<span class="visually-hidden"> transaction</span></a>
+										<a href="/org/{data.shell.org.slug}/transactions/{item.transactionId}">{m.import_open()}<span class="visually-hidden"> {m.import_open_hidden()}</span></a>
 									{/if}
 								</td>
 							</tr>
@@ -302,13 +303,13 @@
 				<form method="POST" action="?/confirm" use:submit>
 					<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 					<Button class="" type="submit" variant="default">
-						<Icon name="check" size={16} />Import {importedCount} new {importedCount === 1 ? 'transaction' : 'transactions'}
+						<Icon name="check" size={16} />{(importedCount === 1 ? m.import_confirm_one : m.import_confirm_other)({ count: importedCount })}
 					</Button>
 				</form>
-				<span class="muted">Only the new movements above are recorded.</span>
+				<span class="muted">{m.import_confirm_note()}</span>
 			{:else}
 				<Icon name="alert" size={16} />
-				<span>Confirmation is blocked until the notes above are resolved.</span>
+				<span>{m.import_confirm_blocked()}</span>
 			{/if}
 		</div>
 	{/if}

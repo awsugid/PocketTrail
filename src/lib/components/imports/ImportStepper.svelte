@@ -1,18 +1,20 @@
 <script lang="ts">
+	import * as m from '#lib/paraglide/messages.js';
+
 	interface Props {
 		step: 1 | 2 | 3;
 	}
 
 	let { step }: Props = $props();
 
-	const steps = [
-		{ num: 1, label: 'Choose PDF' },
-		{ num: 2, label: 'Review' },
-		{ num: 3, label: 'Import' }
-	] as const;
+	const steps = $derived([
+		{ num: 1, label: m.import_choose_pdf() },
+		{ num: 2, label: m.import_step_review() },
+		{ num: 3, label: m.import_step_import() }
+	] as const);
 </script>
 
-<ol class="import-steps" aria-label="Import steps">
+<ol class="import-steps" aria-label={m.import_steps_label()}>
 	{#each steps as item, index (item.num)}
 		{#if index > 0}
 			<li class="import-steps__sep" aria-hidden="true"></li>
