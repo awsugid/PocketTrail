@@ -276,6 +276,7 @@ code,
 	display: inline-flex;
 	align-items: center;
 	gap: 8px;
+	min-height: 40px;
 	margin-right: 4px;
 	font-size: 16px;
 	font-weight: 650;
@@ -1615,7 +1616,7 @@ form[aria-busy='true'] .btn[type='submit'] {
 .btn--primary {
 	border-color: var(--primary);
 	background: var(--primary);
-	color: #fafafa;
+	color: var(--primary-foreground);
 }
 
 .btn--primary:hover {
@@ -1639,7 +1640,7 @@ form[aria-busy='true'] .btn[type='submit'] {
 .btn--danger.btn--solid {
 	border-color: var(--danger);
 	background: var(--danger);
-	color: #fff;
+	color: var(--primary-foreground);
 }
 
 .btn--sm {

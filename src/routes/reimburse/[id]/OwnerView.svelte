@@ -12,6 +12,7 @@
 	import Notice from '#lib/components/Notice.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import ClaimDecisionForm, { type ClaimDecisionKind } from '#lib/components/claims/ClaimDecisionForm.svelte';
 	import ClaimStatusChip from '#lib/components/claims/ClaimStatusChip.svelte';
 	import DuplicateNotice from '#lib/components/claims/DuplicateNotice.svelte';
@@ -106,6 +107,10 @@
 	function small(node: HTMLFormElement, which: 'refresh' | 'message') {
 		return enhance(node, ({ cancel }) => {
 			if (busy) return cancel();
+			if (which === 'message' && messageBody.trim() === '') {
+				failure = { which, text: reviewErrorText('invalid_message') };
+				return cancel();
+			}
 			busy = which;
 			failure = null;
 			return async ({ result }) => {
@@ -165,7 +170,7 @@
 					{#if decisions.length}
 						<div class="owner-choices" role="group" aria-label={m.claim_review_decide_heading()}>
 							{#each decisions as item (item.kind)}
-								<button type="button" class="btn" class:btn--primary={choice === item.kind} aria-pressed={choice === item.kind} onclick={() => (choice = choice === item.kind ? null : item.kind)}><Icon name={item.icon} size={16} />{item.label}</button>
+								<Button type="button" variant={choice === item.kind ? 'default' : 'outline'} aria-pressed={choice === item.kind} onclick={() => (choice = choice === item.kind ? null : item.kind)}><Icon name={item.icon} size={16} />{item.label}</Button>
 							{/each}
 						</div>
 						{#if choice === 'approve' || choice === 'changes' || choice === 'decline'}
@@ -248,9 +253,9 @@
 							<form method="POST" action="?/message" class="form owner-thread__form" use:small={'message'} aria-busy={busy === 'message'}>
 								<input type="hidden" name="csrf_token" value={data.csrfToken} />
 								<label class="visually-hidden" for="owner-message">{m.claim_thread_label()}</label>
-								<Textarea id="owner-message" name="body" bind:value={messageBody} rows={3} maxlength={CLAIM_MESSAGE_MAX_LENGTH} placeholder={m.claim_owner_thread_placeholder({ name })} />
+								<Textarea id="owner-message" name="body" bind:value={messageBody} rows={3} maxlength={CLAIM_MESSAGE_MAX_LENGTH} placeholder={m.claim_owner_thread_placeholder({ name })} aria-invalid={failure?.which === 'message' || undefined} oninput={() => { if (failure?.which === 'message') failure = null; }} />
 								{#if failure?.which === 'message'}<p class="form-error" role="alert">{failure.text}</p>{/if}
-								<div class="form-actions"><button class="btn" type="submit" disabled={busy !== null || messageBody.trim() === ''}><Icon name="comment" size={16} />{m.claim_thread_send()}</button></div>
+								<div class="form-actions"><Button type="submit" variant="outline" disabled={busy !== null}><Icon name="comment" size={16} />{m.claim_thread_send()}</Button></div>
 							</form>
 						{:else}
 							<p class="hint">{m.claim_thread_closed()}</p>
@@ -298,7 +303,7 @@
 								<form method="POST" action="?/refreshPayout" use:small={'refresh'}>
 									<input type="hidden" name="csrf_token" value={data.csrfToken} />
 									<input type="hidden" name="revision" value={data.claim.revision} />
-									<button class="btn" type="submit" disabled={busy !== null}><Icon name="refresh" size={16} />{m.claim_owner_payout_use_new()}</button>
+									<Button type="submit" variant="outline" disabled={busy !== null}><Icon name="refresh" size={16} />{m.claim_owner_payout_use_new()}</Button>
 								</form>
 								<p class="hint">{m.claim_owner_payout_keep_hint()}</p>
 							{/if}

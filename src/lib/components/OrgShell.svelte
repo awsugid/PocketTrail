@@ -13,7 +13,7 @@
 		user: { id: string; name: string; email: string; picture: string | null; isPlatformAdmin: boolean };
 		org: { slug: string; name: string; logoUrl?: string | null; role?: string | null; canManageLogo?: boolean; notificationsEnabled: boolean; synthetic: boolean };
 		organizations: Array<{ slug: string; name: string; logoUrl?: string | null; role?: string | null }>;
-		access: { finance: boolean; inventory: boolean; actions?: boolean; document?: boolean };
+		access: { finance: boolean; inventory: boolean; actions?: boolean; document?: boolean; imports?: boolean; settings?: boolean };
 		csrfToken: string;
 		active: string;
 		children: Snippet;
@@ -94,7 +94,9 @@
 		>
 			{#each nav.filter((item) => item.key === 'actions'
 				? access.actions ?? access.finance
-				: item.key === 'inventory' ? access.inventory : access.finance) as item (item.key)}
+				: item.key === 'inventory' ? access.inventory
+				: item.key === 'imports' ? (access.imports ?? access.finance)
+				: item.key === 'settings' ? (access.settings ?? access.finance) : access.finance) as item (item.key)}
 				{#if item.key === 'settings'}<span class="sidebar__section">{m.nav_section_organization()}</span>{/if}
 				<Tooltip.Provider>
 					<Tooltip.Root>
@@ -153,9 +155,9 @@
 		{#if access.finance}<a inert={drawerOpen} href="/org/{org.slug}/transactions" aria-current={active === 'transactions' ? 'page' : undefined}><Icon name="ledger" /><span>{m.nav_ledger()}</span></a>
 		{#if access.document}<a inert={drawerOpen} class="bottom-nav__add" href="/org/{org.slug}/transactions/new" aria-label={m.nav_record_movement()}><Icon name="plus" size={20} /><span>{m.nav_add()}</span></a>{/if}
 		<a inert={drawerOpen} href="/org/{org.slug}/purposes" aria-current={active === 'purposes' ? 'page' : undefined}><Icon name="tag" /><span>{m.nav_purposes()}</span></a>{/if}
-		<button id="bottom-more" type="button" aria-expanded={navOpen} aria-controls="org-nav" onclick={() => navOpen = !navOpen}><Icon name="menu" /><span>{m.nav_more()}</span></button>
+		<Button id="bottom-more" variant="ghost" class="h-auto min-h-12 rounded-none font-normal" aria-expanded={navOpen} aria-controls="org-nav" onclick={() => navOpen = !navOpen}><Icon name="menu" /><span>{m.nav_more()}</span></Button>
 	</nav>
-	<noscript><nav class="nojs-org-nav" aria-label={m.nav_nojs_label()}>{#if access.finance}<a href="/org/{org.slug}/imports">{m.nav_imports()}</a> <a href="/org/{org.slug}/settings">{m.nav_settings()}</a> {/if}{#if access.inventory}<a href="/org/{org.slug}/inventory">{m.nav_inventory()}</a>{/if}</nav></noscript>
+	<noscript><nav class="nojs-org-nav" aria-label={m.nav_nojs_label()}>{#if access.imports ?? access.finance}<a href="/org/{org.slug}/imports">{m.nav_imports()}</a> {/if}{#if access.settings ?? access.finance}<a href="/org/{org.slug}/settings">{m.nav_settings()}</a> {/if}{#if access.inventory}<a href="/org/{org.slug}/inventory">{m.nav_inventory()}</a>{/if}</nav></noscript>
 </div>
 
 <style>
@@ -184,7 +186,7 @@
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
 		line-clamp: 2;
-		color: #fff;
+		color: var(--primary-foreground);
 		font-size: 13px;
 		font-weight: 650;
 		overflow-wrap: anywhere;

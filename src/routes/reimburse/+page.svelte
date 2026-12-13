@@ -2,6 +2,7 @@
 	import AccountShell from '#lib/components/AccountShell.svelte';
 	import Empty from '#lib/components/Empty.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import Notice from '#lib/components/Notice.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
 	import ClaimRow from '#lib/components/claims/ClaimRow.svelte';
@@ -22,7 +23,7 @@
 	<PageHead title={m.claim_list_heading()} icon="receipt">
 		{#snippet actions()}
 			{#if data.claims.length}
-				<a class="btn btn--primary" href="/reimburse/baru"><Icon name="plus" size={16} />{m.claim_new_cta()}</a>
+				<Button href="/reimburse/baru"><Icon name="plus" size={16} />{m.claim_new_cta()}</Button>
 			{/if}
 		{/snippet}
 	</PageHead>
@@ -31,7 +32,7 @@
 		<div class="panel">
 			<Empty icon="receipt" title={m.claim_list_empty_title()}>
 				<p>{m.claim_list_empty_body()}</p>
-				<a class="btn btn--primary claim-empty__cta" href="/reimburse/baru"><Icon name="camera" size={16} />{m.claim_new_cta()}</a>
+				<Button class="claim-empty__cta" href="/reimburse/baru"><Icon name="camera" size={16} />{m.claim_new_cta()}</Button>
 			</Empty>
 		</div>
 	{:else}
@@ -57,7 +58,7 @@
 	.claim-list__lede {
 		margin: 0;
 	}
-	.claim-empty__cta {
+	.panel :global(.claim-empty__cta) {
 		margin-top: 8px;
 	}
 </style>

@@ -13,6 +13,7 @@
 
 import { error, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
+import * as m from '#lib/paraglide/messages.js';
 import { daysUntilClaimExpiry } from '#lib/claims.ts';
 import { claimAmountInput, jakartaToday } from '#lib/claim_form.ts';
 import { instantMs } from '#lib/fmt.ts';
@@ -32,7 +33,7 @@ import {
 import { turnstileConfig } from '#lib/server/claims/turnstile.ts';
 
 const claimIdOf = (raw: string): number => {
-	if (!/^\d{1,12}$/.test(raw)) throw error(404, 'Claim not found.');
+	if (!/^\d{1,12}$/.test(raw)) throw error(404, m.claim_error_not_found());
 	return Number(raw);
 };
 
@@ -124,11 +125,11 @@ function ownerData(detail: Detail, userId: string, now: number) {
 export const load: PageServerLoad = async (event) => {
 	const login = await requireLogin(event);
 	const detail = await claimDetail(login.db, login.user.id, claimIdOf(event.params.id));
-	if (!detail) throw error(404, 'Claim not found.');
+	if (!detail) throw error(404, m.claim_error_not_found());
 	const now = Date.now();
 	const shell = { user: shellUserOf(login), csrfToken: login.session.csrf };
 	if (detail.role === 'pool_reviewer') {
-		if (!detail.pool) throw error(404, 'Claim not found.');
+		if (!detail.pool) throw error(404, m.claim_error_not_found());
 		return {
 			...shell,
 			view: 'pool' as const,
@@ -138,7 +139,7 @@ export const load: PageServerLoad = async (event) => {
 			expiresInDays: daysUntilClaimExpiry({ expiresAtMs: detail.pool.expiresAt === null ? null : instantMs(detail.pool.expiresAt) }, now)
 		};
 	}
-	if (!detail.claim) throw error(404, 'Claim not found.');
+	if (!detail.claim) throw error(404, m.claim_error_not_found());
 	const withClaim = detail as Detail;
 	if (detail.role === 'owner') return { ...shell, ...ownerData(withClaim, login.user.id, now) };
 	const turnstileSiteKey = detail.capabilities.canResubmit ? (turnstileConfig(bindings(event.platform))?.siteKey ?? null) : null;

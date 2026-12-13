@@ -18,6 +18,10 @@
 	import { CLAIM_DECISION_NOTE_MAX_LENGTH } from '#lib/claims.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import FormRadioGroup from '#lib/components/ui/FormRadioGroup.svelte';
+	import LabeledCheckbox from '#lib/components/ui/LabeledCheckbox.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { reviewErrorText } from './errors';
 
@@ -143,13 +147,9 @@
 			<fieldset class="decision__orgs" data-invalid={error?.field === 'org_id' || undefined}>
 				<legend>{m.claim_review_org_legend()}</legend>
 				<p class="hint">{m.claim_review_org_hint()}</p>
-				{#each orgs as org (org.id)}
-					<label class="decision__choice" class:decision__choice--on={orgId === String(org.id)}>
-						<input type="radio" name="org_id" value={String(org.id)} bind:group={orgId} />
-						<Icon name="org" size={16} />
-						<span>{org.name}</span>
-					</label>
-				{/each}
+				<FormRadioGroup name="org_id" items={orgs.map((org) => ({ value: String(org.id), name: org.name }))} bind:value={orgId} itemClass="decision__choice">
+					{#snippet row(org)}<Icon name="org" size={16} /><span>{org.name}</span>{/snippet}
+				</FormRadioGroup>
 			</fieldset>
 		{/if}
 	{/if}
@@ -174,17 +174,14 @@
 	{/if}
 
 	{#if kind === 'approve'}
-		<label class="check decision__paid">
-			<input type="checkbox" name="paid" value="1" bind:checked={paid} />
-			<span>{m.claim_review_paid_toggle()}</span>
-		</label>
+		<LabeledCheckbox name="paid" value="1" bind:checked={paid}>{m.claim_review_paid_toggle()}</LabeledCheckbox>
 	{/if}
 
 	{#if needsProof}
 		<div class="field">
 			<label for="{idPrefix}-proof">{m.claim_review_proof_label()} <span class="req" aria-hidden="true">*</span></label>
-			<input
-				class="input decision__file"
+			<Input
+				class="decision__file"
 				id="{idPrefix}-proof"
 				name="transfer_proof"
 				type="file"
@@ -203,10 +200,10 @@
 	{#if error}<p class="form-error" role="alert">{reviewErrorText(error.code)}</p>{/if}
 
 	<div class="form-actions decision__actions">
-		{#if onCancel}<button class="btn" type="button" onclick={onCancel}>{m.claim_review_cancel()}</button>{/if}
-		<button class="btn {kind === 'decline' || kind === 'reject' ? 'btn--danger' : 'btn--primary'}" type="submit" disabled={busy}>
+		{#if onCancel}<Button variant="outline" type="button" onclick={onCancel}>{m.claim_review_cancel()}</Button>{/if}
+		<Button variant={kind === 'decline' || kind === 'reject' ? 'destructive' : 'default'} type="submit" disabled={busy}>
 			<Icon name={kind === 'approve' || kind === 'pay' ? 'check' : kind === 'changes' ? 'pencil' : 'close'} size={16} />{busy ? m.claim_review_busy() : submitText}
-		</button>
+		</Button>
 	</div>
 </form>
 
@@ -230,7 +227,7 @@
 	.decision__orgs .hint {
 		margin: 0 0 4px;
 	}
-	.decision__choice {
+	.decision__orgs :global(.decision__choice) {
 		display: flex;
 		align-items: center;
 		gap: 10px;
@@ -242,19 +239,15 @@
 		cursor: pointer;
 		overflow-wrap: anywhere;
 	}
-	.decision__choice:hover {
+	.decision__orgs :global(.decision__choice:hover) {
 		border-color: var(--border-strong);
 	}
-	.decision__choice--on {
+	.decision__orgs :global(.decision__choice[data-checked]) {
 		border-color: var(--primary);
 		box-shadow: inset 0 0 0 1px var(--primary);
 		background: var(--surface-2);
 	}
-	.decision__choice input {
-		accent-color: var(--primary);
-		margin: 0;
-	}
-	.decision__orgs[data-invalid] .decision__choice {
+	.decision__orgs[data-invalid] :global(.decision__choice) {
 		border-color: var(--danger);
 	}
 	.decision__org {
@@ -268,16 +261,6 @@
 		font-weight: 550;
 		overflow-wrap: anywhere;
 	}
-	.decision__paid {
-		align-items: flex-start;
-	}
-	.decision__paid input {
-		margin-top: 4px;
-		accent-color: var(--primary);
-	}
-	.decision__file {
-		padding: 6px;
-	}
 	.decision__after {
 		margin: 0;
 	}
@@ -286,7 +269,7 @@
 		flex-wrap: wrap;
 	}
 	@media (max-width: 520px) {
-		.decision__actions :global(.btn) {
+		.decision__actions :global([data-slot='button']) {
 			flex: 1 1 140px;
 			justify-content: center;
 		}

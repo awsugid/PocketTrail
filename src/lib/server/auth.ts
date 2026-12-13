@@ -262,7 +262,10 @@ export async function shellContext(ctx: TenantContext) {
 			finance: ctx.can('ViewTransactions'),
 			document: ctx.can('DocumentTransactions'),
 						actions: ctx.can('ViewTransactions') || ctx.can('ExplainOwnActions'),
-			inventory: ctx.can('ViewTransactions') || ctx.can('UpdateStock')
+			inventory: ctx.can('ViewTransactions') || ctx.can('UpdateStock'),
+			imports: ctx.can('ImportStatements'),
+			// Every settings tab is readable with ViewTransactions (Pockets always shows), the same gate the settings index uses.
+			settings: ctx.can('ViewTransactions')
 		},
 		members: ctx.memberRows.filter((m) => !ctx.can('ExplainOwnActions') || m.user_id === ctx.user.id).map((m) => ({
 			id: m.id,
@@ -310,7 +313,9 @@ export async function requireMember(
 		});
 	}
 	const failure = authorize(members, roles, login.user.id, permission);
-	if (failure) throw error(403, `Access denied: ${authzMessage(failure)}.`);
+	// A member whose role lacks the permission: the error page explains it in the user's language and points back
+	// to their own work. The message stays English for logs and MCP; the page never prints it in Bahasa.
+	if (failure) throw error(403, { message: `Access denied: ${authzMessage(failure)}.`, kind: 'no-permission', email: login.user.email });
 	return tenantContext(login, org, memberRows, roleRows);
 }
 

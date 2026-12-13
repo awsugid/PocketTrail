@@ -6,6 +6,7 @@
 
 import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
+import * as m from '#lib/paraglide/messages.js';
 import { requireLogin } from '#lib/server/auth.ts';
 import { isPoolReviewer } from '#lib/server/claims/access.ts';
 import { listPoolClaims, reviewerOrgChoices } from '#lib/server/claims/pool.ts';
@@ -14,7 +15,7 @@ import { shellUserOf } from '#lib/server/claims/claimant.ts';
 export const load: PageServerLoad = async (event) => {
 	const login = await requireLogin(event);
 	// Not a reviewer anywhere: the same 404 as any page that is not theirs.
-	if (!(await isPoolReviewer(login.db, login.user.id))) throw error(404, 'Not found.');
+	if (!(await isPoolReviewer(login.db, login.user.id))) throw error(404, m.error_title_404());
 	const [claims, orgs] = await Promise.all([listPoolClaims(login.db, login.user.id, { includeIgnored: true }), reviewerOrgChoices(login.db, login.user.id)]);
 	const showIgnored = event.url.searchParams.get('dilewati') === '1';
 	const ignored = claims.filter((claim) => claim.ignored);

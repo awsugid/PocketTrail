@@ -91,7 +91,7 @@
 			{/if}
 			<p class="pool-card__facts">
 				<span><Icon name="calendar" size={13} />{m.claim_pool_bought_on({ date: fmtDate(claim.purchaseDate) })}</span>
-				<span><Icon name="clock" size={13} />{m.claim_pool_sent_at({ when: fmtMoment(claim.submittedAt) })}</span>
+				{#if instantMs(claim.submittedAt) > 0}<span><Icon name="clock" size={13} />{m.claim_pool_sent_at({ when: fmtMoment(claim.submittedAt) })}</span>{/if}
 			</p>
 			<p class="pool-card__flags">
 				{#if claim.possibleDuplicate}

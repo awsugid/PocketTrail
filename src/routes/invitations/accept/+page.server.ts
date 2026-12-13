@@ -1,4 +1,5 @@
 import { error } from '@sveltejs/kit';
+import * as m from '#lib/paraglide/messages.js';
 import type { Actions, PageServerLoad } from './$types';
 
 import { appConfig, bindings, UNAVAILABLE } from '#lib/server/auth.ts';
@@ -19,7 +20,7 @@ import { INVITE_COOKIE, startChallenge } from '#lib/server/sign_in.ts';
 /** One answer for unknown, used, expired and revoked links: which one it was
  * (and whose organization) is not revealed. */
 function invalid(): never {
-	throw error(404, { message: 'This invitation link no longer works.', kind: 'invite-invalid' });
+	throw error(404, { message: m.error_title_invite_invalid(), kind: 'invite-invalid' });
 }
 
 export const load: PageServerLoad = async (event) => {

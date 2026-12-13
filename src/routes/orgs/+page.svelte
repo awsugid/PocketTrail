@@ -23,14 +23,14 @@
 </script>
 
 <svelte:head>
-	<title>{landing ? m.home_tab_title() : 'Organizations'} · PocketTrail</title>
+	<title>{landing ? m.home_tab_title() : m.orgs_heading()} · PocketTrail</title>
 </svelte:head>
 
 <AccountShell user={data.user} csrfToken={data.csrfToken}>
 	{#if landing}
 		<PageHead title={m.home_greeting({ name: firstName })} icon="receipt" />
 	{:else}
-		<PageHead title="Organizations" icon="org" />
+		<PageHead title={m.orgs_heading()} icon="org" />
 	{/if}
 
 	{#if data.msg}<Notice tone="success">{data.msg}</Notice>{/if}
@@ -48,7 +48,7 @@
 						<Notice tone="warning">{m.claim_list_needs_revision({ count: needsRevision.length })}</Notice>
 					{/if}
 					<div class="landing__cta">
-						<a class="btn btn--primary" id="landing-claim-new" href="/reimburse/baru"><Icon name="camera" size={16} />{m.claim_new_cta()}</a>
+						<Button id="landing-claim-new" href="/reimburse/baru"><Icon name="camera" size={16} />{m.claim_new_cta()}</Button>
 					</div>
 				</div>
 				{#if data.claims.length}
@@ -64,7 +64,7 @@
 		{#if data.invitations.length > 0}
 			<section class="panel" aria-labelledby="invitations-heading">
 				<div class="panel__head">
-					<Icon name="mail" size={16} /><h2 id="invitations-heading">Invitations</h2>
+					<Icon name="mail" size={16} /><h2 id="invitations-heading">{m.orgs_invitations()}</h2>
 					<span class="count">{data.invitations.length}</span>
 				</div>
 				<ul class="rows">
@@ -72,12 +72,12 @@
 						<li>
 							<div class="rows__main">
 								<strong>{invitation.orgName}</strong>
-								<span class="rows__sub">{invitation.roleName} · expires {fmtMoment(invitation.expiresAt)}</span>
+								<span class="rows__sub">{m.orgs_invitation_line({ role: invitation.roleName, when: fmtMoment(invitation.expiresAt) })}</span>
 							</div>
 							<form method="POST" action="/invitations/{invitation.id}/accept" use:guard>
 								<input type="hidden" name="csrf_token" value={data.csrfToken} />
-								<Button class="" type="submit" variant="default" size="sm">
-									<Icon name="check" size={16} />Accept<span class="visually-hidden"> invitation to {invitation.orgName}</span>
+								<Button type="submit" size="sm">
+									<Icon name="check" size={16} />{m.orgs_accept()}<span class="visually-hidden"> {m.orgs_accept_for({ org: invitation.orgName })}</span>
 								</Button>
 							</form>
 						</li>
@@ -87,7 +87,7 @@
 		{/if}
 
 		{#if data.organizations.length > 0}
-			<section class="panel" aria-label="Your organizations">
+			<section class="panel" aria-label={m.orgs_list_label()}>
 				<ul class="rows rows--link">
 					{#each data.organizations as org (org.slug)}
 						<li>
@@ -105,31 +105,33 @@
 
 		{#if data.canCreate}
 			<section class="panel" aria-labelledby="create-heading">
-				<div class="panel__head"><Icon name="plus" size={16} /><h2 id="create-heading">New organization</h2></div>
+				<div class="panel__head"><Icon name="plus" size={16} /><h2 id="create-heading">{m.orgs_new_heading()}</h2></div>
 				<div class="panel__body">
 					<form method="POST" action="/orgs?/create" class="form" use:submit={{ reset: true }}>
 						<input type="hidden" name="csrf_token" value={data.csrfToken} />
 						<div class="form-grid">
 							<div class="field">
-								<Label for="org-name">Name <span class="req" aria-hidden="true">*</span></Label>
-								<Input class="" id="org-name" name="name" required maxlength={120} />
+								<Label for="org-name">{m.orgs_field_name()} <span class="req" aria-hidden="true">*</span></Label>
+								<Input id="org-name" name="name" required maxlength={120} />
 							</div>
 							<div class="field">
-								<Label for="org-slug">URL identifier <span class="req" aria-hidden="true">*</span></Label>
+								<Label for="org-slug">{m.orgs_field_slug()} <span class="req" aria-hidden="true">*</span></Label>
 								<Input
-									class=""
 									id="org-slug"
 									name="slug"
 									required
-									pattern="[a-z0-9-]+"
+									pattern="[a-z0-9\-]+"
+									minlength={2}
+									maxlength={48}
+									title={m.orgs_error_slug()}
 									placeholder="jakarta"
 									aria-describedby="org-slug-hint"
 								/>
-								<p class="hint" id="org-slug-hint">a–z, 0–9, hyphens; 2–48 characters.</p>
+								<p class="hint" id="org-slug-hint">{m.orgs_slug_hint()}</p>
 							</div>
 						</div>
 						<div class="form-actions">
-							<Button class="" type="submit" variant="default"><Icon name="plus" size={16} />Create</Button>
+							<Button type="submit"><Icon name="plus" size={16} />{m.orgs_create()}</Button>
 						</div>
 					</form>
 				</div>

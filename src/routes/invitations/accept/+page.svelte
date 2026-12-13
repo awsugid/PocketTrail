@@ -7,6 +7,7 @@
 	import { initials } from '#lib/components/list/helpers.ts';
 	import { fmtMoment } from '#lib/fmt.ts';
 	import { guard, submit } from '#lib/forms.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -19,41 +20,41 @@
 </script>
 
 <svelte:head>
-	<title>Invitation · PocketTrail</title>
+	<title>{m.invite_tab_title()} · PocketTrail</title>
 </svelte:head>
 
 <AuthFrame>
 	<div class="invite-hero">
 		<span class="monogram" aria-hidden="true">{initials(inv.orgName)}</span>
-		<p class="eyebrow">You're invited to join</p>
+		<p class="eyebrow">{m.invite_eyebrow()}</p>
 		<h1>{inv.orgName}</h1>
 		{#if inv.inviterName}
-			<p class="auth-lede">{inv.inviterName} invited you to help keep this community's books.</p>
+			<p class="auth-lede">{m.invite_lede({ name: inv.inviterName })}</p>
 		{/if}
 	</div>
 
 	{#if data.viewer !== null && (!data.viewer.verified || !emailMatches)}
 		<Notice tone="info">
-			<strong class="auth-notice-title">This invitation is for a different account</strong>
+			<strong class="auth-notice-title">{m.invite_wrong_account_title()}</strong>
 			{#if !data.viewer.verified}
-				Google hasn't verified {data.viewer.email}. Sign in with {inv.email} instead.
+				{m.invite_unverified({ viewer: data.viewer.email, invited: inv.email })}
 			{:else}
-				You're signed in as {data.viewer.email}. This invitation is for {inv.email}.
+				{m.invite_wrong_account({ viewer: data.viewer.email, invited: inv.email })}
 			{/if}
 		</Notice>
 	{/if}
 
 	<dl class="facts--rows">
-		<dt>Role</dt>
+		<dt>{m.invite_role()}</dt>
 		<dd>{inv.roleName}</dd>
-		<dt>Invited email</dt>
+		<dt>{m.invite_email()}</dt>
 		<dd>{inv.email}</dd>
 		{#if inv.inviterName}
-			<dt>Invited by</dt>
+			<dt>{m.invite_by()}</dt>
 			<dd>{inv.inviterName}{inv.inviterEmail && inv.inviterEmail !== inv.inviterName ? ` · ${inv.inviterEmail}` : ''}</dd>
 		{/if}
-		<dt>Expires</dt>
-		<dd>in {daysLeft} {daysLeft === 1 ? 'day' : 'days'} · {fmtMoment(inv.expiresAt)}</dd>
+		<dt>{m.invite_expires()}</dt>
+		<dd>{m.invite_expires_in({ count: daysLeft, when: fmtMoment(inv.expiresAt) })}</dd>
 	</dl>
 
 	{#if data.viewer === null}
@@ -61,28 +62,28 @@
 			{#if data.signIn?.googleConfigured}
 				<GoogleSignIn clientId={data.signIn.googleClientId} csrfToken={data.signIn.csrfToken} text="signin_with" />
 			{:else}
-				<a class="btn btn--primary" href="/login"><Icon name="user" size={16} />Sign in</a>
+				<Button href="/login"><Icon name="user" size={16} />{m.invite_sign_in()}</Button>
 			{/if}
 		</div>
-		<p class="auth-hint">Sign in with {inv.email}. Other Google accounts won't work for this invitation.</p>
+		<p class="auth-hint">{m.invite_sign_in_hint({ invited: inv.email })}</p>
 	{:else if !data.viewer.verified || !emailMatches}
 		<div class="auth-actions">
 			<form method="POST" action="/logout" use:guard>
 				<input type="hidden" name="csrf_token" value={data.viewer.csrf} />
 				<input type="hidden" name="next" value={returnHere} />
-				<Button type="submit" variant="default"><Icon name="refresh" size={16} />Switch account</Button>
+				<Button type="submit" variant="default"><Icon name="refresh" size={16} />{m.invite_switch_account()}</Button>
 			</form>
-			<a class="btn" href="/orgs">Go to my organizations</a>
+			<Button variant="outline" href="/orgs">{m.error_go_to_orgs()}</Button>
 		</div>
-		<p class="auth-hint">Switching keeps this invitation open: you'll come straight back here after signing in.</p>
+		<p class="auth-hint">{m.invite_switch_hint()}</p>
 	{:else}
 		<div class="auth-actions">
 			<form method="POST" action="?/accept" use:submit>
 				<input type="hidden" name="csrf_token" value={data.viewer.csrf} />
 				<input type="hidden" name="token" value={data.token} />
-				<Button type="submit" variant="default"><Icon name="check" size={16} />Join {inv.orgName}</Button>
+				<Button type="submit" variant="default"><Icon name="check" size={16} />{m.invite_join({ org: inv.orgName })}</Button>
 			</form>
 		</div>
-		<p class="auth-hint">You're signed in as {data.viewer.email}.</p>
+		<p class="auth-hint">{m.invite_signed_in_as({ email: data.viewer.email })}</p>
 	{/if}
 </AuthFrame>

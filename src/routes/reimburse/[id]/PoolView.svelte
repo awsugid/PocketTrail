@@ -7,6 +7,7 @@
 	import { page } from '$app/state';
 	import AccountShell from '#lib/components/AccountShell.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import Notice from '#lib/components/Notice.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
 	import ClaimDecisionForm from '#lib/components/claims/ClaimDecisionForm.svelte';
@@ -73,17 +74,17 @@
 				<div class="panel__body stack">
 					<div class="decide-choices" role="group" aria-label={m.claim_review_decide_heading()}>
 						{#each choices as item (item.kind)}
-							<button
+							<Button
 								type="button"
-								class="btn decide-choice"
-								class:btn--primary={choice === item.kind}
+								class="decide-choice"
+								variant={choice === item.kind ? 'default' : 'outline'}
 								aria-pressed={choice === item.kind}
 								onclick={() => (choice = item.kind)}
-							><Icon name={item.icon} size={16} />{item.label()}</button>
+							><Icon name={item.icon} size={16} />{item.label()}</Button>
 						{/each}
 						<form method="POST" action="?/{data.claim.ignored ? 'unignore' : 'ignore'}&kembali=1" use:ignore class="decide-skip">
 							<input type="hidden" name="csrf_token" value={data.csrfToken} />
-							<button class="btn" type="submit"><Icon name={data.claim.ignored ? 'refresh' : 'minus'} size={16} />{data.claim.ignored ? m.claim_pool_unignore() : m.claim_review_ignore()}</button>
+							<Button type="submit" variant="outline"><Icon name={data.claim.ignored ? 'refresh' : 'minus'} size={16} />{data.claim.ignored ? m.claim_pool_unignore() : m.claim_review_ignore()}</Button>
 						</form>
 					</div>
 					{#if failure}<p class="form-error" role="alert">{failure}</p>{/if}
@@ -126,7 +127,7 @@
 			display: grid;
 			grid-template-columns: 1fr 1fr 1fr;
 		}
-		.decide-choice {
+		.decide-choices :global(.decide-choice) {
 			justify-content: center;
 			padding-inline: 6px;
 		}
@@ -134,7 +135,7 @@
 			grid-column: 1 / -1;
 			margin: 0;
 		}
-		.decide-skip .btn {
+		.decide-skip :global([data-slot='button']) {
 			width: 100%;
 			justify-content: center;
 		}

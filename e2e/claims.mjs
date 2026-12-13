@@ -557,7 +557,7 @@ await suite.run(() => withWorker(async () => {
 			assert.ok(!(await reviewer.page.content()).includes('bob@example.test'), 'a pool reviewer\'s claim page stays redacted');
 			await reviewer.page.getByRole('button', { name: 'Setujui' }).click();
 			await reviewer.page.getByRole('button', { name: 'Setujui', exact: true }).last().click();
-			await reviewer.page.getByText('Disetujui. Sekarang udah jadi Keperluan di Jakarta', { exact: false }).waitFor();
+			await reviewer.page.getByText('Disetujui. Sekarang udah jadi Tujuan di Jakarta', { exact: false }).waitFor();
 			await reviewer.page.getByText('bob@example.test').waitFor();
 			await reviewer.page.getByText('Batalkan persetujuan').first().click();
 			await reviewer.page.locator('#owner-reject-note').fill('Kabelnya ternyata dipinjemin, nggak dibeli.');

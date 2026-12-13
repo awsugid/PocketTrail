@@ -2,7 +2,8 @@
 // organization is a platform-admin capability; the creator becomes its first
 // Admin member and pocket owner in one atomic batch.
 
-import { error, redirect } from '@sveltejs/kit';
+import { error, fail, redirect, type ActionFailure } from '@sveltejs/kit';
+import * as m from '#lib/paraglide/messages.js';
 import { ALL_PERMISSIONS } from '#lib/domain.ts';
 import {
 	assertFormCsrf,
@@ -44,22 +45,23 @@ function str(form: FormData, name: string): string {
 	return typeof value === 'string' ? value : '';
 }
 
-export async function createOrg(event: CtxEvent, login: LoginState, form: FormData): Promise<never> {
+/** Validation problems come back as a failure naming the field, so the form shows them beside it, in the user's language. */
+export async function createOrg(event: CtxEvent, login: LoginState, form: FormData): Promise<ActionFailure<{ message: string; field: string }>> {
 	if (login.user.is_platform_admin === 0) {
-		throw error(403, 'Only platform administrators can create organizations.');
+		throw error(403, m.orgs_error_admin_only());
 	}
 	assertSameOrigin(event.request, event.url);
 	assertFormCsrf(form.get('csrf_token'), login.session);
 	const name = str(form, 'name').trim();
 	const slug = str(form, 'slug').trim();
 	if (name === '' || name.length > 120) {
-		throw error(400, 'Organization name required (max 120 chars).');
+		return fail(400, { message: m.orgs_error_name(), field: 'name' });
 	}
 	if (!validSlug(slug)) {
-		throw error(400, 'Slug must be lowercase letters/digits/hyphens (2-48 chars).');
+		return fail(400, { message: m.orgs_error_slug(), field: 'slug' });
 	}
 	const exists = await qOne(login.db, 'SELECT id FROM organizations WHERE slug = ?1', [slug]);
-	if (exists) throw error(400, 'Slug already in use.');
+	if (exists) return fail(400, { message: m.orgs_error_slug_taken(), field: 'slug' });
 	const now = nowMs();
 	// Admin role with all permissions; creator becomes its first member.
 	const all: string[] = ALL_PERMISSIONS.filter((permission) => permission !== 'ExplainOwnActions');
@@ -106,7 +108,7 @@ export async function createOrg(event: CtxEvent, login: LoginState, form: FormDa
 }
 
 /** Convenience wrapper used by the /orgs route action. */
-export async function createOrgAction(event: CtxEvent): Promise<never> {
+export async function createOrgAction(event: CtxEvent) {
 	const login = await requireLogin(event);
 	const form = await event.request.formData();
 	return createOrg(event, login, form);
