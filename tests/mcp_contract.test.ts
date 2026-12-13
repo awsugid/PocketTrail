@@ -16,7 +16,7 @@ import { fakeBucket } from './helpers/claims_world';
 import { testDatabase } from './helpers/sqlite';
 
 const FINANCE_SCOPES = ['finance:read', 'purposes:read', 'income:write', 'tags:write', 'purposes:write'];
-const SCOPES = [...FINANCE_SCOPES, 'claims:read', 'claims:write'];
+const SCOPES = [...FINANCE_SCOPES, 'claims:read', 'claims:write', 'projects:read', 'projects:write'];
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
 
 async function setup() {
@@ -28,7 +28,7 @@ async function setup() {
 		"INSERT INTO users(id,email,name,created_at) VALUES('u','u@example.test','User',0),('x','x@example.test','Other',0)",
 		"INSERT INTO organizations(id,slug,name,created_at) VALUES(1,'alpha','Alpha',0),(2,'beta','Beta',0),(3,'gamma','Gamma',0)",
 		`UPDATE organizations SET logo_key='org-logos/1/${'ab'.repeat(32)}.png' WHERE id=1`,
-		`INSERT INTO roles(id,org_id,name,permissions) VALUES(1,1,'Approver','["ViewTransactions","DocumentTransactions","ApproveTransactions"]'),(2,2,'Member','["ViewTransactions"]'),(3,3,'Admin','["ViewTransactions","DocumentTransactions","ApproveTransactions"]')`,
+		`INSERT INTO roles(id,org_id,name,permissions) VALUES(1,1,'Approver','["ViewTransactions","DocumentTransactions","ApproveTransactions","ManagePurposes","ManageProjects"]'),(2,2,'Member','["ViewTransactions"]'),(3,3,'Admin','["ViewTransactions","DocumentTransactions","ApproveTransactions"]')`,
 		"INSERT INTO memberships(id,org_id,user_id,role_id,handle,created_at) VALUES(1,1,'u',1,'u',0),(2,2,'u',2,'u',0),(3,3,'x',3,'x',0),(5,2,'x',2,'x',0),(6,1,'x',1,'x',0)",
 		"INSERT INTO pockets(id,org_id,name,opening_balance_minor,owner_membership_id) VALUES(1,1,'A pocket',5000,6),(2,2,'B pocket',0,5),(3,3,'C pocket',0,3)",
 		// alpha: expense 1 (responsible x, allocated, tagged, in review), income 2, expense 4 (needs details); beta: income 3
@@ -42,6 +42,8 @@ async function setup() {
 		"INSERT INTO purpose_responsibles(purpose_id,membership_id,since) VALUES(1,6,0)",
 		"INSERT INTO allocations(id,org_id,purpose_id,transaction_id,amount_minor,created_at) VALUES(1,1,1,1,10000,0),(2,1,4,2,20000,0)",
 		"INSERT INTO tags(id,org_id,name) VALUES(1,1,'Office')",
+		"INSERT INTO projects(id,org_id,name,start_date,end_date,notes,fee_per_ticket_minor,tickets_sold,check_outs,created_at,updated_at) VALUES(1,1,'Retreat','2026-02-01','2026-02-03','Notes',5000000,10,4,0,0),(2,2,'Beta project',NULL,NULL,'',NULL,NULL,NULL,0,0)",
+		"UPDATE purposes SET project_id=1 WHERE id IN (1,4)",
 		"INSERT INTO transaction_tags(org_id,transaction_id,tag_id) VALUES(1,1,1)",
 		`INSERT INTO purpose_messages(id,org_id,purpose_id,author_membership_id,body_md,created_at) VALUES(1,1,1,1,'Receipt attached',${T0})`,
 		`INSERT INTO purpose_audit(id,org_id,purpose_id,actor_membership_id,action,details,created_at) VALUES(1,1,1,1,'created','{}',${T0})`,
@@ -132,7 +134,7 @@ describe('tool registry', () => {
 	it('declares every tool once, with an input and an output schema', () => {
 		const names = TOOLS.map((tool) => tool.name);
 		expect(new Set(names).size).toBe(names.length);
-		expect(names.sort()).toEqual(['allocate_transaction', 'approve_expense', 'claim_details', 'comment_on_claim', 'finance_summary', 'list_claims', 'list_organizations', 'list_purposes', 'list_transactions', 'purpose_details', 'request_expense_changes', 'set_income_notes', 'set_transaction_tag', 'submit_claim', 'transaction_details']);
+		expect(names.sort()).toEqual(['allocate_transaction', 'approve_expense', 'claim_details', 'comment_on_claim', 'create_project', 'create_purpose', 'finance_summary', 'list_claims', 'list_organizations', 'list_projects', 'list_purposes', 'list_transactions', 'project_details', 'purpose_details', 'request_expense_changes', 'set_income_notes', 'set_purpose_project', 'set_transaction_tag', 'submit_claim', 'sync_project_ticketing', 'transaction_details', 'update_project']);
 		expect(READ_TOOLS.length + WRITE_TOOLS.length).toBe(names.length);
 	});
 	it('names every input and output field by the unit rules', () => {
@@ -241,6 +243,162 @@ describe('multi-organization OAuth connection', () => {
 		const missing = await c.call('transaction_details', { id: 999 });
 		expect(missing).toMatchObject({ isError: true, content: [{ type: 'text', text: 'Transaction not found' }] });
 		expect(missing.structuredContent).toBeUndefined();
+	});
+});
+
+describe('project tools (multi-organization connection)', () => {
+	const failed = async (c: Client, name: string, args: unknown) => { const result = await c.call(name, args); expect(result.isError, name).toBe(true); expect(result.structuredContent).toBeUndefined(); return result.content[0].text as string; };
+
+	it('list_projects and project_details satisfy the contract and report totals, breakdown and ticketing', async () => {
+		const { client } = await setup(), c = await client('all');
+		const listed = await callValid(c, 'list_projects');
+		expect(listed.data.entries).toEqual([
+			{ org: { id: 1, slug: 'alpha', name: 'Alpha' }, id: 1, name: 'Retreat', startDate: '2026-02-01', endDate: '2026-02-03', moneyInMinor: 20000, moneyOutMinor: 10000, netMinor: 10000, purposeCount: 2 },
+			{ org: { id: 2, slug: 'beta', name: 'Beta' }, id: 2, name: 'Beta project', startDate: null, endDate: null, moneyInMinor: 0, moneyOutMinor: 0, netMinor: 0, purposeCount: 0 }
+		]);
+		expect(listed.data.organizations.map((o: any) => [o.org.slug, o.total, o.canManage])).toEqual([['alpha', 1, true], ['beta', 1, false]]);
+		const narrowed = await callValid(c, 'list_projects', { org: 'beta' });
+		expect(narrowed.data.entries.map((e: any) => e.id)).toEqual([2]);
+		const detail = await callValid(c, 'project_details', { id: 1 });
+		expect(detail.data).toMatchObject({ org: { slug: 'alpha' }, name: 'Retreat', notes: 'Notes', moneyInMinor: 20000, moneyOutMinor: 10000, netMinor: 10000, can: { manage: true }, ticketing: { source: 'manual', pretixEventSlug: null, pretixCheckinListId: null, feePerTicketMinor: 5000000, ticketsSold: 10, checkOuts: 4, syncedAt: null } });
+		expect(detail.data.purposes.map((l: any) => [l.purposeId, l.kind, l.recordedMinor, l.expectedMinor, l.differenceMinor])).toEqual([[4, 'income', 20000, null, null], [1, 'expense', 10000, null, null]]);
+		expect(JSON.stringify(detail)).not.toMatch(/token/i);
+		expectNamingRules(listed.data); expectNamingRules(narrowed.data); expectNamingRules(detail.data);
+		expect(await failed(c, 'project_details', { id: 999 })).toBe('Project not found.');
+		// A project in another organization the user cannot reach is indistinguishable from a missing one.
+		expect(await failed(c, 'project_details', { id: 1, org: 'beta' })).toBe('Project not found.');
+	});
+
+	it('create_project, update_project, set_purpose_project, create_purpose and sync_project_ticketing satisfy their output schemas', async () => {
+		const { db, client } = await setup(), c = await client('all');
+		const created = await callValid(c, 'create_project', { org: 'alpha', name: 'Camp', start_date: '2026-03-01', fee_per_ticket_minor: 2500000, tickets_sold: 3, check_outs: 1 });
+		expect(created).toMatchObject({ actorType: 'AI', onBehalfOf: 'User', org: { slug: 'alpha' }, projectId: expect.any(Number) });
+		const updated = await callValid(c, 'update_project', { id: created.projectId, end_date: '2026-03-04', notes: 'Updated', start_date: null });
+		expect(updated.projectId).toBe(created.projectId);
+		const after = (await callValid(c, 'project_details', { id: created.projectId })).data;
+		expect(after).toMatchObject({ name: 'Camp', startDate: null, endDate: '2026-03-04', notes: 'Updated', ticketing: { source: 'manual', feePerTicketMinor: 2500000, ticketsSold: 3, checkOuts: 1 } });
+
+		const purpose = await callValid(c, 'create_purpose', { org: 'alpha', name: 'Camp food', kind: 'expense', project_id: created.projectId });
+		expect(purpose).toMatchObject({ actorType: 'AI', org: { slug: 'alpha' }, projectId: created.projectId });
+		const plain = await callValid(c, 'create_purpose', { org: 'alpha', name: 'Loose income', kind: 'income' });
+		expect(plain.projectId).toBeNull();
+		const moved = await callValid(c, 'set_purpose_project', { purpose_id: plain.purposeId, project_id: created.projectId });
+		expect(moved).toMatchObject({ purposeId: plain.purposeId, projectId: created.projectId });
+		const removed = await callValid(c, 'set_purpose_project', { purpose_id: plain.purposeId, project_id: null });
+		expect(removed.projectId).toBeNull();
+
+		const synced = await callValid(c, 'sync_project_ticketing', { id: created.projectId });
+		expect(synced).toMatchObject({ projectId: created.projectId, source: 'manual', collectedMinor: 7500000, refundOwedMinor: 2500000, paidTicketCount: null, checkOutCount: null, syncedAt: null });
+		const synced2 = (await callValid(c, 'project_details', { id: created.projectId })).data;
+		expect(synced2.purposes.filter((l: any) => l.expectedMinor !== null).map((l: any) => [l.kind, l.expectedMinor, l.expectedSource, l.ticketRole]).sort()).toEqual([['expense', 2500000, 'manual', 'refund'], ['income', 7500000, 'manual', 'collected']]);
+		for (const payload of [created, updated, purpose, plain, moved, removed, synced]) expectNamingRules(payload);
+		// Every write is attributed to AI on the client's behalf.
+		expect((await db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE action LIKE 'ai.mcp.project_%' OR action LIKE 'ai.mcp.purpose_%'").first<{ n: number }>())!.n).toBe(7);
+		expect(await db.prepare("SELECT actor_type,delegated_user_id,client_id,actor_id FROM audit_events WHERE action='ai.mcp.project_create'").first()).toEqual({ actor_type: 'AI', delegated_user_id: 'u', client_id: 'AI', actor_id: null });
+	});
+
+	it('syncs from Pretix when the project has an event and check-in list; the token never reaches any output', async () => {
+		const { db, client } = await setup(), c = await client('all');
+		const { encryptToken } = await import('../src/lib/server/projects/crypto');
+		const secret = 'pretix-secret-token-1234567890';
+		await db.prepare('INSERT INTO org_ticketing_connections(org_id,base_url,organizer_slug,token_encrypted,updated_at) VALUES(1,?1,?2,?3,0)').bind('https://tickets.example.test', 'org', await encryptToken('test-session-key-with-at-least-32-characters', secret)).run();
+		const page = (results: unknown[]) => new Response(JSON.stringify({ count: results.length, next: null, results }), { headers: { 'content-type': 'application/json' } });
+		const seen: string[] = [];
+		const original = globalThis.fetch;
+		globalThis.fetch = (async (input: any, init?: any) => {
+			const url = String(input?.url ?? input);
+			seen.push(`${url}|${new Headers(init?.headers).get('authorization')}`);
+			if (url.includes('orderpositions')) return page([{ id: 11, price: '50000.00', order: 'A' }, { id: 12, price: '50000.00', order: 'B' }]);
+			if (url.includes('checkins')) return page([{ position: 11, type: 'exit', successful: true, auto_checked_in: false }]);
+			return new Response('{}', { status: 404 });
+		}) as typeof fetch;
+		try {
+			await callValid(c, 'update_project', { id: 1, pretix_event_slug: 'retreat-2026', pretix_checkin_list_id: 7 });
+			const synced = await callValid(c, 'sync_project_ticketing', { id: 1 });
+			expect(synced).toMatchObject({ source: 'pretix', collectedMinor: 10000000, refundOwedMinor: 5000000, paidTicketCount: 2, checkOutCount: 1, syncedAt: expect.stringMatching(ISO) });
+			expect(seen.length).toBeGreaterThan(0);
+			expect(seen.every((entry) => entry.endsWith(`|Token ${secret}`))).toBe(true);
+			const detail = await callValid(c, 'project_details', { id: 1 });
+			expect(detail.data.ticketing).toMatchObject({ source: 'pretix', pretixEventSlug: 'retreat-2026', pretixCheckinListId: 7, syncedAt: expect.stringMatching(ISO) });
+			expectNamingRules(synced); expectNamingRules(detail.data);
+			// The token is in no tool result and no audit row.
+			for (const text of [JSON.stringify(synced), JSON.stringify(detail), JSON.stringify(await callValid(c, 'list_projects'))]) expect(text).not.toContain(secret);
+			expect(JSON.stringify(await db.prepare('SELECT * FROM audit_events').all())).not.toContain(secret);
+		} finally { globalThis.fetch = original; }
+		// A failed Pretix call is a plain tool error without the token.
+		await db.prepare('DELETE FROM org_ticketing_connections').run();
+		expect(await failed(c, 'sync_project_ticketing', { id: 1 })).toMatch(/Connect Pretix/);
+	});
+
+	it('list_transactions and list_purposes filter by project and report each purpose\'s project', async () => {
+		const { client } = await setup(), c = await client('all');
+		const unfiltered = await callValid(c, 'list_purposes', { org: 'alpha' });
+		expect(unfiltered.data.entries.map((e: any) => [e.id, e.project])).toEqual([[1, { id: 1, name: 'Retreat' }], [4, { id: 1, name: 'Retreat' }]]);
+		const none = await callValid(c, 'list_purposes');
+		expect(none.data.entries.find((e: any) => e.id === 2).project).toBeNull();
+		const filtered = await callValid(c, 'list_purposes', { org: 'alpha', filters: 'project=1' });
+		expect(filtered.data.selection.project).toEqual([1]);
+		expect(filtered.data.entries.map((e: any) => e.id)).toEqual([1, 4]);
+		const empty = await callValid(c, 'list_purposes', { org: 'beta', filters: 'project=1' });
+		expect(empty.data.entries).toEqual([]);
+		const txns = await callValid(c, 'list_transactions', { org: 'alpha', filters: 'project=1' });
+		expect(txns.data.selection.project).toEqual([1]);
+		expect(txns.data.entries.map((e: any) => e.id).sort()).toEqual([1, 2]);
+		const detail = await callValid(c, 'purpose_details', { id: 1 });
+		expect(detail.data.project).toEqual({ id: 1, name: 'Retreat' });
+		expect((await callValid(c, 'purpose_details', { id: 2 })).data.project).toBeNull();
+		// ID filters need org when several organizations are accessible.
+		expect(await failed(c, 'list_transactions', { filters: 'project=1' })).toMatch(/pass org/);
+	});
+
+	it('denies writes without ManageProjects / ManagePurposes in the record\'s organization', async () => {
+		const { db, client } = await setup(), c = await client('all');
+		// u is a plain Member in beta: sees projects, cannot change anything there.
+		expect((await callValid(c, 'project_details', { id: 2 })).data.can.manage).toBe(false);
+		expect(await failed(c, 'update_project', { id: 2, name: 'Renamed' })).toMatch(/denied/);
+		expect(await failed(c, 'sync_project_ticketing', { id: 2 })).toMatch(/denied/);
+		expect(await failed(c, 'set_purpose_project', { purpose_id: 2, project_id: 2 })).toMatch(/Access denied/);
+		expect(await failed(c, 'create_project', { org: 'beta', name: 'Nope' })).toMatch(/denied/);
+		expect(await failed(c, 'create_purpose', { org: 'beta', name: 'Nope', kind: 'income' })).toMatch(/denied/);
+		expect(await db.prepare("SELECT name FROM projects WHERE id=2").first()).toEqual({ name: 'Beta project' });
+		// Without an org argument the only organization that allows it is used; ManagePurposes alone cannot assign a project.
+		const roles = JSON.stringify(['ViewTransactions', 'DocumentTransactions', 'ApproveTransactions', 'ManagePurposes']);
+		await db.prepare('UPDATE roles SET permissions=?1 WHERE id=1').bind(roles).run();
+		expect(await failed(c, 'create_project', { name: 'No permission' })).toMatch(/denied/);
+		expect(await failed(c, 'create_purpose', { org: 'alpha', name: 'Tied', kind: 'income', project_id: 1 })).toMatch(/denied/);
+		expect((await callValid(c, 'create_purpose', { name: 'Free', kind: 'income' })).projectId).toBeNull();
+		expect(await failed(c, 'set_purpose_project', { purpose_id: 1, project_id: null })).toMatch(/Access denied/);
+		expect(await db.prepare("SELECT project_id FROM purposes WHERE id=1").first()).toEqual({ project_id: 1 });
+		// Tools are offered only where the member can use them: alpha now has no ManageProjects, so the project writes disappear; create_purpose stays.
+		const names = (await c.tools()).map((tool) => tool.name);
+		expect(names).not.toContain('create_project');
+		expect(names).toContain('create_purpose');
+		expect(names).toContain('list_projects');
+	});
+
+	it('requires the projects scopes: a grant without them neither sees nor runs the tools', async () => {
+		const { client } = await setup(), old = await client('old'), reader = await client('read');
+		const names = (await old.tools()).map((tool) => tool.name);
+		for (const name of ['list_projects', 'project_details', 'create_project', 'update_project', 'set_purpose_project', 'sync_project_ticketing']) {
+			expect(names, name).not.toContain(name);
+			expect(await old.call(name, { id: 1, purpose_id: 1, project_id: null, name: 'x' }), name).toMatchObject({ isError: true, content: [{ type: 'text', text: 'Delegated scope denied.' }] });
+		}
+		// purposes:write (old grant) covers create_purpose, but without the organization permission... alpha's role holds ManagePurposes.
+		expect(names).toContain('create_purpose');
+		expect(await reader.call('create_purpose', { name: 'x', kind: 'income' })).toMatchObject({ isError: true, content: [{ type: 'text', text: 'Delegated scope denied.' }] });
+		expect(await reader.call('list_projects', {})).toMatchObject({ isError: true, content: [{ type: 'text', text: 'Delegated scope denied.' }] });
+	});
+
+	it('rejects malformed input as plain tool errors', async () => {
+		const { client } = await setup(), c = await client('all');
+		expect(await failed(c, 'create_project', { org: 'alpha', name: '   ' })).toMatch(/project name/);
+		expect(await failed(c, 'create_project', { org: 'alpha', name: 'X', pretix_token: 'abc' })).toMatch(/Unknown argument pretix_token/);
+		expect(await failed(c, 'create_project', { org: 'alpha', name: 'X', start_date: '2026-05-01', end_date: '2026-04-01' })).toMatch(/end date/);
+		expect(await failed(c, 'create_project', { org: 'alpha', name: 'Retreat' })).toMatch(/already exists/);
+		expect(await failed(c, 'set_purpose_project', { purpose_id: 1 })).toMatch(/project_id is required/);
+		expect(await failed(c, 'set_purpose_project', { purpose_id: 1, project_id: 2 })).toMatch(/Choose a project/);
+		expect(await failed(c, 'create_purpose', { org: 'alpha', name: 'Grant', kind: 'income' })).toMatch(/already exists/);
+		expect(await failed(c, 'sync_project_ticketing', { id: 1, extra: 1 })).toMatch(/Unknown argument extra/);
 	});
 });
 
@@ -401,12 +559,17 @@ describe('legacy single-organization OAuth grant', () => {
 		expect(detail.data).toMatchObject({ direction: 'in', amountMinor: 300 });
 		await callValid(c, 'list_purposes');
 		await callValid(c, 'purpose_details', { id: 2 });
-		for (const payload of [organizations, summary, transactions, detail]) expectNamingRules(payload.data);
+		const projects = await callValid(c, 'list_projects');
+		expect(projects.data.entries.map((e: any) => [e.org.slug, e.id])).toEqual([['beta', 2]]);
+		await callValid(c, 'project_details', { id: 2 });
+		expect(await c.call('project_details', { id: 1 })).toMatchObject({ isError: true, content: [{ type: 'text', text: 'Project not found.' }] });
+		expect(await c.call('update_project', { id: 2, name: 'Renamed' })).toMatchObject({ isError: true });
+		for (const payload of [organizations, summary, transactions, detail, projects]) expectNamingRules(payload.data);
 	});
 	it('offers only the tools its organization role allows (member: no writes)', async () => {
 		const { client } = await setup(), c = await client('legacy');
 		const names = (await c.tools()).map((tool) => tool.name);
-		expect(names).toEqual(['finance_summary', 'transaction_details', 'list_transactions', 'list_purposes', 'purpose_details', 'list_organizations']);
+		expect(names).toEqual(['finance_summary', 'transaction_details', 'list_transactions', 'list_purposes', 'purpose_details', 'list_organizations', 'list_projects', 'project_details']);
 	});
 	it('never gets claim tools, even when the grant carries claim scopes (ADR 0005: legacy grants stay org-bound)', async () => {
 		const { client } = await setup(), c = await client('legacy');
@@ -427,6 +590,10 @@ describe('legacy static credential (no user, one organization)', () => {
 		// Claim tools are for user-wide OAuth connections only.
 		const claims = (await mcpMessage(db, credential, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_claims', arguments: {} } }) as any).result;
 		expect(claims.isError).toBe(true);
+		for (const name of ['list_projects', 'project_details', 'create_project', 'create_purpose', 'sync_project_ticketing']) {
+			const reply = await mcpMessage(db, credential, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: { id: 1 } } }) as any;
+			expect(reply.result?.isError ?? !!reply.error, name).toBe(true);
+		}
 		for (const tool of list) { expect(tool.outputSchema.type).toBe('object'); expect(tool.inputSchema.properties.org).toBeUndefined(); }
 		for (const [name, args] of [['finance_summary', {}], ['transaction_details', { id: 1 }]] as const) {
 			const result = await call(name, args);

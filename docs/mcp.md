@@ -45,10 +45,10 @@ results uses the output names below.
 | --- | --- | --- |
 | `list_organizations` | any | `organizations[]` — id, slug, name, optional `logoUrl` (absolute URL; omitted when the organization has no logo), role, permissions, `can` |
 | `finance_summary` | `finance:read` | per-organization ledger `summary` (never combined across organizations) |
-| `list_transactions` | `finance:read` | `entries[]`, paging, `selection`, `organizations[]` (+ `summary`/`filterOptions` when one organization) |
+| `list_transactions` | `finance:read` | `entries[]`, paging, `selection`, `organizations[]` (+ `summary`/`filterOptions` when one organization); filter `project=ID` |
 | `transaction_details` | `finance:read` | one transaction with allocations, tags and full `review` |
-| `list_purposes` | `purposes:read` | `entries[]`, paging, `selection`, `organizations[]` |
-| `purpose_details` | `purposes:read` | one purpose with allocations, evidence, discussion, audit, linked expense reviews |
+| `list_purposes` | `purposes:read` | `entries[]` (each with `project` `{id,name}` or `null`), paging, `selection`, `organizations[]` |
+| `purpose_details` | `purposes:read` | one purpose with `project`, allocations, evidence, discussion, audit, linked expense reviews |
 | `approve_expense`, `request_expense_changes` | `purposes:write` | `review` after the decision |
 | `set_income_notes` | `income:write` | new `revision` |
 | `allocate_transaction` | `purposes:write` | new `revision` |
@@ -57,6 +57,12 @@ results uses the output names below.
 | `claim_details` | `claims:read` | one claim shaped by your role (`pool_reviewer` / `claimant` / `owner`) |
 | `submit_claim` | `claims:write` | `claimId`, `status`, `duplicates` |
 | `comment_on_claim` | `claims:write` | the posted `message` |
+| `list_projects` | `projects:read` | `entries[]` (`org`, id, name, `startDate`, `endDate`, `moneyInMinor`, `moneyOutMinor`, `netMinor`, `purposeCount`), `organizations[]` — see [Projects](#projects) |
+| `project_details` | `projects:read` | totals, per-purpose breakdown (recorded vs expected) and `ticketing` |
+| `create_project`, `update_project` | `projects:write` | `projectId` |
+| `set_purpose_project` | `projects:write` | `purposeId`, `projectId` (or `null`) |
+| `sync_project_ticketing` | `projects:write` | the refreshed figures |
+| `create_purpose` | `purposes:write` | `purposeId`, `projectId` (or `null`) |
 
 A legacy static credential (no user, one organization) only has `finance_summary` and `transaction_details`,
 with **unwrapped** summary/detail objects (no `org`, no `organizations`); its schemas are the contract's
@@ -71,10 +77,10 @@ re-implemented in the MCP layer (`src/lib/server/mcp_claims.ts`). Every call is 
 
 **Scopes.** `claims:read` (`list_claims`, `claim_details`) and `claims:write` (`submit_claim`,
 `comment_on_claim`). They are separate from the finance scopes and shown on the consent screen (the user can decline
-them there). The 401 challenge (`WWW-Authenticate`) asks for all seven scopes, so a **new** connection requests them
+them there). The 401 challenge (`WWW-Authenticate`) asks for every supported scope (nine, with the project scopes), so a **new** connection requests them
 by default. A grant only carries the scopes it was consented with: existing grants never gain a claim tool until the
 client reconnects. An authorization request with no `scope` parameter still defaults to `finance:read` only.
-`scopes_supported` lists all seven. None of them can approve, decline or pay a claim.
+`scopes_supported` lists all nine. None of them can approve, decline or pay a claim.
 A client configured in `MCP_OAUTH_CLIENTS` must have the claim scopes added to its `scopes` before it can request
 them; clients identified by a metadata URL may request any supported scope.
 
@@ -112,6 +118,38 @@ non-additive grants change (ADR 0007) and is deferred.
 
 - `claims:read`, `claims:write` scopes (requested by the 401 challenge for new connections); tools `list_claims`, `claim_details`, `submit_claim`, `comment_on_claim`.
 - `tools/list` entries may now omit the optional `org` argument (claim tools).
+
+## Projects
+
+Six tools expose [projects](../CONTEXT.md) (spec: [docs/projects.md](projects.md); ADRs [0013](adr/0013-projects-group-purposes-expected-amounts.md),
+[0014](adr/0014-per-organization-ticketing-credential.md), [0015](adr/0015-manage-purposes-split-manage-projects.md)). Adapter:
+`src/lib/server/mcp_projects.ts`, calling `src/lib/server/projects/*` and the purposes service; no rule is re-implemented.
+
+**Scopes.** `projects:read` (`list_projects`, `project_details`) and `projects:write` (`create_project`,
+`update_project`, `set_purpose_project`, `sync_project_ticketing`). `create_purpose` uses the existing `purposes:write`.
+Both new scopes are on the consent screen and in the 401 challenge and `scopes_supported` (nine scopes now); existing
+grants never gain them until the client reconnects. Clients in `MCP_OAUTH_CLIENTS` need them added to `scopes`.
+
+**Scope plus permission.** A write needs the scope **and** the permission in the record's own organization:
+`ManageProjects` for the four `projects:write` tools, `ManagePurposes` for `create_purpose` (and `ManageProjects` as well when
+it sets `project_id`). Reads need `ViewTransactions`. `tools/list` offers a write only if the member holds its permission
+in some accessible organization. For `create_project` / `create_purpose` (no record yet) pass `org` unless exactly one
+accessible organization allows it. They work for legacy org-bound grants too, within their organization.
+
+| Tool | Input (wire names) | Behaviour |
+| --- | --- | --- |
+| `list_projects` | optional `org` | Projects of every accessible organization (or the narrowed one). |
+| `project_details` | `id` | `moneyInMinor`, `moneyOutMinor`, `netMinor` from allocations only; `purposes[]` with `kind`, `recordedMinor`, `expectedMinor`, `differenceMinor`, `expectedSource`, `expectedAt`, `ticketRole`; `ticketing` `{source (pretix\|manual\|null), pretixEventSlug, pretixCheckinListId, feePerTicketMinor, ticketsSold, checkOuts, syncedAt}`. |
+| `create_project` | `name`, optional `start_date`, `end_date`, `notes`, `pretix_event_slug`, `pretix_checkin_list_id`, `fee_per_ticket_minor`, `tickets_sold`, `check_outs` | Returns `projectId`. |
+| `update_project` | `id` + any of the above | Partial: omitted fields keep their value, `null` clears. |
+| `set_purpose_project` | `purpose_id`, `project_id` (ID or `null`) | Move in or out; same organization only. |
+| `create_purpose` | `name`, `kind`, optional `project_id` | Returns `purposeId`. |
+| `sync_project_ticketing` | `id` | Pretix sync when the project has an event slug and check-in list, otherwise the manual calculation. Returns `source`, `collectedMinor`, `refundOwedMinor`, `paidTicketCount`/`checkOutCount`/`syncedAt` (null for manual). |
+
+**Never exposed.** The Pretix token (and the connection itself) is web-only (ADR 0014): no tool reads or sets it, and it is
+in no output or audit row. "Create project from tag" is web-only too. Project names and notes are untrusted data.
+Writes are attributed to AI (`audit_events` actions `ai.mcp.project_create`, `ai.mcp.project_update`,
+`ai.mcp.purpose_project`, `ai.mcp.purpose_create`, `ai.mcp.project_sync`, beside the service's own audit rows).
 
 ## Breaking changes to output field names
 
@@ -152,5 +190,8 @@ Already compliant and unchanged: `amountMinor`, `balanceMinor`, `unallocatedMino
 submission in the web app, never through MCP.
 
 ### Additions (not breaking)
+
+- Projects: scopes `projects:read`, `projects:write`; tools `list_projects`, `project_details`, `create_project`, `update_project`, `set_purpose_project`, `sync_project_ticketing`, `create_purpose`.
+- `list_transactions` / `list_purposes`: `project` filter (`project=ID`, repeatable; ID filter, so `org` is needed with several organizations) and `selection.project`; `list_purposes.entries[].project` and `purpose_details.project` (`{id, name}` or `null`).
 
 - `outputSchema` on every tool in `tools/list`; `structuredContent` on every successful result.

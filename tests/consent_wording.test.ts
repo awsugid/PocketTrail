@@ -37,6 +37,14 @@ describe('AI-client consent wording', () => {
 		expect(CONSENT_NEVER).toContain('Approve, decline or pay reimbursement claims');
 	});
 
+	it('words the project scopes: read incl. ticket figures never the token, write only where the role allows', () => {
+		const [read, write] = scopeLabels(['projects:write', 'projects:read']);
+		expect(read).toMatch(/Read projects/);
+		expect(read).toMatch(/never the ticketing token/);
+		expect(write).toMatch(/only where your role allows project management/);
+		expect(scopeLabels(['purposes:write'])[0]).toMatch(/Create purposes/);
+	});
+
 	it('renders the consent page inside the branded frame with the skip-link target and a guarded form', () => {
 		const page = readFileSync(new URL('../src/routes/oauth/authorize/+page.svelte', import.meta.url), 'utf8');
 		const frame = readFileSync(new URL('../src/lib/components/AuthFrame.svelte', import.meta.url), 'utf8');

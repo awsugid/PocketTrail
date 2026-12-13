@@ -43,7 +43,7 @@ it('returns explicit missing/foreign transaction errors, derived detail status a
 });
 
 it('advertises all scopes in metadata; the initial challenge asks for all of them, including the claim scopes',async()=>{
- const finance=['finance:read','purposes:read','income:write','tags:write','purposes:write'],scopes=[...finance,'claims:read','claims:write'];
+ const finance=['finance:read','purposes:read','income:write','tags:write','purposes:write'],scopes=[...finance,'claims:read','claims:write','projects:read','projects:write'];
  expect([...MCP_SCOPES].sort()).toEqual([...scopes].sort());
  for(const name of ['oauth-protected-resource','oauth-authorization-server']){
   const response=metadata({params:{metadata:name},url:new URL('https://test/.well-known/'+name)} as any) as Response;

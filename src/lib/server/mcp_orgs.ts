@@ -59,7 +59,7 @@ export function selectOrgs(orgs: TxnCtx[], ref: string | undefined): TxnCtx[] {
 
 /** Organization of a record, resolved only among `orgs` (already restricted to
  * the caller's accessible, optionally `org`-narrowed organizations). */
-export async function recordOrg(orgs: TxnCtx[], table: 'transactions' | 'purposes', id: number): Promise<TxnCtx | null> {
+export async function recordOrg(orgs: TxnCtx[], table: 'transactions' | 'purposes' | 'projects', id: number): Promise<TxnCtx | null> {
 	const first = orgs[0];
 	if (!first) return null;
 	const row = await qOne<{ org_id: number }>(first.db, `SELECT org_id FROM ${table} WHERE id = ?1`, [id]);

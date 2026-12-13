@@ -59,7 +59,7 @@ it('Google-backed session consents; PKCE exchange, scoped writes and trusted ato
    for(const page of [2,9999])expect(await read('list_purposes',{filters:'page='+page})).toMatchObject({page:1,selection:{page:1},total:1});
    const query='purpose=40&purpose=14&actor=1&dir=out&from=2026-01-01&to=2026-12-31';
    const purposeSelection=(await read('list_purposes',{filters:query})).selection;
-   expect(Object.keys(purposeSelection).sort()).toEqual(['q','kind','status','responsible','tag','minMinor','maxMinor','page'].sort());
+   expect(Object.keys(purposeSelection).sort()).toEqual(['q','kind','status','responsible','tag','project','minMinor','maxMinor','page'].sort());
    expect((await read('list_transactions',{filters:query})).selection).toMatchObject({purpose:[40,14],actor:[1],dir:'out',fromDate:'2026-01-01',toDate:'2026-12-31'});
    await db.prepare("INSERT INTO purposes(id,org_id,name,kind,created_by_membership_id,created_at,updated_at) VALUES(99,2,'Foreign','expense',1,0,0)").run();
    expect(await call('purpose_details',{id:99})).toMatchObject({isError:true,content:[{text:'Purpose not found'}]});

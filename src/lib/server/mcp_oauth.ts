@@ -4,8 +4,8 @@ import { bindings, requireMember, requireLogin, type CtxEvent, type TenantContex
 import { userTenantContexts } from './cross_org_work';
 import { hashToken, encodeToken } from './tokens';
 import { qAll, qOne, nowMs } from './db';
-export const MCP_SCOPES=['finance:read','purposes:read','income:write','tags:write','purposes:write','claims:read','claims:write'] as const;
-/** What the 401 challenge asks for: every supported scope, including the reimbursement-claim scopes (`claims:read`, `claims:write`), so a new connection offers claim tools by default. The consent screen lists each scope and the user can still decline them; none of them can approve, decline or pay a claim. Existing grants keep the scopes they were consented with. */
+export const MCP_SCOPES=['finance:read','purposes:read','income:write','tags:write','purposes:write','claims:read','claims:write','projects:read','projects:write'] as const;
+/** What the 401 challenge asks for: every supported scope, including the reimbursement-claim scopes (`claims:read`, `claims:write`) and the project scopes (`projects:read`, `projects:write`), so a new connection offers those tools by default. The consent screen lists each scope and the user can still decline them; none of them can approve, decline or pay a claim. Existing grants keep the scopes they were consented with. */
 export const MCP_CHALLENGE_SCOPES=MCP_SCOPES;
 export interface OAuthClient {clientId:string;name:string;redirectUris:string[];scopes:string[]}
 export function oauthClients(config:string|undefined):OAuthClient[]{
