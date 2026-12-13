@@ -3,3 +3,5 @@
 export * from './projects/service';
 export * from './projects/ticketing';
 export { encryptToken, decryptToken } from './projects/crypto';
+export * from './projects/pretix';
+export * from './projects/sync';
