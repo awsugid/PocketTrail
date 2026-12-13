@@ -417,7 +417,7 @@ async function runChecks() {
 	);
 	check(
 		'the login page carries a noscript Google sign-in fallback',
-		/<noscript>[\s\S]*Your browser or a content blocker stopped accounts\.google\.com\.[\s\S]*<\/noscript>/.test(
+		/<noscript>[\s\S]*Browser kamu atau pemblokir konten ngeblok accounts\.google\.com\.[\s\S]*<\/noscript>/.test(
 			publicLoginPage.body.replaceAll('&#39;', "'").replaceAll('&apos;', "'")
 		),
 		publicLoginPage.body.slice(-600)

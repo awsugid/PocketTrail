@@ -124,7 +124,7 @@ await suite.run(() => withWorker(async () => {
 		});
 
 		await suite.step('the account menu offers "Ajukan reimburse" to everyone signed in', async () => {
-			await page.locator('.topbar summary[aria-label^="Account"]').click();
+			await page.locator('.topbar summary[aria-label^="Akun"]').click();
 			await page.locator('.menu__panel a[href="/reimburse/baru"]', { hasText: 'Ajukan reimburse' }).waitFor();
 			await page.keyboard.press('Escape');
 		});
@@ -604,7 +604,7 @@ await suite.run(() => withWorker(async () => {
 			await lang.page.goto(`${ORIGIN}/account`);
 			await lang.page.waitForLoadState('networkidle');
 			await lang.page.getByLabel('English').check();
-			await lang.page.getByRole('button', { name: 'Save language' }).click();
+			await lang.page.getByRole('button', { name: 'Simpan bahasa' }).click();
 			await lang.page.waitForURL((url) => url.pathname === '/account' && url.searchParams.get('saved') === '1');
 			await lang.page.goto(`${ORIGIN}/reimburse`);
 			await lang.page.getByRole('heading', { name: 'My reimbursements' }).waitFor();

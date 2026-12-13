@@ -157,8 +157,8 @@ await withWorker(async () => {
 				await context.addCookies([mintSession('g:ui-rina')]);
 				const denied = await page.goto(`${ORIGIN}/org/demo-jakarta/transactions`);
 				const deniedText = await bodyText(page);
-				check(`a non-member gets a 403 that never names the organization at ${width}px`, denied?.status() === 403 && deniedText.includes("You don't have access to this organization") && deniedText.includes('rina@example.test') && !/jakarta|synthetic demo/i.test(deniedText), deniedText.slice(0, 240));
-				check(`the no-access page offers switch account and my organizations at ${width}px`, (await page.getByRole('button', { name: 'Switch account' }).count()) === 1 && (await page.getByRole('link', { name: 'My organizations' }).count()) === 1);
+				check(`a non-member gets a 403 that never names the organization at ${width}px`, denied?.status() === 403 && deniedText.includes("Kamu nggak punya akses ke organisasi ini") && deniedText.includes('rina@example.test') && !/jakarta|synthetic demo/i.test(deniedText), deniedText.slice(0, 240));
+				check(`the no-access page offers switch account and my organizations at ${width}px`, (await page.getByRole('button', { name: 'Ganti akun' }).count()) === 1 && (await page.getByRole('link', { name: 'Organisasi kamu' }).count()) === 1);
 				await shot(page, 'no-access');
 				await context.close();
 			}
@@ -204,11 +204,11 @@ await withWorker(async () => {
 				await page.goto(`${ORIGIN}/account`);
 				await page.waitForLoadState('networkidle');
 				const lang = () => page.evaluate(() => document.documentElement.lang);
-				check(`the profile page defaults to Indonesian at ${width}px`, (await lang()) === 'id' && (await page.getByRole('heading', { name: 'Profile', level: 1 }).count()) === 1);
+				check(`the profile page defaults to Indonesian at ${width}px`, (await lang()) === 'id' && (await page.getByRole('heading', { name: 'Profil', level: 1 }).count()) === 1);
 				check(`the profile page uses the app shell and offers both languages at ${width}px`, (await page.locator('.topbar').count()) === 1 && (await page.locator('input[name=language]').count()) === 2 && (await page.getByLabel('Bahasa Indonesia').isChecked()));
 				await shot(page, 'profile');
 				await page.getByLabel('English').check();
-				await page.getByRole('button', { name: 'Save language' }).click();
+				await page.getByRole('button', { name: 'Simpan bahasa' }).click();
 				await page.waitForURL((url) => url.pathname === '/account' && url.searchParams.get('saved') === '1');
 				check(`saving English reloads the profile in English at ${width}px`, (await lang()) === 'en' && (await page.getByLabel('English').isChecked()) && (await page.getByText('Language saved.').count()) === 1);
 				await page.goto(`${ORIGIN}/orgs`);
@@ -228,17 +228,17 @@ await withWorker(async () => {
 				const switches = page.locator('#notifications input[role=switch]');
 				check(`the profile offers six notification switches, all on by default at ${width}px`, (await switches.count()) === 6 && (await switches.evaluateAll((nodes) => nodes.every((node) => node.checked))));
 				await shot(page, 'profile-notifications');
-				await page.getByLabel('Weekly digest').uncheck();
+				await page.getByLabel('Rangkuman mingguan').uncheck();
 				await Promise.all([
 					page.waitForResponse((response) => response.url().includes('/account?/notifications') && response.request().method() === 'POST'),
-					page.getByRole('button', { name: 'Save notifications' }).click()
+					page.getByRole('button', { name: 'Simpan notifikasi' }).click()
 				]);
 				await page.waitForLoadState('networkidle');
-				check(`saving notifications keeps the digest off and the rest on at ${width}px`, !(await page.getByLabel('Weekly digest').isChecked()) && (await page.getByLabel('Mentions and discussions').isChecked()) && (await page.getByText('Notification settings saved.').count()) === 1);
-				await page.getByLabel('Weekly digest').check();
+				check(`saving notifications keeps the digest off and the rest on at ${width}px`, !(await page.getByLabel('Rangkuman mingguan').isChecked()) && (await page.getByLabel('Mention dan diskusi').isChecked()) && (await page.getByText('Pengaturan notifikasi tersimpan.').count()) === 1);
+				await page.getByLabel('Rangkuman mingguan').check();
 				await Promise.all([
 					page.waitForResponse((response) => response.url().includes('/account?/notifications') && response.request().method() === 'POST'),
-					page.getByRole('button', { name: 'Save notifications' }).click()
+					page.getByRole('button', { name: 'Simpan notifikasi' }).click()
 				]);
 				await page.waitForLoadState('networkidle');
 				check(`turning the digest back on restores all six switches at ${width}px`, (await switches.evaluateAll((nodes) => nodes.every((node) => node.checked))));
@@ -381,7 +381,7 @@ await withWorker(async () => {
 				})
 			);
 		}
-		check('the skip link is the first tab stop', focusOrder[0].includes('Skip to content'), focusOrder[0]);
+		check('the skip link is the first tab stop', focusOrder[0].includes('Langsung ke konten'), focusOrder[0]);
 		check(
 			'keyboard reaches status filter toggles',
 			focusOrder.some((entry) => entry.includes('nav=Status filter')),
@@ -427,7 +427,7 @@ await withWorker(async () => {
  await page.goto(`${ORIGIN}/org/demo-jakarta/transactions`);
 
  // ------------------------------------------------------- menus + avatar
-		const accountMenu = page.locator('details.menu', { has: page.locator('summary[aria-label^="Account"]') });
+		const accountMenu = page.locator('details.menu', { has: page.locator('summary[aria-label^="Akun"]') });
 		await accountMenu.locator('summary').click();
 		check('the account menu opens', await accountMenu.evaluate((node) => node.open));
 		await page.keyboard.press('Escape');
@@ -505,7 +505,7 @@ await withWorker(async () => {
 		const forbidden = await page.goto(`${ORIGIN}/org/demo-indonesia/transactions`);
 		check(
 			'a foreign organization renders a readable denial page',
-			forbidden?.status() === 403 && (await page.getByText("You don't have access to this organization").count()) === 1,
+			forbidden?.status() === 403 && (await page.getByText("Kamu nggak punya akses ke organisasi ini").count()) === 1,
 			String(forbidden?.status())
 		);
 		await page.screenshot({ path: `${ROOT}/.wrangler/ui/forbidden-1440.png`, fullPage: true });
@@ -517,7 +517,7 @@ await withWorker(async () => {
 			'settings overview links each section once, with status',
 			(await page.locator('h1').count()) === 1 &&
 				(await page.locator('nav[aria-label="Settings status"] a[href*="/settings/"]').count()) === 8 &&
-					(await page.locator('nav[aria-label="Settings sections"] a[aria-current="page"]').innerText()).trim() === 'Overview' &&
+					(await page.locator('nav[aria-label="Bagian pengaturan"] a[aria-current="page"]').innerText()).trim() === 'Ringkasan' &&
 					(await page.getByRole('region', { name: 'AI assistants' }).count()) === 1,
 			String(await page.locator('nav[aria-label="Settings status"] a').count())
 		);
@@ -594,7 +594,7 @@ await withWorker(async () => {
 		check('every visible control has an accessible name', unlabeled.length === 0, unlabeled.join(' | '));
 
 		await page.setViewportSize({ width: 390, height: 844 });
-		const menuButton = page.getByRole('button', { name: 'More' });
+		const menuButton = page.getByRole('button', { name: 'Lainnya' });
 		await menuButton.click();
 		check(
 			'mobile menu opens the organization navigation',
@@ -766,7 +766,7 @@ await withWorker(async () => {
 
 		// Drawer: overlay with a scrim; focus moves in; Escape closes and returns focus.
 		await page.goto(`${ORIGIN}/org/demo-jakarta/transactions`);
-		await page.getByRole('button', { name: 'More' }).click();
+		await page.getByRole('button', { name: 'Lainnya' }).click();
 		check(
 			'drawer opens over the page with focus on its first link',
 			(await page.evaluate(() => document.activeElement?.closest('#org-nav') !== null)) && (await page.locator('.scrim').count()) === 1
@@ -797,7 +797,7 @@ await withWorker(async () => {
 			mainInert: document.querySelector('#main')?.inert
 		}));
 		check('closed drawer is inert (out of the tab and accessibility order), page is live', closedNav.inert && !closedNav.mainInert, JSON.stringify(closedNav));
-		await page.getByRole('button', { name: 'More' }).click();
+		await page.getByRole('button', { name: 'Lainnya' }).click();
 		await page.locator('.scrim').click({ position: { x: 360, y: 400 } });
 		check('a backdrop press closes the drawer', (await page.locator('.scrim').count()) === 0);
 
@@ -818,20 +818,20 @@ await withWorker(async () => {
 		// Mobile settings child pages show a "<- Settings" back link + section picker instead of the horizontal tab strip.
 		await page.setViewportSize({ width: 375, height: 800 });
 		await page.goto(`${ORIGIN}/org/demo-jakarta/settings/notifications`);
-		const mobileSettingsNav = page.locator('nav[aria-label="Settings navigation"]');
-		const settingsBack = mobileSettingsNav.getByRole('link', { name: 'Settings' });
-		const sectionPicker = mobileSettingsNav.getByRole('combobox', { name: 'Jump to settings section' });
+		const mobileSettingsNav = page.locator('nav[aria-label="Navigasi pengaturan"]');
+		const settingsBack = mobileSettingsNav.getByRole('link', { name: 'Pengaturan' });
+		const sectionPicker = mobileSettingsNav.getByRole('combobox', { name: 'Lompat ke bagian pengaturan' });
 		await settingsBack.waitFor();
 		check(
 			'mobile settings shows back link and section picker instead of tabs',
 			(await settingsBack.isVisible()) &&
 				(await settingsBack.getAttribute('href')) === '/org/demo-jakarta/settings' &&
 				(await sectionPicker.isVisible()) &&
-				(await sectionPicker.innerText()).trim() === 'Notifications' &&
-				!(await page.locator('nav[aria-label="Settings sections"]').isVisible())
+				(await sectionPicker.innerText()).trim() === 'Notifikasi' &&
+				!(await page.locator('nav[aria-label="Bagian pengaturan"]').isVisible())
 		);
 		await sectionPicker.click();
-		await page.getByRole('option', { name: 'Roles', exact: true }).click();
+		await page.getByRole('option', { name: 'Peran', exact: true }).click();
 		await page.waitForURL(url => url.pathname === '/org/demo-jakarta/settings/roles');
 		check('mobile settings section picker navigates between sections', new URL(page.url()).pathname === '/org/demo-jakarta/settings/roles');
 
