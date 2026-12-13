@@ -1,6 +1,9 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
+/* Light-only design system: `dark:` utilities must never follow the OS. Nothing sets .dark. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
  --color-background: var(--background);
  --color-foreground: var(--foreground);
@@ -19,6 +22,8 @@
  --color-destructive: var(--danger);
  --color-border: var(--border);
  --color-input: var(--control-edge);
+ --color-surface: var(--surface);
+ --color-surface-2: var(--surface-2);
  --color-ring: var(--ring);
  --radius-sm: calc(var(--radius) - 4px);
  --radius-md: calc(var(--radius) - 2px);
@@ -36,7 +41,7 @@
  --muted: #62626b;
  --muted-foreground: #62626b;
  --accent: #b45309;
- --ring: #a1a1aa;
+ --ring: #a15120;
  --radius: 0.625rem;
 }
 
@@ -1439,6 +1444,10 @@ a.lockup:hover .lockup__word {
 	font-size: 13px;
 }
 
+.field :is(input, textarea, select, [data-slot='select-trigger']) {
+	color: var(--text);
+}
+
 .field > label,
 legend {
 	color: var(--text);
@@ -1631,6 +1640,10 @@ form[aria-busy='true'] .btn[type='submit'] {
 	font-size: 13px;
 }
 
+
+.form > [data-slot='button'] {
+	align-self: flex-start;
+}
 
 .form-actions {
 	display: flex;
