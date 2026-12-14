@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { isHttpError, isRedirect } from '@sveltejs/kit';
 import { testDatabase } from './helpers/sqlite';
 import { saveAllocations } from '../src/lib/server/txns';
-import { createPurposeRow, INSERT_PURPOSE_NOTICE_SQL } from '../src/lib/server/purposes';
+import { createPurpose, createPurposeRow, INSERT_PURPOSE_NOTICE_SQL } from '../src/lib/server/purposes';
 import type { TxnCtx } from '../src/lib/server/txns';
 
 type Db = ReturnType<typeof testDatabase>['db'];
@@ -158,5 +158,91 @@ describe('purpose notice SQL binds every column correctly', () => {
 		db.prepare('UPDATE purposes SET suppressed = 1 WHERE id = ?1').bind(purposeId).run();
 		db.prepare(INSERT_PURPOSE_NOTICE_SQL).bind(1, 'purpose', 2, purposeId, 's', 'b', 124).run();
 		expect((await one<{ n: number }>(db, 'SELECT COUNT(*) AS n FROM notification_outbox'))!.n).toBe(1);
+	});
+});
+
+describe('creating purposes with optional project assignment', () => {
+	function worldWithProjects(granted: string[] = ['ViewTransactions', 'DocumentTransactions', 'ManagePurposes', 'ManageProjects']) {
+		const { db, ctx } = world();
+		db.prepare("INSERT INTO organizations (id, slug, name, notifications_enabled, created_at) VALUES (2,'other','Other',1,0)").run();
+		db.prepare("INSERT INTO projects (id, org_id, name, created_by_membership_id, created_at, updated_at) VALUES (10,1,'Meetup Juni',1,0,0), (20,2,'Foreign Project',1,0,0)").run();
+		const scopedCtx = {
+			...ctx,
+			can: (perm: string) => granted.includes(perm)
+		} as unknown as TxnCtx;
+		return { db, ctx: scopedCtx };
+	}
+
+	it('createPurpose attaches project_id and audits when authorized', async () => {
+		const { db, ctx } = worldWithProjects();
+		const form = new FormData();
+		form.set('name', 'Venue Deposit');
+		form.set('kind', 'expense');
+		form.set('project_id', '10');
+		const thrown = await createPurpose(ctx, form).catch((cause: unknown) => cause);
+		expect(isRedirect(thrown) && thrown.status === 303).toBe(true);
+		const row = (await one<{ id: number; project_id: number | null }>(db, "SELECT id, project_id FROM purposes WHERE name = 'Venue Deposit'"))!;
+		expect(row.project_id).toBe(10);
+		expect((await one<{ n: number }>(db, "SELECT COUNT(*) AS n FROM purpose_audit WHERE purpose_id = " + row.id + " AND action IN ('created','project_changed')"))!.n).toBe(2);
+		expect((await one<{ n: number }>(db, "SELECT COUNT(*) AS n FROM audit_events WHERE action = 'project.purpose_moved' AND target = 'purpose:" + row.id + "'"))!.n).toBe(1);
+	});
+
+	it('createPurpose rejects project_id without ManageProjects or from another org without creating a purpose', async () => {
+		const withoutProj = worldWithProjects(['ViewTransactions', 'ManagePurposes']);
+		const forbiddenForm = new FormData();
+		forbiddenForm.set('name', 'Blocked');
+		forbiddenForm.set('kind', 'expense');
+		forbiddenForm.set('project_id', '10');
+		const forbidden = await createPurpose(withoutProj.ctx, forbiddenForm).catch((cause: unknown) => cause);
+		expect(isHttpError(forbidden) && forbidden.status === 403).toBe(true);
+		expect((await one<{ n: number }>(withoutProj.db, 'SELECT COUNT(*) AS n FROM purposes'))!.n).toBe(0);
+
+		const withProj = worldWithProjects();
+		const foreignForm = new FormData();
+		foreignForm.set('name', 'Foreign');
+		foreignForm.set('kind', 'expense');
+		foreignForm.set('project_id', '20');
+		const foreign = await createPurpose(withProj.ctx, foreignForm).catch((cause: unknown) => cause);
+		expect(isHttpError(foreign) && foreign.status === 400).toBe(true);
+		expect((await one<{ n: number }>(withProj.db, 'SELECT COUNT(*) AS n FROM purposes'))!.n).toBe(0);
+	});
+
+	it('saveAllocations assigns project_id for new purposes via alloc_project[] and quick_project_id', async () => {
+		const splitWorld = worldWithProjects();
+		const splitForm = allocationsForm({ justification: 'Initial allocation' });
+		splitForm.set('alloc_purpose[]', 'new:Stage Rental');
+		splitForm.set('alloc_project[]', '10');
+		const splitResult = await saveAllocations(splitWorld.ctx, 7, splitForm).catch((cause: unknown) => cause);
+		expect(isRedirect(splitResult)).toBe(true);
+		const stage = (await one<{ id: number; project_id: number | null }>(splitWorld.db, "SELECT id, project_id FROM purposes WHERE name = 'Stage Rental'"))!;
+		expect(stage.project_id).toBe(10);
+		expect((await one<{ n: number }>(splitWorld.db, "SELECT COUNT(*) AS n FROM purpose_audit WHERE purpose_id = " + stage.id + " AND action = 'project_changed'"))!.n).toBe(1);
+		expect((await one<{ n: number }>(splitWorld.db, "SELECT COUNT(*) AS n FROM audit_events WHERE action = 'project.purpose_moved'"))!.n).toBe(1);
+
+		const quickWorld = worldWithProjects();
+		const quickForm = allocationsForm({ justification: 'Quick allocation', quick_purpose: 'new:Sound System', quick_project_id: '10' });
+		quickForm.delete('alloc_purpose[]'); quickForm.delete('alloc_amount[]'); quickForm.delete('alloc_member[]');
+		const quickResult = await saveAllocations(quickWorld.ctx, 7, quickForm).catch((cause: unknown) => cause);
+		expect(isRedirect(quickResult)).toBe(true);
+		const sound = (await one<{ project_id: number | null }>(quickWorld.db, "SELECT project_id FROM purposes WHERE name = 'Sound System'"))!;
+		expect(sound.project_id).toBe(10);
+	});
+
+	it('saveAllocations rejects unauthorized or foreign project_id before creating any purpose', async () => {
+		const noManageProj = worldWithProjects(['ViewTransactions', 'DocumentTransactions', 'ManagePurposes']);
+		const f1 = allocationsForm({ justification: 'Initial allocation' });
+		f1.set('alloc_purpose[]', 'new:Unauthorized');
+		f1.set('alloc_project[]', '10');
+		const r1 = await saveAllocations(noManageProj.ctx, 7, f1).catch((cause: unknown) => cause);
+		expect(isHttpError(r1) && r1.status === 403).toBe(true);
+		expect((await one<{ n: number }>(noManageProj.db, 'SELECT COUNT(*) AS n FROM purposes'))!.n).toBe(0);
+
+		const foreignProj = worldWithProjects();
+		const f2 = allocationsForm({ justification: 'Initial allocation' });
+		f2.set('alloc_purpose[]', 'new:CrossOrg');
+		f2.set('alloc_project[]', '20');
+		const r2 = await saveAllocations(foreignProj.ctx, 7, f2).catch((cause: unknown) => cause);
+		expect(isHttpError(r2) && r2.status === 400).toBe(true);
+		expect((await one<{ n: number }>(foreignProj.db, 'SELECT COUNT(*) AS n FROM purposes'))!.n).toBe(0);
 	});
 });

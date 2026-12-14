@@ -18,6 +18,7 @@ const known: Known[] = [
 	{ test: (s) => /positive IDR (amount|magnitude)/.test(s), text: () => m.alloc_error_amount() },
 	{ test: (s) => /^purpose row \d+ has an empty purpose/.test(s), text: () => m.alloc_error_empty_purpose() },
 	{ test: (s) => /^A purpose named “.*” already exists/.test(s), text: (s) => m.alloc_error_exists({ name: s.match(/“(.*)”/)?.[1] ?? '' }) },
+	{ test: (s) => s === 'Choose a project of this organization.', text: () => m.projects_error_choose_project() },
 	{ test: (s) => s === 'Enter a valid invoice URL.' || s.startsWith('Invoice URL must be'), text: () => m.alloc_error_invoice(), field: 'quick_invoice' },
 	{ test: (s) => s === 'Enter a purpose name.', text: () => m.alloc_error_quick_name(), field: 'quick_purpose' },
 	{ test: (s) => s.startsWith('Access denied: your role does not include'), text: () => m.txn_error_denied() },

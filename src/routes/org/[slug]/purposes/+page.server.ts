@@ -16,6 +16,7 @@ export const load: PageServerLoad = async (event) => {
 	return {
 		shell: await txnShell(ctx),
 		kind,
+		canManageProjects: ctx.can('ManageProjects'),
 		...(await filteredPurposesPage(ctx, parseListFilters(event.url.searchParams)))
 	};
 };

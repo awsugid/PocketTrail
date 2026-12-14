@@ -27,6 +27,7 @@ const ERRORS: Record<string, () => string> = {
 	'Active organization membership required.': () => m.purposes_err_membership(),
 	'Supply a purpose name of up to 300 characters.': () => m.purposes_err_name(),
 	'Choose whether the purpose records income or expense.': () => m.purposes_err_kind(),
+	'Choose a project of this organization.': () => m.projects_error_choose_project(),
 	'Only a responsible member or a purpose manager can edit these Notes.': () => m.purposes_err_notes_forbidden(),
 	'Notes are limited to 16,000 characters.': () => m.purposes_err_notes_length(),
 	'This purpose changed while you were editing. Reload and review the latest Notes.': () => m.purposes_err_notes_conflict(),

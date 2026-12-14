@@ -1,7 +1,7 @@
 // Purpose allocations: the allocation editor save, including purpose creation and responsibility history.
 import { error } from '@sveltejs/kit';
 import type { Permission } from '../permissions';
-import { exec, nowMs } from '../db';
+import { exec, nowMs, qOne } from '../db';
 import { randomHex } from '../tokens';
 import { activeMem } from '../rows';
 import { createPurposeRow, enqueuePurposeNotices, purposeById, purposeNoticeRecipients, purposeResponsibles, purposesOfKind } from '../purposes';
@@ -59,7 +59,12 @@ export async function saveAllocations(ctx: TxnCtx, txnId: number, form: FormData
 	const refs = formStrings(form, 'alloc_purpose[]');
 	const amounts = formStrings(form, 'alloc_amount[]');
 	const members = formStrings(form, 'alloc_member[]');
+	const allocProjects = formStrings(form, 'alloc_project[]');
+	if (allocProjects.length > 0 && allocProjects.length !== refs.length) {
+		throw error(400, 'purpose rows are malformed');
+	}
 	const quickPurpose = formStr(form, 'quick_purpose').trim();
+	const quickProject = formStr(form, 'quick_project_id').trim();
 	const quickDescription = formStr(form, 'quick_notes').trim();
 	const quickInvoice = formStr(form, 'quick_invoice').trim();
 	if (quickInvoice) {
@@ -75,6 +80,7 @@ export async function saveAllocations(ctx: TxnCtx, txnId: number, form: FormData
 		refs.push(quickPurpose);
 		amounts.push(rupiahInput(magnitude));
 		members.push('');
+		allocProjects.push(quickProject);
 	}
 	if (refs.length !== amounts.length || refs.length !== members.length) {
 		throw error(400, 'purpose rows are malformed');
@@ -86,6 +92,7 @@ export async function saveAllocations(ctx: TxnCtx, txnId: number, form: FormData
 	interface DraftRow {
 		purposeId: number | null;
 		newName: string | null;
+		projectId: number | null;
 		amountMinor: number;
 		override: number | null;
 	}
@@ -113,7 +120,7 @@ export async function saveAllocations(ctx: TxnCtx, txnId: number, form: FormData
 			if (purpose === null || purpose.kind !== kind) {
 				throw error(400, `purpose row ${i + 1} references a purpose of the wrong direction`);
 			}
-			drafts.push({ purposeId: purpose.id, newName: null, amountMinor: parsedAmount, override });
+			drafts.push({ purposeId: purpose.id, newName: null, projectId: null, amountMinor: parsedAmount, override });
 		} else {
 			// A picked suggestion posts as the purpose name; a typed new name
 			// creates the purpose. An existing name of this kind resolves to it.
@@ -121,13 +128,27 @@ export async function saveAllocations(ctx: TxnCtx, txnId: number, form: FormData
 			if (name === '' || byteLen(name) > 300) throw error(400, `purpose row ${i + 1} has an invalid new purpose name`);
 			const existing = catalogue.find((p) => p.name.toLowerCase() === name.toLowerCase());
 			if (existing) {
-				drafts.push({ purposeId: existing.id, newName: null, amountMinor: parsedAmount, override });
+				drafts.push({ purposeId: existing.id, newName: null, projectId: null, amountMinor: parsedAmount, override });
 			} else {
 				if (newRowNames.some((candidate) => candidate.toLowerCase() === name.toLowerCase())) {
 					throw error(400, `purpose row ${i + 1} repeats the new purpose “${name}”`);
 				}
+				const rawProject = (allocProjects[i] ?? '').trim();
+				let projectId: number | null = null;
+				if (rawProject !== '') {
+					if (!ctx.can('ManageProjects')) {
+						throw error(403, `Access denied: your role does not include “${permissionLabel('ManageProjects')}”.`);
+					}
+					if (!/^[0-9]{1,15}$/.test(rawProject) || Number(rawProject) <= 0) {
+						throw error(400, 'Choose a project of this organization.');
+					}
+					projectId = Number(rawProject);
+					if (!(await qOne(ctx.db, 'SELECT 1 FROM projects WHERE id = ?1 AND org_id = ?2', [projectId, ctx.org.id]))) {
+						throw error(400, 'Choose a project of this organization.');
+					}
+				}
 				newRowNames.push(name);
-				drafts.push({ purposeId: null, newName: name, amountMinor: parsedAmount, override });
+				drafts.push({ purposeId: null, newName: name, projectId, amountMinor: parsedAmount, override });
 			}
 		}
 	}
@@ -144,6 +165,7 @@ export async function saveAllocations(ctx: TxnCtx, txnId: number, form: FormData
 		key: string;
 		purposeId: number | null;
 		newName: string | null;
+		projectId: number | null;
 		amountMinor: number;
 		override: number | null;
 	}
@@ -151,6 +173,7 @@ export async function saveAllocations(ctx: TxnCtx, txnId: number, form: FormData
 		key: row.purposeId !== null ? `p${row.purposeId}` : `n:${row.newName!.toLowerCase()}`,
 		purposeId: row.purposeId,
 		newName: row.newName,
+		projectId: row.projectId,
 		amountMinor: row.amountMinor,
 		override: row.override
 	}));
@@ -200,18 +223,20 @@ export async function saveAllocations(ctx: TxnCtx, txnId: number, form: FormData
 		throw error(403, `Access denied: creating a new purpose requires “${permissionLabel('ManagePurposes')}”. Choose an existing purpose.`);
 	}
 	const createdPurposeIds: number[] = [];
+	const createdWithProjects: Array<{ id: number; projectId: number }> = [];
 	const keyToId = new Map<string, number>();
 	for (const row of keyedDrafts) {
 		if (row.purposeId !== null) {
 			keyToId.set(row.key, row.purposeId);
 			continue;
 		}
-		const created = await createPurposeRow(ctx.db, ctx.org.id, row.newName!, kind, me(ctx).id);
+		const created = await createPurposeRow(ctx.db, ctx.org.id, row.newName!, kind, me(ctx).id, row.projectId);
 		if (created === null) {
 			await cleanupCreatedPurposes(ctx.db, createdPurposeIds);
 			throw error(400, `A purpose named “${row.newName}” already exists — choose it from the list.`);
 		}
 		createdPurposeIds.push(created);
+		if (row.projectId !== null) createdWithProjects.push({ id: created, projectId: row.projectId });
 		keyToId.set(row.key, created);
 	}
 	const nextRows: AllocationDraftRow[] = keyedDrafts.map((row) => ({
@@ -319,6 +344,31 @@ export async function saveAllocations(ctx: TxnCtx, txnId: number, form: FormData
 						"INSERT INTO purpose_audit (org_id,purpose_id,actor_membership_id,action,previous_status,new_status,details,created_at) SELECT ?1,?2,?3,'reopened',?4,'pending',?5,?6 WHERE EXISTS(SELECT 1 FROM transactions WHERE id=?7 AND mutation_token=?8)"
 					)
 					.bind(ctx.org.id, entry.id, me(ctx).id, entry.previous, JSON.stringify({ via: 'allocation change' }), now, txnId, token)
+		);
+	}
+	for (const entry of createdWithProjects) {
+		statements.push(
+			ctx.db
+				.prepare(
+					'INSERT INTO purpose_audit (org_id,purpose_id,actor_membership_id,action,previous_status,new_status,details,created_at) SELECT ?1,?2,?3,?4,NULL,NULL,?5,?6 WHERE EXISTS(SELECT 1 FROM transactions WHERE id=?7 AND org_id=?1 AND mutation_token=?8)'
+				)
+				.bind(ctx.org.id, entry.id, me(ctx).id, 'project_changed', JSON.stringify({ before: null, after: entry.projectId }), now, txnId, token),
+			ctx.db
+				.prepare(
+					"INSERT INTO audit_events(actor_id,org_id,action,target,outcome,created_at,actor_type,delegated_user_id,client_id) SELECT ?1,?2,?3,?4,'committed',?5,?8,?9,?10 WHERE EXISTS(SELECT 1 FROM transactions WHERE id=?6 AND org_id=?2 AND mutation_token=?7)"
+				)
+				.bind(
+					ctx.delegation ? null : ctx.user.id,
+					ctx.org.id,
+					'project.purpose_moved',
+					`purpose:${entry.id}`,
+					now,
+					txnId,
+					token,
+					ctx.delegation ? 'AI' : 'human',
+					ctx.delegation ? ctx.user.id : null,
+					ctx.delegation?.clientId ?? null
+				)
 		);
 	}
 	statements.push(

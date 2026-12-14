@@ -1,7 +1,7 @@
 import { actionForm, approveExpense, requestExpenseChanges, addComment, requireOrg, numericPathId, moveEvidence, saveAllocations, saveDetails, saveTag, submitDocumentation, suppress, txnDetail, txnShell, unsuppress, uploadDocument } from '#lib/server/txns.ts';
 import { qAll } from '#lib/server/db.ts';
 import { flashMessage, localized } from './errors';
-import { projectsOfPurposes } from '#lib/server/projects/links.ts';
+import { projectRefs, projectsOfPurposes } from '#lib/server/projects/links.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 // Per-entry authorization: the row is looked up by (id, org_id) together, so a
@@ -22,15 +22,19 @@ export const load: PageServerLoad = async (event) => {
 	const purposeResponsibleIds: Record<number, number[]> = {};
 	for (const row of responsibleRows) (purposeResponsibleIds[row.purpose_id] ??= []).push(row.membership_id);
 	const projectOfPurpose = await projectsOfPurposes(ctx, purposeIds);
+	const canManageProjects = ctx.can('ManageProjects');
+	const projects = canManageProjects ? await projectRefs(ctx) : [];
 	return {
 		shell: await txnShell(ctx),
 		txn,
 		review: txn.review,
 		projectOfPurpose,
+		projects,
 		purposeResponsibleIds,
 		canManageMembers: ctx.can('ManageMembers'),
 		canManageRoles: ctx.can('ManageRoles'),
 		canManagePurposes: ctx.can('ManagePurposes'),
+		canManageProjects,
 		tags: await qAll<{ id: number; name: string; assigned: number }>(ctx.db, 'SELECT g.id, g.name, EXISTS(SELECT 1 FROM transaction_tags tt WHERE tt.org_id=g.org_id AND tt.tag_id=g.id AND tt.transaction_id=?2) AS assigned FROM tags g WHERE g.org_id=?1 AND (?3=1 OR EXISTS(SELECT 1 FROM transaction_tags tt WHERE tt.org_id=g.org_id AND tt.tag_id=g.id AND tt.transaction_id=?2)) ORDER BY g.name COLLATE NOCASE', [ctx.org.id, txn.id, ctx.can('ViewTransactions') ? 1 : 0]),
 		canTag: ctx.can('DocumentTransactions'),
 		msg: flashMessage(event.url.searchParams.get('msg'))

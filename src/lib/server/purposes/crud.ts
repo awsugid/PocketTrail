@@ -1,6 +1,7 @@
 // Purpose creation and notes editing.
 import { error, redirect } from '@sveltejs/kit';
 import { exec, nowMs, qOne } from '../db';
+import { committedBy } from '../audit';
 import { randomHex } from '../tokens';
 import type { TxnCtx } from '../txns';
 import type { PurposeKind } from '#lib/purposes.ts';
@@ -17,17 +18,39 @@ export async function createPurpose(ctx: TxnCtx, form: FormData): Promise<never>
 	const kind = formStr(form, 'kind');
 	if (name === '' || byteLen(name) > 300) throw error(400, 'Supply a purpose name of up to 300 characters.');
 	if (kind !== 'income' && kind !== 'expense') throw error(400, 'Choose whether the purpose records income or expense.');
+	const rawProject = formStr(form, 'project_id').trim();
+	let projectId: number | null = null;
+	if (rawProject !== '') {
+		requirePermission(ctx, 'ManageProjects');
+		if (!/^[0-9]{1,15}$/.test(rawProject) || Number(rawProject) <= 0) {
+			throw error(400, 'Choose a project of this organization.');
+		}
+		projectId = Number(rawProject);
+		if (!(await qOne(ctx.db, 'SELECT 1 FROM projects WHERE id = ?1 AND org_id = ?2', [projectId, ctx.org.id]))) {
+			throw error(400, 'Choose a project of this organization.');
+		}
+	}
 	const mine = me(ctx);
-	const createdId = await createPurposeRow(ctx.db, ctx.org.id, name, kind as PurposeKind, mine.id);
+	const createdId = await createPurposeRow(ctx.db, ctx.org.id, name, kind as PurposeKind, mine.id, projectId);
 	if (createdId === null) throw error(400, `A ${kind} purpose with this name already exists.`);
 	// Best-effort atomic pair: a failed audit row rolls the purpose back so an
 	// action never leaves an unaudited record behind.
 	try {
-		await exec(
-			ctx.db,
-			'INSERT INTO purpose_audit (org_id,purpose_id,actor_membership_id,action,previous_status,new_status,details,created_at) VALUES (?1,?2,?3,?4,NULL,?5,?6,?7)',
-			[ctx.org.id, createdId, mine.id, 'created', 'pending', '{}', nowMs()]
-		);
+		const now = nowMs();
+		const statements: D1PreparedStatement[] = [
+			ctx.db
+				.prepare('INSERT INTO purpose_audit (org_id,purpose_id,actor_membership_id,action,previous_status,new_status,details,created_at) VALUES (?1,?2,?3,?4,NULL,?5,?6,?7)')
+				.bind(ctx.org.id, createdId, mine.id, 'created', 'pending', '{}', now)
+		];
+		if (projectId !== null) {
+			statements.push(
+				ctx.db
+					.prepare('INSERT INTO purpose_audit (org_id,purpose_id,actor_membership_id,action,previous_status,new_status,details,created_at) VALUES (?1,?2,?3,?4,NULL,NULL,?5,?6)')
+					.bind(ctx.org.id, createdId, mine.id, 'project_changed', JSON.stringify({ before: null, after: projectId }), now),
+				committedBy(ctx, 'project.purpose_moved', `purpose:${createdId}`)
+			);
+		}
+		await ctx.db.batch(statements);
 	} catch (cause) {
 		await exec(ctx.db, 'DELETE FROM purposes WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM allocations WHERE purpose_id = ?1)', [createdId]);
 		throw cause;

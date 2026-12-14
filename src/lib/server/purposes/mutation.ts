@@ -34,8 +34,8 @@ export async function commitPurposeMutation(ctx: TxnCtx, id: number, token: stri
  * case-insensitively, enforced in the INSERT itself so concurrent creators
  * cannot both win (legacy migrated duplicates are preserved by NOT imposing
  * a unique index). Returns the new id, or null when the name already exists. */
-export const INSERT_PURPOSE_GUARDED_SQL = `INSERT INTO purposes (org_id, name, kind, created_by_membership_id, created_at, updated_at)
-SELECT ?1, ?2, ?3, ?4, ?5, ?5 WHERE NOT EXISTS (
+export const INSERT_PURPOSE_GUARDED_SQL = `INSERT INTO purposes (org_id, name, kind, project_id, created_by_membership_id, created_at, updated_at)
+SELECT ?1, ?2, ?3, ?6, ?4, ?5, ?5 WHERE NOT EXISTS (
   SELECT 1 FROM purposes WHERE org_id = ?1 AND kind = ?3 AND lower(name) = lower(?2)
 ) RETURNING id`;
 
@@ -44,9 +44,10 @@ export async function createPurposeRow(
 	orgId: number,
 	name: string,
 	kind: PurposeKind,
-	createdBy: number
+	createdBy: number,
+	projectId: number | null = null
 ): Promise<number | null> {
-	const row = await db.prepare(INSERT_PURPOSE_GUARDED_SQL).bind(orgId, name, kind, createdBy, nowMs()).first<{ id: number }>();
+	const row = await db.prepare(INSERT_PURPOSE_GUARDED_SQL).bind(orgId, name, kind, createdBy, nowMs(), projectId).first<{ id: number }>();
 	return row?.id ?? null;
 }
 
