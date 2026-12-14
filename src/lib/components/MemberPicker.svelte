@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { Check, ChevronsUpDown } from '@lucide/svelte';
+	import { ChevronsUpDown } from '@lucide/svelte';
 	import * as Popover from '#lib/components/ui/popover/index.ts';
 	import * as Command from '#lib/components/ui/command/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -56,16 +56,16 @@
 				{#if multiple && chosen.length}
 					<span class="flex min-w-0 items-center gap-1">
 						{#each chosen.slice(0, 2) as member (member.id)}
-							<Badge variant="secondary" class="min-w-0"><span class="truncate">{member.name}</span></Badge>
+							<Badge variant="secondary" class="min-w-0 rounded-(--radius-badge)"><span class="truncate">{member.name}</span></Badge>
 						{/each}
-						{#if chosen.length > 2}<Badge variant="secondary" class="shrink-0">+{chosen.length - 2}</Badge>{/if}
+						{#if chosen.length > 2}<Badge variant="secondary" class="shrink-0 rounded-(--radius-badge) tabular-nums">+{chosen.length - 2}</Badge>{/if}
 					</span>
 				{:else}
 					<span class="truncate" class:text-muted-foreground={!chosen.length && (multiple || !allowNone)}>
 						{chosen[0]?.name ?? (!multiple && allowNone && !selected.length ? noneLabel : placeholder)}
 					</span>
 				{/if}
-				<ChevronsUpDown class="shrink-0 text-muted-foreground" aria-hidden="true" />
+				<ChevronsUpDown class="shrink-0 text-muted-foreground" strokeWidth={1.6} aria-hidden="true" />
 			</Button>
 		{/snippet}
 	</Popover.Trigger>
@@ -79,7 +79,6 @@
 					{#if !multiple && allowNone}
 						<Command.Item value={noneLabel} data-checked={!selected.length} onSelect={() => select('')}>
 							<span class="min-w-0 flex-1">{noneLabel}</span>
-							{#if !selected.length}<Check aria-hidden="true" />{/if}
 						</Command.Item>
 					{/if}
 					{#each members as member (member.id)}
@@ -91,15 +90,14 @@
 								{member.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}
 							</span>
 							<span class="min-w-0 flex-1 truncate">{member.name}</span>
-							{#if checked}<Check aria-hidden="true" />{/if}
 						</Command.Item>
 					{/each}
 				</Command.Group>
 			</Command.List>
 		</Command.Root>
 		{#if multiple}
-			<div class="flex items-center justify-between border-t px-3 py-1 text-xs text-muted-foreground">
-				<span aria-live="polite">{chosen.length} {m.memberpicker_selected()}</span>
+			<div class="flex items-center justify-between border-t px-3 py-2 text-xs text-muted-foreground">
+				<span class="tabular-nums" aria-live="polite">{chosen.length} {m.memberpicker_selected()}</span>
 				<Button type="button" size="sm" variant="ghost" disabled={!chosen.length}
 					onclick={() => { update([]); search?.focus(); }}>{m.memberpicker_clear()}</Button>
 			</div>

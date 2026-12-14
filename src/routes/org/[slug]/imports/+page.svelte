@@ -172,7 +172,7 @@
 									<div class="dropzone__content" aria-hidden="true">
 										<span class="dropzone__icon"><Icon name={selectedFileName ? 'file' : 'upload'} size={20} /></span>
 										<strong class="dropzone__title">{selectedFileName || m.import_drop()}</strong>
-										<Button variant="outline" size="sm" tabindex={-1} class="mt-0.5" aria-hidden="true">{selectedFileName ? m.import_change_pdf() : m.import_choose_pdf()}</Button>
+										<Button variant="outline" size="sm" tabindex={-1} aria-hidden="true">{selectedFileName ? m.import_change_pdf() : m.import_choose_pdf()}</Button>
 										<span class="dropzone__meta">{m.import_file_meta()}</span>
 									</div>
 								</div>
@@ -270,7 +270,7 @@
 		border-radius: var(--radius-panel);
 		background: var(--bg);
 		padding: 24px 16px;
-		transition: border-color 140ms, background-color 140ms;
+		transition: border-color 140ms var(--ease), background-color 140ms var(--ease);
 	}
 	.dropzone:hover,
 	.dropzone--dragging {
@@ -305,7 +305,7 @@
 	}
 	.dropzone__title {
 		font-size: 14px;
-		font-weight: 600;
+		font-weight: 500;
 		color: var(--text);
 		overflow-wrap: anywhere;
 	}

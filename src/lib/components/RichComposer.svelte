@@ -11,9 +11,10 @@
 	// surface replaces it. Toolbar + Markdown shortcuts + @mention autocomplete.
 	import { renderMarkdown } from '#lib/markdown.ts';
 	import { initials } from './list/helpers';
-		import { membershipMentionKey, publicMentionHandle } from '#lib/mentions.ts';
-	import { List, ListOrdered, Quote, Code, Link, Send } from '@lucide/svelte';
-	const icons = { ul: List, ol: ListOrdered, quote: Quote, code: Code, link: Link } as const;
+	import { membershipMentionKey, publicMentionHandle } from '#lib/mentions.ts';
+	import * as m from '#lib/paraglide/messages.js';
+	import { Bold, Italic, Heading1, Heading2, List, ListOrdered, Quote, Code, Link, Send } from '@lucide/svelte';
+	const icons = { bold: Bold, italic: Italic, h1: Heading1, h2: Heading2, ul: List, ol: ListOrdered, quote: Quote, code: Code, link: Link } as const;
 
 	interface Member {
 		id: number;
@@ -59,23 +60,21 @@
 	let savedRange: Range | null = null;
 
 	interface Tool {
-		key: string;
-		label: string;
-		title: string;
-		cls?: string;
+		key: keyof typeof icons;
+		title: () => string;
 	}
 	// ponytail: execCommand is deprecated but universally implemented; the
 	// upgrade path is a selection-Range based command layer of the same shape.
 	const TOOLS: Tool[] = [
-		{ key: 'bold', label: 'B', title: 'Bold (**)', cls: 'tool--bold' },
-		{ key: 'italic', label: 'I', title: 'Italic (*)', cls: 'tool--italic' },
-		{ key: 'h1', label: 'H1', title: 'Heading 1' },
-		{ key: 'h2', label: 'H2', title: 'Heading 2' },
-		{ key: 'ul', label: 'List', title: 'Bullet list' },
-		{ key: 'ol', label: '1.', title: 'Numbered list' },
-		{ key: 'quote', label: '❝', title: 'Quote' },
-		{ key: 'code', label: '</>', title: 'Code block' },
-		{ key: 'link', label: 'Link', title: 'Link' }
+		{ key: 'bold', title: m.composer_tool_bold },
+		{ key: 'italic', title: m.composer_tool_italic },
+		{ key: 'h1', title: m.composer_tool_h1 },
+		{ key: 'h2', title: m.composer_tool_h2 },
+		{ key: 'ul', title: m.composer_tool_ul },
+		{ key: 'ol', title: m.composer_tool_ol },
+		{ key: 'quote', title: m.composer_tool_quote },
+		{ key: 'code', title: m.composer_tool_code },
+		{ key: 'link', title: m.composer_tool_link }
 	];
 
 	// ------------------------------------------------------------- serialize
@@ -478,7 +477,7 @@
 	function applyMarkdownTool(key: string) {
 		const start = textarea.selectionStart;
 		const end = textarea.selectionEnd;
-		const selected = textarea.value.slice(start, end) || 'text';
+		const selected = textarea.value.slice(start, end) || m.composer_default_text();
 		let next = textarea.value;
 		let caret = end;
 		switch (key) {
@@ -620,25 +619,25 @@
 	event.preventDefault();
 	if (textarea.value.trim()) textarea.form?.requestSubmit();
 }} role="group" aria-label={label}>
-	{#if mounted}<div class="composer__bar" role="group" aria-label="Formatting">
-		{#if mounted}
-			<div class="composer__tools">
-				{#each TOOLS as tool (tool.key)}
-					<Tooltip.Provider><Tooltip.Root><Tooltip.Trigger>{#snippet child({ props })}<Button {...props} type="button" variant="ghost" class="tool {tool.cls ?? ''}" aria-label={tool.title} onmousedown={saveSelection} onclick={() => applyTool(tool.key)}>{@const Glyph = icons[tool.key as keyof typeof icons]}{#if Glyph}<Glyph size={14} />{:else}{tool.label}{/if}</Button>{/snippet}</Tooltip.Trigger><Tooltip.Content>{tool.title}</Tooltip.Content></Tooltip.Root></Tooltip.Provider>
-				{/each}
-			</div>
-		{/if}
-		<div class="seg" role="group" aria-label="Editor mode">
-			<Button type="button" variant={mode === 'rich' ? 'secondary' : 'ghost'} aria-label="Rich text" aria-pressed={mode === 'rich'} onclick={() => switchMode('rich')}>Rich</Button>
-			<Button type="button" variant={mode === 'md' ? 'secondary' : 'ghost'} aria-label="Markdown" aria-pressed={mode === 'md'} onclick={() => switchMode('md')}>MD</Button>
+	{#if mounted}<div class="composer__bar" role="group" aria-label={m.composer_toolbar_label()}>
+		<div class="composer__tools">
+			{#each TOOLS as tool (tool.key)}
+				{@const Glyph = icons[tool.key]}
+				{@const title = tool.title()}
+				<Tooltip.Provider><Tooltip.Root><Tooltip.Trigger>{#snippet child({ props })}<Button {...props} type="button" variant="ghost" class="tool" aria-label={title} onmousedown={saveSelection} onclick={() => applyTool(tool.key)}><Glyph size={14} strokeWidth={1.6} aria-hidden="true" /></Button>{/snippet}</Tooltip.Trigger><Tooltip.Content>{title}</Tooltip.Content></Tooltip.Root></Tooltip.Provider>
+			{/each}
+		</div>
+		<div class="seg" role="group" aria-label={m.composer_mode_label()}>
+			<Button type="button" variant={mode === 'rich' ? 'secondary' : 'ghost'} aria-label={m.composer_mode_rich_aria()} aria-pressed={mode === 'rich'} onclick={() => switchMode('rich')}>{m.composer_mode_rich()}</Button>
+			<Button type="button" variant={mode === 'md' ? 'secondary' : 'ghost'} aria-label={m.composer_mode_md_aria()} aria-pressed={mode === 'md'} onclick={() => switchMode('md')}>{m.composer_mode_md()}</Button>
 		</div>
 	</div>{/if}
 	{#if linkOpen}
 		<div class="composer__link">
-			<Label class="visually-hidden" for="{id}-link-url">Link URL</Label>
-			<Input class="" id="{id}-link-url" type="url" bind:value={linkUrl} placeholder="https://" />
-			<Button type="button" class="" onclick={applyLink} variant="outline" size="sm">Apply link</Button>
-			<Button type="button" class="" onclick={() => (linkOpen = false)}>Cancel</Button>
+			<Label class="visually-hidden" for="{id}-link-url">{m.composer_link_url_label()}</Label>
+			<Input id="{id}-link-url" type="url" bind:value={linkUrl} placeholder="https://" />
+			<Button type="button" onclick={applyLink} variant="outline" size="sm">{m.composer_link_apply()}</Button>
+			<Button type="button" variant="ghost" size="sm" onclick={() => (linkOpen = false)}>{m.composer_link_cancel()}</Button>
 		</div>
 	{/if}
 	<Label class="visually-hidden" for={id}>{label}</Label>
@@ -673,7 +672,7 @@
 		></div>
 	{/if}
 	{#if mounted && mode === 'rich' && mentionOpen && mentionMatches.length > 0}
-		<div class="composer__mentions" class:above={mentionAbove} bind:this={mentionList} id={mentionListId} role="listbox" aria-label="Mention a member">
+		<div class="composer__mentions" class:above={mentionAbove} bind:this={mentionList} id={mentionListId} role="listbox" aria-label={m.composer_mention_label()}>
 			{#each mentionMatches as member, index (member.id)}
 				{@const handle = publicHandle(member.handle)}
 				<button
@@ -696,7 +695,7 @@
 		</div>
 	{/if}
 	{#if variant === 'compact'}
-		<div class="send"><Button type="submit" size="sm" onclick={(event) => { if (mounted && mode === 'rich' && !textarea.value.trim() && required) { event.preventDefault(); editor?.focus(); } }}><Send size={14} />Send</Button></div>
+		<div class="send"><Button type="submit" size="sm" onclick={(event) => { if (mounted && mode === 'rich' && !textarea.value.trim() && required) { event.preventDefault(); editor?.focus(); } }}><Send size={14} strokeWidth={1.6} aria-hidden="true" />{m.composer_send()}</Button></div>
 	{/if}
 	{#if hint}
 		<p class="hint">{hint}</p>
@@ -707,23 +706,25 @@
 	.composer { min-width: 0; gap: 0; border: 1px solid var(--control-edge); border-radius: var(--radius-control); background: var(--surface); }
 	.composer:has(.composer__editor:focus, :global(.composer__source:focus)) { outline: 1px solid var(--ring); outline-offset: 1px; }
 	.composer__bar { flex-wrap: nowrap; gap: 4px; padding: 4px; border-bottom: 1px solid var(--border); }
-	.composer__tools { flex-wrap: nowrap; gap: 0; overflow-x: auto; padding: 2px; }
-	.composer__tools :global(.tool) { flex: none; border: 0; width: 28px; min-width: 28px; height: 30px; padding: 0; }
+	.composer__tools { flex-wrap: nowrap; gap: 2px; overflow-x: auto; padding: 0; }
+	.composer__tools :global(.tool) { flex: none; border: 0; border-radius: 4px; width: 28px; min-width: 28px; height: 28px; padding: 0; color: var(--text-secondary); }
+	.composer__tools :global(.tool:hover) { color: var(--text); }
 	.seg { flex: none; overflow: visible; }
-	.seg :global(button) { height: 30px; min-width: 32px; padding-inline: 4px; font-size: 12px; }
+	.seg :global(button) { height: 28px; min-width: 32px; padding-inline: 8px; font-size: 12px; }
 	.composer :global(.composer__source), .composer__editor { border: 0; box-shadow: none; outline: none; background: transparent; }
-	.composer :global(.composer__source) { field-sizing: content; padding: 7px 10px; max-height: 320px; }
+	.composer :global(.composer__source) { field-sizing: content; padding: 8px 12px; max-height: 320px; }
 	.composer__editor[data-placeholder]:has(> :global(p:only-child:empty))::before { content: attr(data-placeholder); color: var(--placeholder); }
 	.compact :global(.composer__source), .compact .composer__editor { min-height: 3.75em; max-height: 40cqh; }
-	.composer__link { padding: 6px; flex-wrap: wrap; }
+	.composer__link { padding: 8px; flex-wrap: wrap; }
 	.composer__mentions { top: calc(100% + 4px); inset-inline-start: 0; }
 	.composer__mentions.above { top: auto; bottom: calc(100% + 4px); }
-	.mention-avatar { display: grid; place-items: center; flex: 0 0 24px; height: 24px; border-radius: 50%; background: var(--surface-2); font-size: 11px; font-weight: 650; }
+	.composer__mention { border-radius: 4px; transition: background-color 140ms var(--ease); }
+	.mention-avatar { display: grid; place-items: center; flex: 0 0 24px; height: 24px; border-radius: 50%; background: var(--surface-2); font-size: 11px; font-weight: 600; }
 	.mention-label { display: grid; min-width: 0; }
 	.mention-name, .mention-handle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.mention-handle { color: var(--muted-foreground); font-size: 12px; }
-	.hint { margin: 0; padding: 4px 10px 8px; }
-	.send { display: flex; justify-content: end; padding: 4px 6px 6px; }
+	.hint { margin: 0; padding: 4px 12px 8px; }
+	.send { display: flex; justify-content: end; padding: 4px 8px 8px; }
 	.send :global(button) { min-height: 32px; }
 	@media (max-width: 1023px) {
 		.composer__tools :global(.tool), .seg :global(button) { min-width: 32px; min-height: 32px; }

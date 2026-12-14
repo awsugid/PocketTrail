@@ -11,7 +11,7 @@
 </script>
 <Popover.Root>
  <Popover.Trigger>
-  {#snippet child({ props })}<Button {...props} variant="outline" class="max-w-full justify-start" aria-label={summary ? `${label}: ${names.join(', ')}` : label}><span class="shrink-0">{label}</span>{#if summary}<span class="min-w-0 truncate font-semibold text-primary">{summary}</span>{/if}</Button>{/snippet}
+  {#snippet child({ props })}<Button {...props} variant="outline" class="max-w-full justify-start" aria-label={summary ? `${label}: ${names.join(', ')}` : label}><span class="shrink-0">{label}</span>{#if summary}<span class="min-w-0 truncate font-medium text-primary">{summary}</span>{/if}</Button>{/snippet}
  </Popover.Trigger>
  <Popover.Content class="w-72 p-0" align="start" collisionPadding={8}>
   <Command.Root>

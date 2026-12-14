@@ -33,7 +33,7 @@
 		{#if hasClaims}
 			<section class="panel" aria-labelledby="claims-work">
 				<div class="panel__head work-org">
-					<Icon name="receipt" size={20} />
+					<span class="work-org__icon" aria-hidden="true"><Icon name="receipt" size={18} /></span>
 					<h2 id="claims-work">{m.work_claims_heading()}</h2>
 					<span class="count" aria-label={m.nav_claims_waiting({ count: data.claims.count })}>{data.claims.count}</span>
 					<a class="work-org__open" href="/reimburse">{m.claim_list_heading()}<Icon name="chevron" size={16} /></a>
@@ -70,7 +70,7 @@
 		{#each data.groups as group (group.org.id)}
 			<section class="panel" aria-labelledby="org-{group.org.id}">
 				<div class="panel__head work-org">
-					<OrgAvatar name={group.org.name} logoUrl={group.org.logoUrl} size={26} />
+					<OrgAvatar name={group.org.name} logoUrl={group.org.logoUrl} size={28} />
 					<h2 id="org-{group.org.id}">{group.org.name}</h2>
 					<span class="count" aria-label={m.nav_claims_waiting({ count: group.myWorkCount })}>{group.myWorkCount}</span>
 					<a class="work-org__open" href="/org/{group.org.slug}/actions">{m.work_open()}<span class="visually-hidden"> {m.work_open_in({ org: group.org.name })}</span><Icon name="chevron" size={16} /></a>
@@ -107,3 +107,14 @@
 		{/each}
 	</div>
 </AccountShell>
+
+<style>
+	.work-org__icon {
+		display: inline-grid;
+		flex: none;
+		place-items: center;
+		width: 28px;
+		height: 28px;
+		color: var(--text-secondary);
+	}
+</style>
