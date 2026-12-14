@@ -56,6 +56,7 @@
 <style>
  .assist-callout, .assist-callout > span { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
  .assist-callout { justify-content:space-between; }
+ .work-rows .cell--num { font-variant-numeric:tabular-nums; font-weight:500; }
  .work-footer { margin-top:20px; }
- @media (max-width:640px) { .work-rows :global(li) { display:grid; grid-template-columns:1fr auto; gap:10px; } .work-rows :global(.rows__main) { grid-column:1 / -1; } }
+ @media (max-width:640px) { .work-rows :global(li) { display:grid; grid-template-columns:1fr auto; gap:8px; } .work-rows :global(.rows__main) { grid-column:1 / -1; } }
 </style>

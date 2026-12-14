@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 
 	interface Props {
@@ -24,7 +25,9 @@
 			class:is-done={step > item.num}
 			aria-current={step === item.num ? 'step' : undefined}
 		>
-			<span class="import-steps__num" aria-hidden="true">{step > item.num ? '✓' : item.num}</span>
+			<span class="import-steps__num" aria-hidden="true">
+				{#if step > item.num}<Icon name="check" size={14} />{:else}{item.num}{/if}
+			</span>
 			<span>{item.label}</span>
 		</li>
 	{/each}
@@ -40,7 +43,7 @@
 		margin: 0 0 16px;
 		color: var(--text-secondary);
 		font-size: 13px;
-		font-weight: 600;
+		font-weight: 500;
 	}
 	.import-steps__item {
 		display: inline-flex;
@@ -51,8 +54,8 @@
 	.import-steps__num {
 		display: grid;
 		place-items: center;
-		width: 26px;
-		height: 26px;
+		width: 24px;
+		height: 24px;
 		border: 1px solid var(--border-strong);
 		border-radius: 50%;
 		background: var(--surface-2);
@@ -62,6 +65,7 @@
 	}
 	.import-steps__item[aria-current='step'] {
 		color: var(--text);
+		font-weight: 600;
 	}
 	.import-steps__item[aria-current='step'] .import-steps__num {
 		color: var(--primary-foreground);
@@ -77,7 +81,7 @@
 		border-color: var(--success);
 	}
 	.import-steps__sep {
-		width: 36px;
+		width: 32px;
 		height: 1px;
 		background: var(--border);
 		flex-shrink: 1;
@@ -85,18 +89,18 @@
 	@media (max-width: 480px) {
 		.import-steps {
 			justify-content: space-between;
-			gap: 6px;
+			gap: 8px;
 			font-size: 12px;
 		}
 		.import-steps__item {
-			gap: 6px;
+			gap: 8px;
 		}
 		.import-steps__num {
-			width: 22px;
-			height: 22px;
+			width: 24px;
+			height: 24px;
 		}
 		.import-steps__sep {
-			width: 14px;
+			width: 16px;
 		}
 	}
 </style>

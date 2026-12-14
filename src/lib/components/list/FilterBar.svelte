@@ -87,13 +87,13 @@
 <div class="mb-4" data-list-filters>
  <div class="list-filter-bar" aria-label={m.filter_bar_label()}>
   <form class="list-filter-search relative" role="search" aria-label={purposes ? m.filter_search_purposes_label() : m.filter_search_ledger_label()} onsubmit={(event) => { event.preventDefault(); change('q', query); }}>
-   <span class="pointer-events-none absolute left-2 top-2.5 text-muted-foreground"><SearchIcon size={16} /></span>
-   <Input type="search" id="list-search" name="q" aria-label={m.filter_search()} bind:value={query} maxlength={300} placeholder={purposes ? m.filter_search_purposes() : m.filter_search_ledger()} class="pl-8" />
+   <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"><SearchIcon size={16} strokeWidth={1.6} aria-hidden="true" /></span>
+   <Input type="search" id="list-search" name="q" aria-label={m.filter_search()} bind:value={query} maxlength={300} placeholder={purposes ? m.filter_search_purposes() : m.filter_search_ledger()} class="pl-9" />
   </form>
   <SegmentedFilter label={m.filter_status_label()} selected={selection.status || ''} options={statusOptions} />
   {#if purposes}<form method="GET" class="filter-kind"><input type="hidden" name="q" value={selection.q} />{#if selection.status}<input type="hidden" name="status" value={selection.status} />{/if}<label for="filter-kind">{m.filter_type()}</label><FormSelect id="filter-kind" name="kind" auto value={selection.kind ?? ''} items={[{ value: '', label: m.filter_type_all() }, { value: 'expense', label: m.filter_type_expense() }, { value: 'income', label: m.filter_type_income() }]} onchange={value => change('kind', value)} /><noscript><Button type="submit">{m.filter_apply()}</Button></noscript></form>{/if}
   <Popover.Root bind:open onOpenChange={value => { if (value) begin(); }}>
-   <Popover.Trigger>{#snippet child({ props })}<Button {...props} variant="outline" aria-label={popupCount ? m.filter_button_active({ count: popupCount }) : m.filter_button()}><Icon name="filter" size={16} />{m.filter_button()}{#if popupCount}<Badge variant="secondary">{popupCount}</Badge>{/if}</Button>{/snippet}</Popover.Trigger>
+   <Popover.Trigger>{#snippet child({ props })}<Button {...props} variant="outline" aria-label={popupCount ? m.filter_button_active({ count: popupCount }) : m.filter_button()}><Icon name="filter" size={16} />{m.filter_button()}{#if popupCount}<Badge variant="secondary" class="rounded-(--radius-badge) tabular-nums">{popupCount}</Badge>{/if}</Button>{/snippet}</Popover.Trigger>
    <Popover.Content align="end" collisionPadding={8} class="w-[min(420px,calc(100vw-24px))] max-h-[80vh] overflow-y-auto">
     {#if draft}<form class="flex flex-col gap-4" onsubmit={apply} use:validate>
      <h2>{m.filter_title()}</h2>
@@ -109,5 +109,5 @@
    </Popover.Content>
   </Popover.Root>
  </div>
- {#if chips.length}<div class="mt-2 flex flex-wrap items-center gap-2" aria-label={m.filter_active_label()}>{#each chips as chip (chip.label)}<Badge variant="secondary" class="h-9 gap-1 px-3 text-sm">{chip.label}<Button variant="ghost" size="icon-xs" type="button" class="inline-flex rounded-sm focus-visible:ring-2 focus-visible:ring-ring" aria-label={m.filter_chip_remove({ label: chip.label })} onclick={() => remove(chip)}><Icon name="close" size={12} /></Button></Badge>{/each}<Button variant="ghost" onclick={() => void navigate(page.url.pathname)}>{m.filter_clear_all()}</Button></div>{/if}
+ {#if chips.length}<div class="mt-2 flex flex-wrap items-center gap-2" aria-label={m.filter_active_label()}>{#each chips as chip (chip.label)}<Badge variant="secondary" class="h-7 gap-1 rounded-(--radius-control) px-2 text-xs font-medium">{chip.label}<Button variant="ghost" size="icon-xs" type="button" class="size-5 rounded-xs focus-visible:ring-2 focus-visible:ring-ring" aria-label={m.filter_chip_remove({ label: chip.label })} onclick={() => remove(chip)}><Icon name="close" size={12} /></Button></Badge>{/each}<Button variant="ghost" size="sm" onclick={() => void navigate(page.url.pathname)}>{m.filter_clear_all()}</Button></div>{/if}
 </div>

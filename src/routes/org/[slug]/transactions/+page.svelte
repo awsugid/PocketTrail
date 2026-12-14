@@ -54,7 +54,7 @@
 	{#if data.offsetNotice === 'ignored'}<Notice tone="success">{m.offset_notice_ignored()}</Notice>{/if}
 	{#if data.offsetNotice === 'restored'}<Notice tone="success">{m.offset_notice_restored()}</Notice>{/if}
 	<SummaryStrip title={m.ledger_summary()} items={cards} />
-	{#if data.summary.pocket && data.summary.pocket.balanceMinor !== null && data.summary.pocket.balanceReportedAt !== null}<p class="muted pocket-balance">{m.ledger_pocket_balance({ name: data.summary.pocket.name, date: fmtDate(new Date(Date.parse(data.summary.pocket.balanceReportedAt) + 7 * 3600000).toISOString().slice(0, 10)) })} <strong class="cell--num">{fmtMoney(data.summary.pocket.balanceMinor)}</strong></p>{/if}
+	{#if data.summary.pocket && data.summary.pocket.balanceMinor !== null && data.summary.pocket.balanceReportedAt !== null}<p class="muted pocket-balance">{m.ledger_pocket_balance({ name: data.summary.pocket.name, date: fmtDate(new Date(Date.parse(data.summary.pocket.balanceReportedAt) + 7 * 3600000).toISOString().slice(0, 10)) })} <strong class="tabular-nums font-semibold">{fmtMoney(data.summary.pocket.balanceMinor)}</strong></p>{/if}
 	<FilterBar selection={data.selection} options={{ ...data.filterOptions, projects: data.projectOptions }} counts={data.summary.counts} needsActionCount={data.summary.needsActionCount} />
 	{#if data.entries.length > 0}
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable table needs keyboard access.) -->

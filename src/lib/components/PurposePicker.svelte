@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { Check, ChevronsUpDown } from '@lucide/svelte';
+	import { ChevronsUpDown } from '@lucide/svelte';
 	import * as Popover from '#lib/components/ui/popover/index.ts';
 	import * as Command from '#lib/components/ui/command/index.ts';
 	import * as Select from '#lib/components/ui/select/index.ts';
@@ -116,9 +116,9 @@
 					class="h-auto min-h-9 w-full min-w-0 justify-between text-left font-normal">
 					<span class="flex min-w-0 items-center gap-2">
 						<span class="truncate" class:text-muted-foreground={!label}>{label || m.picker_placeholder()}</span>
-						{#if pendingName}<Badge variant="secondary" class="shrink-0">{m.picker_new_badge()}</Badge>{/if}
+						{#if pendingName}<Badge variant="secondary" class="shrink-0 rounded-(--radius-badge)">{m.picker_new_badge()}</Badge>{/if}
 					</span>
-					<ChevronsUpDown class="shrink-0 text-muted-foreground" aria-hidden="true" />
+					<ChevronsUpDown class="shrink-0 text-muted-foreground" strokeWidth={1.6} aria-hidden="true" />
 				</Button>
 			{/snippet}
 		</Popover.Trigger>
@@ -126,14 +126,14 @@
 			onOpenAutoFocus={(event) => { event.preventDefault(); (creating ? nameInput : searchInput)?.focus(); }}>
 			{#if creating}
 				<div class="flex flex-col gap-3 p-3">
-					<div class="flex flex-col gap-1.5">
+					<div class="flex flex-col gap-2">
 						<Label for="{id}-new">{m.picker_create_name()}</Label>
 						<Input id="{id}-new" bind:ref={nameInput} bind:value={newName} maxlength={300} autocomplete="off" aria-invalid={newError ? 'true' : undefined}
 							onkeydown={(event) => { if (event.key === 'Enter') { event.preventDefault(); confirmCreate(); } }} />
 						{#if newError}<p class="field-error" role="alert">{newError}</p>{/if}
 					</div>
 					{#if canAssignProject && projects.length > 0}
-						<div class="flex flex-col gap-1.5">
+						<div class="flex flex-col gap-2">
 							<Label for="{id}-new-project">{m.picker_create_project()}</Label>
 							<Select.Root
 								type="single"
@@ -170,7 +170,6 @@
 									<Command.Item value={String(purpose.id)} keywords={[purpose.name, purpose.projectName ?? '']} data-checked={checked}
 										aria-label={checked ? `${purpose.name}, ${m.picker_selected()}` : purpose.name} onSelect={() => choose(String(purpose.id))}>
 										<span class="min-w-0 flex-1 truncate">{purpose.name}</span>
-										{#if checked}<Check aria-hidden="true" />{/if}
 									</Command.Item>
 								{/each}
 							</Command.Group>
@@ -178,7 +177,7 @@
 					</Command.List>
 				</Command.Root>
 				{#if canCreate}
-					<div class="border-t p-1">
+					<div class="border-t p-2">
 						<Button type="button" variant="ghost" size="sm" class="w-full justify-start" onclick={startCreating}>{m.alloc_create_new()}</Button>
 					</div>
 				{/if}

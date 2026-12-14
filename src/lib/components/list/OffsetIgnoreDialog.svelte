@@ -113,13 +113,13 @@
 				<div class="field">
 					<Label for="offset-search" class="visually-hidden">{m.offset_search_placeholder()}</Label>
 					<div class="relative">
-						<span class="pointer-events-none absolute left-2.5 top-2.5 text-muted-foreground"><SearchIcon size={16} /></span>
+						<span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"><SearchIcon size={16} strokeWidth={1.6} aria-hidden="true" /></span>
 						<Input
 							id="offset-search"
 							type="search"
 							bind:value={query}
 							placeholder={m.offset_search_placeholder()}
-							class="pl-8"
+							class="pl-9"
 							data-offset-search
 						/>
 					</div>
@@ -183,7 +183,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px;
-		padding: 10px 12px;
+		padding: 8px 12px;
 		border: 1px solid var(--border);
 		border-radius: var(--radius-control);
 		background: var(--surface-2);
@@ -191,13 +191,12 @@
 	}
 	.offset-summary--balanced {
 		border-color: var(--success);
-		background: var(--success-bg);
 	}
-	.offset-summary__count { font-weight: 600; }
+	.offset-summary__count { font-weight: 500; font-variant-numeric: tabular-nums; }
 	.offset-list {
 		display: flex;
 		flex-direction: column;
-		max-height: 260px;
+		max-height: 256px;
 		overflow-y: auto;
 		border: 1px solid var(--border);
 		border-radius: var(--radius-control);
@@ -206,16 +205,17 @@
 	.offset-row {
 		display: flex;
 		align-items: center;
-		gap: 10px;
-		padding: 9px 12px;
+		gap: 12px;
+		padding: 8px 12px;
 		border-bottom: 1px solid var(--border);
 		cursor: pointer;
+		transition: background-color 140ms var(--ease);
 	}
 	.offset-row:last-child { border-bottom: 0; }
 	.offset-row:hover { background: var(--surface-2); }
 	.offset-row--selected { background: var(--surface-2); }
-	.offset-row__main { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
-	.offset-row__name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 500; }
+	.offset-row__main { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; }
+	.offset-row__name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 500; }
 	.offset-row__sub { color: var(--text-secondary); font-size: 12px; }
 	.offset-row__amount { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 	.offset-empty { padding: 16px; text-align: center; margin: 0; }
