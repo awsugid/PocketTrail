@@ -59,7 +59,7 @@
 		<div class="member-row__name-block">
 			<div class="member-row__name-line">
 				<strong>{member.name}</strong>
-				{#if isSelf}<span class="pill-you">{m.member_row_you()}</span>{/if}
+				{#if isSelf}<span class="badge badge--info">{m.member_row_you()}</span>{/if}
 				{#if !member.active}<span class="badge badge--muted">{m.member_row_revoked()}</span>{:else if member.invited}<span class="badge badge--muted">{m.member_row_invited()}</span>{/if}
 			</div>
 			<span class="member-row__email-mobile">{member.email}</span>
@@ -126,8 +126,8 @@
 		display: grid;
 		grid-template-columns: minmax(190px, 1.35fr) minmax(180px, 1fr) minmax(170px, 240px) 150px;
 		align-items: center;
-		gap: 10px 16px;
-		padding: 14px 16px;
+		gap: 8px 16px;
+		padding: 12px 16px;
 		border-top: 1px solid var(--border);
 	}
 
@@ -151,8 +151,8 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 34px;
-		height: 34px;
+		width: 36px;
+		height: 36px;
 		border-radius: 999px;
 		background: var(--neutral-bg);
 		color: var(--text);
@@ -171,25 +171,13 @@
 		display: flex;
 		align-items: center;
 		flex-wrap: wrap;
-		gap: 6px;
+		gap: 8px;
 	}
 
 	.member-row__name-line strong {
 		font-weight: 600;
 		color: var(--text);
 		overflow-wrap: anywhere;
-	}
-
-	.pill-you {
-		display: inline-flex;
-		align-items: center;
-		padding: 1px 8px;
-		border-radius: 999px;
-		background: var(--info-bg);
-		color: var(--info-text);
-		font-size: 12px;
-		font-weight: 600;
-		line-height: 1.4;
 	}
 
 	.member-row__email-desktop {
@@ -224,7 +212,7 @@
 	.role-form__actions {
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
+		gap: 8px;
 	}
 
 	.member-row__action {
@@ -245,7 +233,7 @@
 			grid-template-areas:
 				'identity action'
 				'role role';
-			gap: 12px 10px;
+			gap: 12px 8px;
 			padding: 16px;
 		}
 
@@ -266,7 +254,7 @@
 
 		.member-row__email-mobile {
 			display: block;
-			margin-top: 2px;
+			margin-top: 4px;
 		}
 
 		.member-row__role {

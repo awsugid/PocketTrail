@@ -49,7 +49,7 @@
 				{ key: 'roles', label: m.settings_nav_roles(), href: `/org/${slug}/settings/roles`, icon: 'shield', show: can.roles },
 				{ key: 'notifications', label: m.settings_nav_notifications(), href: `/org/${slug}/settings/notifications`, icon: 'bell', show: can.notifications },
 				{ key: 'email-history', label: m.settings_nav_email_history(), href: `/org/${slug}/settings/email-history`, icon: 'mail', show: can.emailHistory ?? false },
-				{ key: 'ticketing', label: m.settings_nav_ticketing(), href: `/org/${slug}/settings/ticketing`, icon: 'plug', show: can.projects ?? false },
+				{ key: 'ticketing', label: m.settings_nav_ticketing(), href: `/org/${slug}/settings/ticketing`, icon: 'ticket', show: can.projects ?? false },
 				{ key: 'ai-clients', label: m.settings_nav_ai_clients(), href: `/org/${slug}/settings/ai-clients`, icon: 'plug', show: can.aiClients ?? false }
 			] satisfies Array<{ key: SettingsSection; label: string; href: string; icon: SettingsIconName; show: boolean }>
 		).filter((item) => item.show)
@@ -142,32 +142,36 @@
 		.settings-mobile-nav {
 			display: flex;
 			align-items: center;
-			gap: 10px;
-			margin-bottom: 14px;
+			gap: 8px;
+			margin-bottom: 12px;
 		}
 
 		.settings-back {
 			display: inline-flex;
 			align-items: center;
 			justify-content: center;
-			gap: 6px;
+			gap: 8px;
 			min-height: 44px;
-			padding: 0 14px;
+			padding: 0 12px;
 			border: 1px solid var(--border);
-			border-radius: 8px;
+			border-radius: var(--radius-control);
 			background: var(--surface);
 			color: var(--text);
 			font-size: 14px;
-			font-weight: 600;
+			font-weight: 500;
 			text-decoration: none;
 			white-space: nowrap;
 			flex: none;
-			transition: background-color 120ms, border-color 120ms;
+			transition: background-color 140ms var(--ease), border-color 140ms var(--ease), transform 140ms var(--ease);
 		}
 
 		.settings-back:hover {
 			background: var(--surface-2);
 			border-color: var(--control-edge);
+		}
+
+		.settings-back:active {
+			transform: scale(0.98);
 		}
 
 		.settings-picker {
@@ -181,11 +185,12 @@
 			height: 44px;
 			padding: 0 12px;
 			border-color: var(--control-edge);
-			border-radius: 8px;
+			border-radius: var(--radius-control);
 			background: var(--surface);
 			color: var(--text);
 			font-size: 14px;
 			font-weight: 500;
+			transition: background-color 140ms var(--ease), border-color 140ms var(--ease);
 		}
 
 		.settings-tabs--desktop-only {

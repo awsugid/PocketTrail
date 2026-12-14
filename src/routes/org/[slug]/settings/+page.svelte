@@ -30,7 +30,7 @@
 			: m.settings_hub_roles_detail_none()
 	);
 
-	type PillTone = 'neutral' | 'approved' | 'needs' | 'review' | 'info' | 'muted' | 'danger';
+	type BadgeTone = 'approved' | 'needs' | 'review' | 'info' | 'muted' | 'danger';
 
 	interface IndexRow {
 		key: string;
@@ -38,7 +38,8 @@
 		title: string;
 		detail: string;
 		icon: SettingsIconName;
-		pills: Array<{ text: string; tone: PillTone }>;
+		badges: Array<{ text: string; tone: BadgeTone }>;
+		count?: string;
 	}
 
 	const rows = $derived<IndexRow[]>(
@@ -50,7 +51,7 @@
 					title: m.settings_nav_organization(),
 					detail: m.settings_hub_org_detail(),
 					icon: 'org',
-					pills: [data.shell.org.logoUrl ? { text: m.settings_hub_pill_logo_set(), tone: 'approved' as const } : { text: m.settings_hub_pill_no_logo(), tone: 'muted' as const }],
+					badges: [data.shell.org.logoUrl ? { text: m.settings_hub_pill_logo_set(), tone: 'approved' as const } : { text: m.settings_hub_pill_no_logo(), tone: 'muted' as const }],
 					show: s.can.organization
 				},
 				{
@@ -59,10 +60,8 @@
 					title: m.settings_nav_pockets(),
 					detail: m.settings_hub_pockets_detail(),
 					icon: 'pocket',
-					pills: [
-						...(noOwner > 0 ? [{ text: m.settings_hub_pill_without_owner({ count: noOwner }), tone: 'needs' as const }] : []),
-						{ text: s.pockets.length === 1 ? m.settings_hub_pill_pockets_one({ count: 1 }) : m.settings_hub_pill_pockets_other({ count: s.pockets.length }), tone: 'neutral' as const }
-					],
+					badges: noOwner > 0 ? [{ text: m.settings_hub_pill_without_owner({ count: noOwner }), tone: 'needs' as const }] : [],
+					count: s.pockets.length === 1 ? m.settings_hub_pill_pockets_one({ count: 1 }) : m.settings_hub_pill_pockets_other({ count: s.pockets.length }),
 					show: true
 				},
 				{
@@ -71,7 +70,8 @@
 					title: m.settings_nav_routing(),
 					detail: m.settings_hub_routing_detail({ role: incomeRole ?? m.settings_hub_routing_owners() }),
 					icon: 'routing',
-					pills: [{ text: s.mappings.length === 1 ? m.settings_hub_pill_rules_one({ count: 1 }) : m.settings_hub_pill_rules_other({ count: s.mappings.length }), tone: 'neutral' as const }],
+					badges: [],
+					count: s.mappings.length === 1 ? m.settings_hub_pill_rules_one({ count: 1 }) : m.settings_hub_pill_rules_other({ count: s.mappings.length }),
 					show: s.can.mappings || s.can.roles
 				},
 				{
@@ -80,10 +80,8 @@
 					title: m.settings_nav_people(),
 					detail: m.settings_hub_people_detail(),
 					icon: 'people',
-					pills: [
-						...(s.invitations.length > 0 ? [{ text: m.settings_hub_pill_invited({ count: s.invitations.length }), tone: 'review' as const }] : []),
-						{ text: m.settings_hub_pill_active({ count: activeMembers }), tone: 'approved' as const }
-					],
+					badges: s.invitations.length > 0 ? [{ text: m.settings_hub_pill_invited({ count: s.invitations.length }), tone: 'review' as const }] : [],
+					count: m.settings_hub_pill_active({ count: activeMembers }),
 					show: s.can.members
 				},
 				{
@@ -92,7 +90,8 @@
 					title: m.settings_nav_roles(),
 					detail: roleSummary,
 					icon: 'shield',
-					pills: [{ text: s.roles.length === 1 ? m.settings_hub_pill_roles_one({ count: 1 }) : m.settings_hub_pill_roles_other({ count: s.roles.length }), tone: 'neutral' as const }],
+					badges: [],
+					count: s.roles.length === 1 ? m.settings_hub_pill_roles_one({ count: 1 }) : m.settings_hub_pill_roles_other({ count: s.roles.length }),
 					show: s.can.roles
 				},
 				{
@@ -101,7 +100,7 @@
 					title: m.settings_nav_notifications(),
 					detail: m.settings_hub_notifications_detail(),
 					icon: 'bell',
-					pills: [
+					badges: [
 						s.notifications.enabled
 							? { text: m.settings_hub_pill_on(), tone: 'approved' as const }
 							: { text: m.settings_hub_pill_off(), tone: 'muted' as const }
@@ -114,13 +113,8 @@
 					title: m.settings_nav_email_history(),
 					detail: m.settings_hub_email_history_detail(),
 					icon: 'mail',
-					pills: [
-						...(data.emailCounts.failed > 0 ? [{ text: m.settings_hub_pill_failed({ count: data.emailCounts.failed }), tone: 'danger' as const }] : []),
-						{
-							text: m.settings_hub_pill_sent({ count: data.emailCounts.sent }),
-							tone: data.emailCounts.sent > 0 ? ('info' as const) : ('muted' as const)
-						}
-					],
+					badges: data.emailCounts.failed > 0 ? [{ text: m.settings_hub_pill_failed({ count: data.emailCounts.failed }), tone: 'danger' as const }] : [],
+					count: m.settings_hub_pill_sent({ count: data.emailCounts.sent }),
 					show: s.can.emailHistory
 				},
 				{
@@ -128,8 +122,8 @@
 					href: `${base}/ticketing`,
 					title: m.settings_nav_ticketing(),
 					detail: m.ticketing_subtitle(),
-					icon: 'plug',
-					pills: [
+					icon: 'ticket',
+					badges: [
 						data.ticketingConnected
 							? { text: m.settings_hub_pill_ticketing_connected(), tone: 'approved' as const }
 							: { text: m.settings_hub_pill_ticketing_disconnected(), tone: 'muted' as const }
@@ -142,7 +136,7 @@
 					title: m.settings_nav_ai_clients(),
 					detail: m.aiclients_subtitle(),
 					icon: 'plug',
-					pills: [
+					badges: [
 						data.aiClientsCount > 0
 							? { text: m.settings_hub_pill_connected({ count: data.aiClientsCount }), tone: 'approved' as const }
 							: { text: m.settings_hub_pill_mcp_ready(), tone: 'info' as const }
@@ -203,12 +197,17 @@
 								<strong>{row.title}</strong>
 								<span class="rows__sub">{row.detail}</span>
 							</span>
-							<span class="settings-index__meta">
-								{#each row.pills as pill (pill.text)}
-									<span class="status-pill status-pill--{pill.tone}">{pill.text}</span>
-								{/each}
-								<Icon name="chevron" size={16} class="tail" />
-							</span>
+							{#if row.badges.length > 0 || row.count}
+								<span class="settings-index__meta">
+									{#each row.badges as badge (badge.text)}
+										<span class="status-badge status-badge--{badge.tone}">{badge.text}</span>
+									{/each}
+									{#if row.count}
+										<span class="settings-index__count">{row.count}</span>
+									{/if}
+								</span>
+							{/if}
+							<Icon name="chevron" size={16} class="tail settings-index__chevron" />
 						</a>
 					</li>
 				{/each}
@@ -220,8 +219,12 @@
 				<OrgAvatar name={data.shell.org.name} logoUrl={data.shell.org.logoUrl} size={36} />
 				<div class="rows__main">
 					<strong>{data.shell.org.name}</strong>
-					<span class="rows__sub">
-						{m.settings_hub_workspace_details()}{#if data.shell.org.synthetic} · {m.settings_hub_workspace_synthetic()}{/if}
+					<span class="rows__sub workspace-card__meta">
+						<span>{m.settings_hub_workspace_details()}</span>
+						{#if data.shell.org.synthetic}
+							<span class="workspace-card__dot" aria-hidden="true">·</span>
+							<span>{m.settings_hub_workspace_synthetic()}</span>
+						{/if}
 					</span>
 				</div>
 			</div>
@@ -240,7 +243,7 @@
 									<strong>{event.actionLabel}</strong>
 									<span class="rows__sub">{event.actorName ?? m.settings_hub_audit_unknown()} · {event.targetLabel} · {event.outcomeLabel}</span>
 								</div>
-								<span class="count">{event.createdAtLabel}</span>
+								<span class="count mono">{event.createdAtLabel}</span>
 							</li>
 						{/each}
 					</ul>
@@ -265,7 +268,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 10px;
+		gap: 12px;
 	}
 
 	.ai-callout__text {
@@ -275,15 +278,15 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 4px 6px;
+		gap: 4px 8px;
 	}
 
 	.ai-callout__sep {
-		opacity: 0.7;
+		color: var(--text-secondary);
 	}
 
 	.ai-callout__link {
-		font-weight: 600;
+		font-weight: 500;
 		text-decoration: underline;
 		text-underline-offset: 2px;
 	}
@@ -295,7 +298,8 @@
 
 	.settings-index__link {
 		min-height: 64px;
-		padding: 14px 16px;
+		padding: 12px 16px;
+		gap: 12px;
 	}
 
 	.settings-index__icon {
@@ -304,9 +308,9 @@
 		justify-content: center;
 		width: 36px;
 		height: 36px;
-		border-radius: 8px;
+		border-radius: var(--radius-control);
 		background: var(--surface-2);
-		color: var(--text);
+		color: var(--text-secondary);
 		flex: none;
 	}
 
@@ -318,49 +322,61 @@
 		flex: none;
 	}
 
-	.status-pill {
-		display: inline-flex;
-		align-items: center;
-		padding: 3px 10px;
-		border-radius: 999px;
+	.settings-index__link :global(.settings-index__chevron) {
+		flex: none;
+	}
+
+	.settings-index__meta + :global(.settings-index__chevron) {
+		margin-left: 0;
+	}
+
+	.settings-index__count {
+		color: var(--text-secondary);
 		font-size: 12px;
-		font-weight: 600;
+		font-weight: 400;
 		line-height: 1.3;
 		white-space: nowrap;
 		font-variant-numeric: tabular-nums;
 	}
 
-	.status-pill--neutral {
+	.status-badge {
+		display: inline-flex;
+		align-items: center;
+		padding: 2px 8px;
+		border-radius: var(--radius-badge);
+		font-size: 12px;
+		font-weight: 500;
+		line-height: 1.4;
+		white-space: nowrap;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.status-badge--muted {
 		background: var(--neutral-bg);
 		color: var(--text-secondary);
 	}
 
-	.status-pill--muted {
-		background: var(--neutral-bg);
-		color: var(--text-secondary);
-	}
-
-	.status-pill--approved {
+	.status-badge--approved {
 		background: var(--success-bg);
 		color: var(--success);
 	}
 
-	.status-pill--needs {
+	.status-badge--needs {
 		background: var(--attention-bg);
 		color: var(--attention-text);
 	}
 
-	.status-pill--review {
+	.status-badge--review {
 		background: var(--warning-bg);
 		color: var(--warning-text);
 	}
 
-	.status-pill--info {
+	.status-badge--info {
 		background: var(--info-bg);
 		color: var(--info-text);
 	}
 
-	.status-pill--danger {
+	.status-badge--danger {
 		background: var(--danger-bg);
 		color: var(--danger);
 	}
@@ -369,17 +385,62 @@
 		display: flex;
 		align-items: center;
 		gap: 12px;
-		padding: 14px 16px;
+		padding: 12px 16px;
+	}
+
+	.workspace-card__meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 2px 8px;
 	}
 
 	@media (max-width: 640px) {
+		.ai-callout__sep {
+			display: none;
+		}
+
+		.ai-callout__link {
+			flex-basis: 100%;
+		}
+
 		.settings-index__link {
-			padding: 12px 14px;
-			gap: 10px;
+			display: grid;
+			grid-template-columns: 36px minmax(0, 1fr) auto;
+			grid-template-areas:
+				'icon main chevron'
+				'icon meta chevron';
+			align-items: center;
+			gap: 8px 12px;
+			min-height: 0;
+			padding: 12px 16px;
+		}
+
+		.settings-index__icon {
+			grid-area: icon;
+			align-self: start;
+		}
+
+		.settings-index__link .rows__main {
+			grid-area: main;
 		}
 
 		.settings-index__meta {
-			gap: 6px;
+			grid-area: meta;
+			margin-left: 0;
+			flex-wrap: wrap;
+			gap: 4px 8px;
+		}
+
+		.settings-index__link :global(.settings-index__chevron) {
+			grid-area: chevron;
+			grid-row: 1 / -1;
+			align-self: center;
+			margin-left: 0;
+		}
+
+		.workspace-card__dot {
+			display: none;
 		}
 	}
 </style>
