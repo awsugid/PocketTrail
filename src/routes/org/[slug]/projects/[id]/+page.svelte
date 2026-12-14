@@ -134,7 +134,7 @@
 				<div class="table-scroll" tabindex="0" role="region" aria-label={m.projects_breakdown_heading()}>
 					<table class="ledger list-table stack" use:stack data-breakdown-table>
 						<thead><tr>
-							<th scope="col">{m.projects_col_purpose()}</th><th scope="col">{m.projects_col_kind()}</th>{#if hasExpected}<th scope="col" class="cell--num">{m.projects_col_expected()}</th>{/if}<th scope="col" class="cell--num">{m.projects_col_recorded()}</th>{#if hasExpected}<th scope="col" class="cell--num">{m.projects_col_difference()}</th>{/if}
+							<th scope="col">{m.projects_col_purpose()}</th>{#if hasExpected}<th scope="col" class="cell--num">{m.projects_col_expected()}</th>{/if}<th scope="col" class="cell--num">{m.projects_col_recorded()}</th>{#if hasExpected}<th scope="col" class="cell--num">{m.projects_col_difference()}</th>{/if}
 							{#if project.can.manage}<th scope="col"><span class="visually-hidden">{m.projects_col_actions()}</span></th>{/if}
 						</tr></thead>
 						<tbody>
@@ -143,7 +143,6 @@
 								{@const mismatched = line.differenceMinor !== null && line.differenceMinor !== 0 && line.recordedMinor !== 0}
 								<tr>
 									<td data-label={m.projects_col_purpose()} class="row-identity"><a href="/org/{slug}/purposes/{line.purposeId}">{line.name}</a></td>
-									<td data-label={m.projects_col_kind()}>{line.kind === 'income' ? m.projects_kind_income() : m.projects_kind_expense()}</td>
 									{#if hasExpected}<td data-label={m.projects_col_expected()} class="cell--num {line.expectedMinor === null ? '' : kindClass(line.kind, line.expectedMinor)}" data-expected>{line.expectedMinor === null ? '—' : fmtSignedKind(line.kind, line.expectedMinor)}</td>{/if}
 									<td data-label={m.projects_col_recorded()} class="cell--num {kindClass(line.kind, line.recordedMinor)}">{fmtSignedKind(line.kind, line.recordedMinor)}</td>
 									{#if hasExpected}

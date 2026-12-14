@@ -108,7 +108,19 @@
 {/snippet}
 
 <section class="panel" aria-labelledby="ticketing-heading" data-ticketing-panel>
-	<div class="panel__head"><Icon name="receipt" size={16} /><h2 id="ticketing-heading">{m.projects_ticketing_heading()}</h2></div>
+	<div class="panel__head">
+		<Icon name="receipt" size={16} />
+		<h2 id="ticketing-heading">{m.projects_ticketing_heading()}</h2>
+		{#if mode === 'summary'}
+			<div class="tix-head-actions">
+				<Button type="button" variant="ghost" size="sm" onclick={() => void goto('?change=1', { replace: true, reset: false })} data-change-event>{m.projects_tix_change_event()}</Button>
+				<form method="POST" action="?/sync" use:submit>
+					<input type="hidden" name="csrf_token" value={csrfToken} />
+					<Button type="submit" variant="default" size="sm" disabled={project.pretixCheckinListId === null}><Icon name="refresh" size={14} />{m.projects_ticketing_sync()}</Button>
+				</form>
+			</div>
+		{/if}
+	</div>
 	<div class="panel__body stack">
 		{#if syncNotice}<Notice tone="success">{m.projects_ticketing_synced_notice({ paid: syncNotice.paid, outs: syncNotice.outs })}</Notice>{/if}
 		{#if syncWarning}<Notice tone="warning"><span data-auto-sync-warning>{m.projects_ticketing_auto_sync_warning({ reason: pretixErrorText(syncWarning) ?? m.projects_ticketing_auto_sync_failed_reason() })}</span></Notice>{/if}
@@ -128,20 +140,23 @@
 			</div>
 
 		{:else if mode === 'summary'}
-			<div class="tix-head">
-				<div>
+			<div class="tix-meta">
+				<div class="tix-title-row">
 					<strong data-event-name>{event?.name ?? project.pretixEventSlug}</strong>
 					{#if event && !event.live}<span class="badge badge--muted">{m.projects_event_draft()}</span>{/if}
-					{#if event || project.startDate || project.endDate}
-						<p class="hint">{event ? datesLabel(event.startDate, event.endDate) : datesLabel(project.startDate, project.endDate)}{#if datesDiffer} · <span data-dates-differ>{m.projects_tix_dates_differ()}</span>{/if}</p>
-					{/if}
 				</div>
-				<Button type="button" variant="ghost" size="sm" onclick={() => void goto('?change=1', { replace: true, reset: false })} data-change-event>{m.projects_tix_change_event()}</Button>
+				<p class="hint tix-meta-line">
+					{#if event || project.startDate || project.endDate}
+						<span>{event ? datesLabel(event.startDate, event.endDate) : datesLabel(project.startDate, project.endDate)}{#if datesDiffer} · <span data-dates-differ>{m.projects_tix_dates_differ()}</span>{/if}</span>
+					{/if}
+					{#if project.pretixCheckinListId !== null}
+						<span data-checkin-list>{m.projects_ticketing_checkin_list()}: <strong>{listName}</strong></span>
+					{/if}
+					<span data-synced-at>{project.syncedAt ? m.projects_ticketing_last_synced({ at: fmtMoment(project.syncedAt) }) : m.projects_ticketing_never_synced()}</span>
+				</p>
 			</div>
 			{#if ticketing.eventsFailure}<Notice tone="warning">{m.projects_events_failed()} {pickError}</Notice>{/if}
-			{#if project.pretixCheckinListId !== null}
-				<p class="hint" data-checkin-list>{m.projects_ticketing_checkin_list()}: <strong>{listName}</strong></p>
-			{:else}
+			{#if project.pretixCheckinListId === null}
 				<form method="POST" action="?/linkEvent" class="form form--inline" use:submit>
 					<input type="hidden" name="csrf_token" value={csrfToken} />
 					<input type="hidden" name="event_slug" value={project.pretixEventSlug} />
@@ -155,16 +170,9 @@
 					</div>
 					{#if ticketing.checkinLists.length > 0}<Button type="submit" variant="outline">{m.projects_tix_list_save()}</Button>{/if}
 				</form>
+				<p class="hint">{m.projects_tix_need_list()}</p>
 			{/if}
 			{@render statGrid()}
-			<div class="form-actions">
-				<form method="POST" action="?/sync" class="max-sm:w-full" use:submit>
-					<input type="hidden" name="csrf_token" value={csrfToken} />
-					<Button type="submit" variant="default" class="min-w-44 max-sm:w-full" disabled={project.pretixCheckinListId === null}><Icon name="refresh" size={16} />{m.projects_ticketing_sync()}</Button>
-				</form>
-				<p class="hint" data-synced-at>{project.syncedAt ? m.projects_ticketing_last_synced({ at: fmtMoment(project.syncedAt) }) : m.projects_ticketing_never_synced()}</p>
-			</div>
-			{#if project.pretixCheckinListId === null}<p class="hint">{m.projects_tix_need_list()}</p>{/if}
 
 		{:else if mode === 'pick'}
 			{#if !ticketing.connected}
@@ -237,8 +245,10 @@
 </section>
 
 <style>
-	.tix-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-	.tix-head p { margin-top: 2px; }
+	.tix-head-actions { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+	.tix-meta { display: flex; flex-direction: column; gap: 2px; }
+	.tix-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+	.tix-meta-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0; }
 	.tix-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap: 10px; margin: 0; }
 	.tix-stats > div { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-2); min-width: 0; }
 	.tix-stats dt { margin: 0; color: var(--text-secondary); font-size: 12px; }
@@ -247,5 +257,4 @@
 	.tix-stats > div[data-tone='out'] dd { color: var(--danger); }
 	.tix-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
 	.form-actions { align-items: center; }
-	.form-actions .hint { margin: 0; }
 </style>

@@ -8,7 +8,7 @@ import {
 } from '#lib/server/projects.ts';
 import { parseRupiah } from '#lib/fmt.ts';
 import { purposesWithoutProject } from '#lib/server/projects/links.ts';
-import { projectFailure, softFail } from '#lib/server/projects/web.ts';
+import { pageProjectFailure, projectFailure, softFail } from '#lib/server/projects/web.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -152,7 +152,7 @@ export const actions: Actions = {
 			const r = await syncProjectFromPretix(ctx, {}, id);
 			redirect(303, `/org/${ctx.org.slug}/projects/${id}?synced=1&paid=${r.paidTicketCount}&outs=${r.checkOutCount}`);
 		} catch (cause) {
-			if (isHttpError(cause) && (cause.status === 400 || cause.status === 502)) return projectFailure(cause.status, cause.body.message, cause.body.pretixKind ?? null);
+			if (isHttpError(cause) && (cause.status === 400 || cause.status === 502)) return pageProjectFailure(cause.status, cause.body.message, cause.body.pretixKind ?? null);
 			throw cause;
 		}
 	},

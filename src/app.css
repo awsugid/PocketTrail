@@ -1138,7 +1138,7 @@ a.lockup:hover .lockup__word {
 	min-width: 0;
 }
 
-.panel__head .icon {
+.panel__head > .icon {
 	color: var(--text-secondary);
 }
 
