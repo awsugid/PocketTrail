@@ -71,7 +71,13 @@ describe('durable invitation SMTP delivery', () => {
 	it('leaves local delivery disabled and does not open a socket', async () => {
 		expect((await deliverMail({ EMAIL_DELIVERY_ENABLED: 'false' }, database.db, args)).disabled).toBe(true);
 		expect(sendSmtp).not.toHaveBeenCalled();
-		expect(row()).toMatchObject({ status: 'pending', attempts: 0 });
+		const mailRow = row() as { status: string; error: string | null; attempts: number };
+		expect(mailRow).toMatchObject({
+			status: 'pending',
+			attempts: 0,
+			error: 'Email delivery is disabled in this environment.'
+		});
+		expect(mailRow.error).not.toContain('EMAIL_DELIVERY_ENABLED');
 	});
 
 	it('records invalid configuration without leaking a credential', async () => {

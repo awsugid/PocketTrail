@@ -53,6 +53,7 @@ const ROUTES: Array<[string, string]> = [
 	['/platform/role-templates', '/platform/role-templates'],
 	['/invitations/accept', '/invitations/accept'],
 	['/org/acme/transactions', '/org/:org/transactions'],
+	['/org/acme/transactions/new', '/org/:org/transactions/new'],
 	['/org/acme/transactions/5', '/org/:org/transactions/5'],
 	['/org/acme/transactions/5/details', '/org/:org/transactions/5/details'],
 	['/org/acme/transactions/5/submit', '/org/:org/transactions/5/submit'],
@@ -71,20 +72,34 @@ const ROUTES: Array<[string, string]> = [
 	['/org/acme/inventory/locations', '/org/:org/inventory/locations'],
 	['/org/acme/inventory/stock', '/org/:org/inventory/stock'],
 	['/org/acme/inventory/items/3', '/org/:org/inventory/items/3'],
+	['/org/acme/inventory/3', '/org/:org/inventory/3'],
+	['/org/acme/projects', '/org/:org/projects'],
+	['/org/acme/projects/12', '/org/:org/projects/12'],
+	['/org/acme/purposes', '/org/:org/purposes'],
+	['/org/acme/purposes/8', '/org/:org/purposes/8'],
+	['/org/acme/reimburse', '/org/:org/reimburse'],
+	['/org/acme/actions', '/org/:org/actions'],
+	['/org/acme/actions/4', '/org/:org/actions/4'],
+	['/org/acme/approval', '/org/:org/approval'],
 	['/org/acme/settings', '/org/:org/settings'],
 	['/org/acme/settings/mappings', '/org/:org/settings/mappings'],
+	['/org/acme/settings/routing', '/org/:org/settings/routing'],
 	['/org/acme/settings/pockets', '/org/:org/settings/pockets'],
 	['/org/acme/settings/pockets/3/owner', '/org/:org/settings/pockets/3/owner'],
 	['/org/acme/settings/income-role', '/org/:org/settings/income-role'],
 	['/org/acme/settings/members', '/org/:org/settings/members'],
+	['/org/acme/settings/people', '/org/:org/settings/people'],
 	['/org/acme/settings/members/3/role', '/org/:org/settings/members/3/role'],
 	['/org/acme/settings/members/3/remove', '/org/:org/settings/members/3/remove'],
 	['/org/acme/settings/members/3/restore', '/org/:org/settings/members/3/restore'],
 	['/org/acme/settings/roles', '/org/:org/settings/roles'],
 	['/org/acme/settings/roles/4', '/org/:org/settings/roles/4'],
 	['/org/acme/settings/notifications', '/org/:org/settings/notifications'],
+	['/org/acme/settings/email-history', '/org/:org/settings/email-history'],
 	['/org/acme/settings/role-templates', '/org/:org/settings/role-templates'],
 	['/org/acme/settings/invitations', '/org/:org/settings/invitations'],
+	['/org/acme/settings/ticketing', '/org/:org/settings/ticketing'],
+	['/org/acme/settings/ai-clients', '/org/:org/settings/ai-clients'],
 	['/org/acme/settings/invitations/abc123/revoke', '/org/:org/settings/invitations/:invitation/revoke'],
 	['/org/acme/settings/invitations/abc123/resend', '/org/:org/settings/invitations/:invitation/resend'],
 	['/org/acme/settings/mappings/6/delete', '/org/:org/settings/mappings/6/delete'],
@@ -180,7 +195,11 @@ describe('classify', () => {
 		expect(successOwned('/org/acme/imports')).toBe(true);
 		expect(successOwned('/org/acme/imports/9/confirm')).toBe(true);
 		expect(successOwned('/org/acme/inventory/stock')).toBe(true);
+		expect(successOwned('/org/acme/projects')).toBe(true);
+		expect(successOwned('/org/acme/projects/5')).toBe(true);
+		expect(successOwned('/org/acme/purposes')).toBe(false);
 		expect(successOwned('/org/acme/settings/members')).toBe(true);
+		expect(successOwned('/org/acme/settings/ticketing')).toBe(true);
 		expect(successOwned('/invitations/accept')).toBe(true);
 		expect(successOwned('/platform/users/admin')).toBe(true);
 		expect(successOwned('/platform/role-templates')).toBe(true);
@@ -202,8 +221,46 @@ describe('labels', () => {
 		expect(targetLabel('membership:bob')).toBe('Member @bob');
 		expect(outcomeLabel('attempt')).toBe('Attempted');
 		expect(actionLabel('transaction.notifications_suppressed')).toBe('Transaction notifications suppressed');
+		expect(actionLabel('transaction.allocations_updated')).toBe('Purpose allocations saved');
+		expect(actionLabel('transaction.income_notes_updated')).toBe('Income notes saved');
+		expect(actionLabel('transaction.approved_through_claims')).toBe('Approved through reimbursement claims');
 		expect(actionLabel('member.removed')).toBe('Member removed');
+		expect(actionLabel('project.created')).toBe('Project created');
+		expect(actionLabel('project.updated')).toBe('Project updated');
+		expect(actionLabel('project.deleted')).toBe('Project deleted');
+		expect(actionLabel('project.purpose_moved')).toBe('Project purpose updated');
+		expect(actionLabel('project.purpose_added')).toBe('Purpose added to project');
+		expect(actionLabel('project.purpose_removed')).toBe('Purpose removed from project');
+		expect(actionLabel('project.ticket_synced')).toBe('Tickets synced from Pretix');
+		expect(actionLabel('project.ticket_figures_set')).toBe('Ticket figures updated');
+		expect(actionLabel('purpose.created')).toBe('Purpose created');
+		expect(actionLabel('ticketing.saved')).toBe('Ticketing connection saved');
+		expect(actionLabel('ticketing.updated')).toBe('Ticketing connection updated');
+		expect(actionLabel('ticketing.token_set')).toBe('Ticketing token saved');
+		expect(actionLabel('ticketing.removed')).toBe('Ticketing connection removed');
 		expect(actionLabel('custom.code')).toBe('custom.code');
+	});
+
+	it('preserves spaces inside entity names and formats project/purpose/settings targets', () => {
+		expect(targetLabel('project:AWS User Group Jakarta Workshop')).toBe('Project AWS User Group Jakarta Workshop');
+		expect(targetLabel('project:12')).toBe('Project #12');
+		expect(targetLabel('purpose:8')).toBe('Purpose #8');
+		expect(targetLabel('pocket:DEMO savings pocket')).toBe('Pocket DEMO savings pocket');
+		expect(targetLabel('role:Synthetic reviewer')).toBe('Role Synthetic reviewer');
+		expect(targetLabel('organizer:aws-ug-jkt')).toBe('Organizer aws-ug-jkt');
+		expect(targetLabel('org:1')).toBe('Organization #1');
+		expect(targetLabel('claim:42')).toBe('Claim #42');
+		expect(targetLabel('item:T-Shirt:Large location:Main Hall delta:-2')).toBe('Item T-Shirt · Large · Location Main Hall · change -2');
+		expect(targetLabel('/org/:org/projects')).toBe('Projects');
+		expect(targetLabel('/org/:org/projects/12')).toBe('Project #12');
+		expect(targetLabel('/org/:org/purposes')).toBe('Purposes');
+		expect(targetLabel('/org/:org/purposes/8')).toBe('Purpose #8');
+		expect(targetLabel('/org/:org/reimburse')).toBe('Reimbursements');
+		expect(targetLabel('/org/:org/settings/ticketing')).toBe('Ticketing');
+		expect(targetLabel('/org/:org/settings/ai-clients')).toBe('AI clients');
+		expect(targetLabel('/org/:org/settings/email-history')).toBe('Email history');
+		expect(targetLabel('/org/:org/settings/people')).toBe('People');
+		expect(targetLabel('/org/:org/settings/routing')).toBe('Routing');
 	});
 });
 
