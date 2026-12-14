@@ -114,6 +114,7 @@ export interface TxnRow {
 	suppressed_by_membership_id: number | null;
 	suppressed_reason: string;
 	suppressed_at: number | null;
+	offset_group_id: number | null;
 	import_batch_id: number | null;
 	comment_cursor: number;
 	created_at: number;

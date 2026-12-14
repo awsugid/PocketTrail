@@ -204,7 +204,7 @@ export async function digestItems(db: D1Database, orgId: number, txnIds: readonl
 		`SELECT t.id,t.txn_date,t.counterparty,t.amount_minor,t.status,t.evidence_unavailable_reason,
 		  (SELECT COUNT(*) FROM documents d WHERE d.transaction_id=t.id AND d.kind='evidence' AND d.superseded=0) AS evidence_count,
 		  EXISTS(SELECT 1 FROM allocations a WHERE a.transaction_id=t.id) AS allocated
-		 FROM transactions t WHERE t.org_id=?1 AND t.suppressed=0 AND t.id IN (SELECT value FROM json_each(?2))`,
+		 FROM transactions t WHERE t.org_id=?1 AND t.suppressed=0 AND t.offset_group_id IS NULL AND t.id IN (SELECT value FROM json_each(?2))`,
 		[orgId, JSON.stringify(txnIds)]
 	);
 	for (const row of rows) {
@@ -234,7 +234,7 @@ WHERE n.org_id=?1 AND o.notifications_enabled=1 AND n.cancelled_at IS NULL AND n
   AND (n.last_error IS NULL OR substr(n.last_error,1,${LEASE_PREFIX.length})<>'${LEASE_PREFIX}' OR CAST(substr(n.last_error,${LEASE_PREFIX.length + 1}) AS INTEGER)<?4)
   AND ${notOptedOutSql('m.user_id', 'n.kind')}
   AND (n.purpose_id IS NULL OR (pu.id IS NOT NULL AND pu.suppressed=0))
-  AND (n.transaction_id IS NULL OR (t.id IS NOT NULL AND t.suppressed=0 AND (n.kind='mention' OR o.notification_cutoff_date IS NULL OR t.txn_date>=o.notification_cutoff_date)))
+  AND (n.transaction_id IS NULL OR (t.id IS NOT NULL AND t.suppressed=0 AND t.offset_group_id IS NULL AND (n.kind='mention' OR o.notification_cutoff_date IS NULL OR t.txn_date>=o.notification_cutoff_date)))
 ORDER BY n.id LIMIT ${SCAN_LIMIT}`;
 
 /** Claim each row (attempts CAS + lease) so a concurrent delivery cannot pick

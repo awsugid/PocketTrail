@@ -25,6 +25,11 @@ const known: Known[] = [
 	{ test: (s) => s.startsWith('This form is out of date') || /changed.*(Reload|reload)/.test(s), text: () => m.txn_error_stale() },
 	{ test: (s) => s === 'Transaction not found.', text: () => m.txn_error_missing() },
 	{ test: (s) => s.startsWith('Supply a suppression reason'), text: () => m.txn_error_suppress_reason(), field: 'reason' },
+	{ test: (s) => s.startsWith('Supply a reason of up to'), text: () => m.offset_error_reason(), field: 'reason' },
+	{ test: (s) => s.startsWith('Select at least two transactions') || s.startsWith('Selected transactions must cancel out'), text: () => m.offset_error_unbalanced() },
+	{ test: (s) => s.startsWith('Approved transactions cannot be ignored') || s.startsWith('Remove purpose allocations') || s.startsWith('One of the selected transactions is already ignored'), text: () => m.offset_error_ineligible() },
+	{ test: (s) => s.startsWith('This transaction is ignored as an offsetting transfer'), text: () => m.offset_error_ignored() },
+	{ test: (s) => s === 'Offset group not found.', text: () => m.txn_error_missing() },
 	{ test: (s) => s.startsWith('Enter a tag of up to'), text: () => m.txn_error_tag(), field: 'tag' },
 	{ test: (s) => s.startsWith('Purpose allocations must add up to'), text: () => m.txn_error_submit_total() },
 	{ test: (s) => /needs evidence or Notes before review/.test(s), text: () => m.txn_error_submit_evidence() },
@@ -61,7 +66,9 @@ const flash: Record<string, () => string> = {
 	'Evidence moved to purpose': () => m.txn_flash_moved(),
 	'Tag added': () => m.txn_flash_tag_added(),
 	'Tag removed': () => m.txn_flash_tag_removed(),
-	'Income notes saved; no approval required': () => m.txn_flash_income_saved()
+	'Income notes saved; no approval required': () => m.txn_flash_income_saved(),
+	'Offsetting transfers ignored': () => m.offset_notice_ignored(),
+	'Offsetting transfers restored': () => m.offset_notice_restored()
 };
 
 /** The one-line notice carried in `?msg=` after an action, in the reader's language. */

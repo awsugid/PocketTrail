@@ -20,7 +20,7 @@ interface TransactionRow {
  id: number; txn_date: string; txn_time: string | null; counterparty: string; bank_id: string | null;
  amount_minor: number; balance_minor: number | null; status: string; explanation: string;
  evidence_unavailable_reason: string; evidence_count: number; responsible_membership_id: number | null;
- pocket_id: number; pocket_name: string; suppressed: number;
+ pocket_id: number; pocket_name: string; suppressed: number; offset_group_id: number | null;
 }
 interface PurposeRow { id: number; name: string; kind: PurposeKind; status: string; notes: string; evidence_count: number; project_id: number | null }
 interface AllocationRow { purpose_id: number; transaction_id: number; amount_minor: number; responsible_membership_id: number | null }
@@ -30,6 +30,7 @@ export interface TransactionListEntry {
  amountMinor: number; balanceMinor: number | null; status: ListStatus; tone: ViewerTone;
  responsibles: ListMember[]; allocations: ListAllocation[]; unallocatedMinor: number;
  suppressed: boolean;
+ ignored: boolean;
  pocketId: number;
  pocketName: string;
  review: ExpenseReviewSummary;
@@ -72,11 +73,12 @@ export async function readListData(db: D1Database, orgId: number, viewer: ListVi
  const transactionResponsibles = people(t.responsible_membership_id === null ? [] : [t.responsible_membership_id]);
  const units = !isIncome(t.amount_minor) ? [...assigned,...(unallocatedMinor !== 0 || !assigned.length ? [{status:'needs_details' as const,responsibles:transactionResponsibles}] : [])] : [{status,responsibles:transactionResponsibles}];
  const responsibles = people(units.flatMap(a => a.responsibles.map(m => m.id)));
- const rowTone = transactionTone(status,review.viewerCanDecide,units.map(a => ({status:a.status,responsible:isMine(a.responsibles)})));
+ const ignored = t.offset_group_id !== null;
+ const rowTone: ViewerTone = ignored ? 'none' : transactionTone(status,review.viewerCanDecide,units.map(a => ({status:a.status,responsible:isMine(a.responsibles)})));
  const matches = actors.filter(a => a.pocket_id === t.pocket_id && labelMatches(a.pattern,t.counterparty));
  const exact = matches.find(a => a.pattern.trim().toLowerCase() === t.counterparty.trim().toLowerCase());
  actorIds.set(t.id,(exact ? [exact] : matches.slice(0,1)).map(a => a.id));
- return {pocketId:t.pocket_id,pocketName:t.pocket_name,review:compactReview(review),suppressed:!!t.suppressed,id:t.id,date:t.txn_date,time:t.txn_time,counterparty:t.counterparty,bankId:t.bank_id,amountMinor:t.amount_minor,balanceMinor:t.balance_minor,status,tone:rowTone,responsibles,allocations:assigned,unallocatedMinor};
+ return {pocketId:t.pocket_id,pocketName:t.pocket_name,review:compactReview(review),suppressed:!!t.suppressed,ignored,id:t.id,date:t.txn_date,time:t.txn_time,counterparty:t.counterparty,bankId:t.bank_id,amountMinor:t.amount_minor,balanceMinor:t.balance_minor,status,tone:rowTone,responsibles,allocations:assigned,unallocatedMinor};
  });
  const entryMap = new Map(entries.map(t => [t.id,t]));
  const purposeEntries: PurposeListEntry[] = purposes.map(p => {

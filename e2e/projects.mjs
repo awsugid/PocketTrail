@@ -338,6 +338,43 @@ await suite.run(() => withWorker(async () => {
 		await alice.waitForURL(`${ORG}/projects`);
 		suite.check('deleting a project removes it from the list and keeps its purpose', !(await alice.locator('[data-projects-table]').innerText()).includes('Kemah Juni') && (await (await alice.request.get(`${ORG}/purposes/1`)).status()) === 200);
 
+		// ---- offsetting test-transfer ignore & restore flow on /transactions
+		const createManual = async (direction, counterparty, amount) => {
+			await alice.goto(`${ORG}/transactions/new`);
+			await choose(alice, '#new-pocket', /.+/);
+			await alice.locator(direction === 'in' ? '#new-direction-in' : '#new-direction-out').click();
+			await alice.locator('#new-amount').fill(amount);
+			await alice.locator('#new-counterparty').fill(counterparty);
+			if (direction === 'out') await choose(alice, '#new-responsible', /Alice/);
+			await alice.locator('main button[type="submit"]').click();
+			await alice.waitForURL(/\/transactions\/\d+/);
+		};
+		await createManual('in', 'Test Offset In', '25000');
+		await createManual('out', 'Test Offset Out', '25000');
+
+		await alice.goto(`${ORG}/transactions`);
+		await alice.locator('[data-open-ignore-offset]').click();
+		const offsetDialog = alice.locator('[data-offset-ignore-dialog]');
+		await offsetDialog.waitFor();
+		await offsetDialog.locator('[data-offset-search]').fill('Test Offset');
+		await offsetDialog.locator('[data-offset-option]', { hasText: 'Test Offset In' }).click();
+		suite.check('selecting one offsetting txn highlights exact opposite match', await offsetDialog.locator('[data-offset-option]', { hasText: 'Test Offset Out' }).getByText('Cocok persis').isVisible());
+		await offsetDialog.locator('[data-offset-option]', { hasText: 'Test Offset Out' }).click();
+		suite.check('balanced pair enables ignore submit', await offsetDialog.locator('[data-offset-summary]').getByText('Imbang (Rp 0)').isVisible());
+		await offsetDialog.locator('#offset-reason').fill('Transfer uji coba');
+		await offsetDialog.locator('[data-offset-submit]').click();
+		await alice.waitForURL(/\?offset=ignored$/);
+		const ledgerAfterIgnore = await alice.locator('main').innerText();
+		suite.check('ignored pair disappears from default ledger and exposes Diabaikan tab', !ledgerAfterIgnore.includes('Test Offset In') && !ledgerAfterIgnore.includes('Test Offset Out') && ledgerAfterIgnore.includes('Diabaikan'));
+
+		await alice.goto(`${ORG}/transactions?status=ignored`);
+		await alice.getByRole('link', { name: 'Test Offset In' }).click();
+		await alice.waitForURL(/\/transactions\/\d+/);
+		suite.check('ignored transaction detail shows reason, partner link, and Restore button', await alice.locator('[data-offset-group-notice]').getByText('Transfer uji coba').isVisible() && await alice.locator('[data-offset-group-notice]').getByRole('link', { name: /Test Offset Out/ }).isVisible());
+		await alice.locator('[data-restore-offset]').click();
+		await alice.waitForURL(/\?msg=/);
+		suite.check('restoring returns the pair to the active ledger', await alice.locator('[data-offset-group-notice]').count() === 0);
+
 		await alice.close();
 		await bob.close();
 	} finally {

@@ -42,7 +42,11 @@ export async function filteredLedgerPage(db: D1Database, orgId: number, selectio
  && (!selection.dir || (selection.dir === 'in') === isIncome(t.amountMinor))
  && intersects(selection.actor,data.actorIds.get(t.id) ?? []) && intersects(selection.purpose,t.allocations.map(a => a.purposeId))
  && intersects(selection.project,t.allocations.flatMap(a => { const project = data.purposeProject.get(a.purposeId); return project ? [project.id] : []; })));
- const rows=scopeRows.filter(t=>matchesCommon(selection,t,Math.abs(t.amountMinor),data.tagIds.get(t.id) ?? []));
+ const activeScopeRows = scopeRows.filter(t => !t.ignored);
+ const ignoredScopeRows = scopeRows.filter(t => t.ignored);
+ const rows = selection.status === 'ignored'
+  ? ignoredScopeRows
+  : activeScopeRows.filter(t => matchesCommon(selection,t,Math.abs(t.amountMinor),data.tagIds.get(t.id) ?? []));
  const pockets=await qAll<{id:number;name:string;opening_balance_minor:number}>(db,'SELECT id,name,opening_balance_minor FROM pockets WHERE org_id=?1 ORDER BY id',[orgId]);
  const scopedIds=[...new Set(scopeRows.map(t=>t.pocketId))];
  const selectedPocket=scopedIds.length===1?pockets.find(p=>p.id===scopedIds[0]):scopedIds.length===0 && pockets.length===1?pockets[0]:undefined;
@@ -53,7 +57,7 @@ export async function filteredLedgerPage(db: D1Database, orgId: number, selectio
   const parsed=latest?Date.parse(`${latest.txn_date}T${latest.txn_time || '00:00:00'}+07:00`):NaN;
   pocket={id:selectedPocket.id,name:selectedPocket.name,balanceMinor:latest?latest.balance_minor:selectedPocket.opening_balance_minor,balanceReportedAt:Number.isFinite(parsed)?new Date(parsed).toISOString():null};
  }
- const counts={needsMyAction:scopeRows.filter(t=>needsAction(t.tone)).length,all:scopeRows.length,needsDetails:scopeRows.filter(t=>t.status==='needs_details').length,inReview:scopeRows.filter(t=>t.status==='pending_review').length,approved:scopeRows.filter(t=>t.status==='approved').length,changesRequested:scopeRows.filter(t=>t.status==='changes_requested').length,complete:scopeRows.filter(t=>t.status==='complete').length};
+ const counts={needsMyAction:activeScopeRows.filter(t=>needsAction(t.tone)).length,all:activeScopeRows.length,needsDetails:activeScopeRows.filter(t=>t.status==='needs_details').length,inReview:activeScopeRows.filter(t=>t.status==='pending_review').length,approved:activeScopeRows.filter(t=>t.status==='approved').length,changesRequested:activeScopeRows.filter(t=>t.status==='changes_requested').length,complete:activeScopeRows.filter(t=>t.status==='complete').length,ignored:ignoredScopeRows.length};
  const income = rows.reduce((s,t) => s+Math.max(0,t.amountMinor),0), expense = rows.reduce((s,t) => s+Math.max(0,-t.amountMinor),0);
  const actionRows = rows.filter(t => needsAction(t.tone));
  const summary = {pocket,counts,closingBalanceMinor:rows[0]?.balanceMinor ?? null,incomeMinor:income,expenseMinor:expense,netMinor:income-expense,needsActionCount:actionRows.length,needsActionAmountMinor:actionRows.reduce((s,t) => s+Math.abs(t.amountMinor),0),pendingReviewCount:rows.filter(t => t.status === 'pending_review').length,changesRequestedCount:rows.filter(t => t.status === 'changes_requested').length};

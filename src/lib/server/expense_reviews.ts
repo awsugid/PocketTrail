@@ -192,8 +192,9 @@ export async function decideExpense(ctx:TxnCtx,transactionId:number,revision:num
  if(review.state==='not_required') throw error(400,'Income notes require no approval or change request.');
  if(review.revision!==revision || !review.requestId || review.decision) throw error(409,'The review changed. Reload before deciding.');
  if(!review.viewerCanDecide) throw error(403,'A member responsible for this expense, now or before, cannot approve it.');
- const live=await qOne<{suppressed:number;gap:number}>(ctx.db,'SELECT t.suppressed,EXISTS(SELECT 1 FROM expense_responsibility_gaps g WHERE g.org_id=t.org_id AND g.transaction_id=t.id) AS gap FROM transactions t WHERE t.id=?1 AND t.org_id=?2',[transactionId,ctx.org.id]);
+ const live=await qOne<{suppressed:number;offset_group_id:number|null;gap:number}>(ctx.db,'SELECT t.suppressed,t.offset_group_id,EXISTS(SELECT 1 FROM expense_responsibility_gaps g WHERE g.org_id=t.org_id AND g.transaction_id=t.id) AS gap FROM transactions t WHERE t.id=?1 AND t.org_id=?2',[transactionId,ctx.org.id]);
  if(!live || live.suppressed) throw error(409,'This transaction is suppressed. Unsuppress it before deciding.');
+ if(live.offset_group_id !== null) throw error(409,'This transaction is ignored as an offsetting transfer. Restore the pair first.');
  if(!changes && live.gap) throw error(400,'A responsible member for this expense is no longer active. Reassign responsibility before approving.');
  const token=randomHex(24), now=nowMs(), outcome=changes?'changes_requested':'approved';
  const statements:D1PreparedStatement[]=[];
@@ -208,7 +209,7 @@ export async function decideExpense(ctx:TxnCtx,transactionId:number,revision:num
    WHERE id=?6 AND transaction_id=?7 AND org_id=?8 AND revision=?9 AND invalidated_at IS NULL AND outcome IS NULL
    AND EXISTS(SELECT 1 FROM expense_review_candidates WHERE org_id=?8 AND membership_id=?3)
    AND NOT EXISTS(SELECT 1 FROM expense_review_conflicts WHERE org_id=?8 AND transaction_id=?7 AND membership_id=?3)
-   AND EXISTS(SELECT 1 FROM transactions WHERE id=?7 AND org_id=?8 AND suppressed=0)
+   AND EXISTS(SELECT 1 FROM transactions WHERE id=?7 AND org_id=?8 AND suppressed=0 AND offset_group_id IS NULL)
    AND (?10=1 OR NOT EXISTS(SELECT 1 FROM expense_responsibility_gaps WHERE org_id=?8 AND transaction_id=?7))`)
    .bind(outcome,now,mine.id,note,token,review.requestId,transactionId,ctx.org.id,revision,changes?1:0),
   ctx.db.prepare(`UPDATE transactions SET status=?1,approved_by_membership_id=?2,approved_at=CASE WHEN ?1='approved' THEN ?3 ELSE NULL END,approval_note=?4,updated_at=?3,revision=revision+1,mutation_token=?5
@@ -361,6 +362,6 @@ export function waitingOnOthers(review:ExpenseReview,viewerMembershipId:number,r
 
 export async function expenseReviewQueue(db:D1Database,orgId:number,viewerMembershipIds:readonly number[]) {
  const reviews=await expenseReviews(db,orgId,viewerMembershipIds);
- const rows=await qAll<{id:number;txn_date:string;counterparty:string;pocket_name:string;amount_minor:number}>(db,`SELECT t.id,t.txn_date,t.counterparty,p.name AS pocket_name,t.amount_minor FROM transactions t JOIN pockets p ON p.id=t.pocket_id WHERE t.org_id=?1 AND t.suppressed=0 ORDER BY t.txn_date,t.id`,[orgId]);
+ const rows=await qAll<{id:number;txn_date:string;counterparty:string;pocket_name:string;amount_minor:number}>(db,`SELECT t.id,t.txn_date,t.counterparty,p.name AS pocket_name,t.amount_minor FROM transactions t JOIN pockets p ON p.id=t.pocket_id WHERE t.org_id=?1 AND t.suppressed=0 AND t.offset_group_id IS NULL ORDER BY t.txn_date,t.id`,[orgId]);
  return reviewQueueEntries(rows,reviews);
 }

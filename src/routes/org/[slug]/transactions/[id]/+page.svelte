@@ -6,7 +6,7 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { isPendingReview } from '#lib/review_rules.ts';
 	import { effectiveResponsibles } from '#lib/purposes.ts';
-	import { fmtMoment, fmtDateTime, parseRupiah, fmtMoney, rupiahInput } from '#lib/fmt.ts';
+	import { fmtDate, fmtMoment, fmtDateTime, parseRupiah, fmtMoney, rupiahInput } from '#lib/fmt.ts';
 	import { initials } from '#lib/components/list/helpers.ts';
 	import { statusText, toneText } from '#lib/components/list/statusText.ts';
 	import PurposePicker from '#lib/components/PurposePicker.svelte';
@@ -15,6 +15,7 @@
 	import MemberPicker from '#lib/components/MemberPicker.svelte';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
 	import EvidenceGallery from '#lib/components/EvidenceGallery.svelte';
+	import OffsetIgnoreDialog from '#lib/components/list/OffsetIgnoreDialog.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import OrgShell from '#lib/components/OrgShell.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
@@ -80,6 +81,7 @@
 	let responsible = $state(initial.responsible);
 	let seededRevision: number | null = null;
 	let editing = $state(false);
+	let ignoreOpen = $state(false);
 	let quickPurpose = $state('');
 	let quickProject = $state('');
 
@@ -93,6 +95,7 @@
 		allocations = next.allocations;
 		responsible = next.responsible;
 		editing = false;
+		ignoreOpen = false;
 		quickPurpose = '';
 		quickProject = '';
 	});
@@ -207,10 +210,20 @@
 		<div class="detail-main">
 	<div class="detail-header"><PageHead title={txn.counterpartyDisplay.name} back={{ href: `/org/${slug}/transactions`, label: m.nav_ledger() }}>
 		{#snippet actions()}
-			<p class="amount-total" class:amount--in={txn.amountMinor > 0}>{txn.amountLabel}</p><Button variant="outline" href={sectionHref(null, true)} data-discussion-trigger aria-label={m.txn_discussion_aria({ count: txn.comments.length })}><Icon name="comment" size={16} />{m.txn_discussion({ count: txn.comments.length })}</Button>
+			<p class="amount-total" class:amount--in={txn.amountMinor > 0}>{txn.amountLabel}</p>
+			{#if txn.can.ignoreOffset && data.ignorableTxns.length >= 2}
+				<Button type="button" variant="outline" onclick={() => (ignoreOpen = true)} data-open-ignore-offset>
+					<Icon name="close" size={16} />{m.offset_open_button()}
+				</Button>
+			{/if}
+			<Button variant="outline" href={sectionHref(null, true)} data-discussion-trigger aria-label={m.txn_discussion_aria({ count: txn.comments.length })}><Icon name="comment" size={16} />{m.txn_discussion({ count: txn.comments.length })}</Button>
 		{/snippet}
 		{#snippet meta()}
-			<span class="badge badge--{tone}"><Icon name={statusIcons[tone] ?? 'info'} size={12} />{statusText(txn.status)}</span>
+			{#if txn.ignored}
+				<span class="badge badge--muted" data-txn-ignored-badge><Icon name="info" size={12} />{m.ledger_status_ignored()}</span>
+			{:else}
+				<span class="badge badge--{tone}"><Icon name={statusIcons[tone] ?? 'info'} size={12} />{statusText(txn.status)}</span>
+			{/if}
 			{#if txn.suppressed}<span class="badge badge--muted"><Icon name="bell" size={12} />{m.txn_suppressed()}</span>{/if}
 			{#each data.projectPools as pool (pool.projectId)}
 				<a class="badge badge--info" href="/org/{slug}/projects/{pool.projectId}"><Icon name="folder" size={12} />{m.txn_in_project_pool({ name: pool.projectName })}</a>
@@ -224,7 +237,32 @@
 
 	{#if data.msg}<Notice tone="success">{data.msg}</Notice>{/if}
 
-	{#if !txn.isIncome}
+	{#if txn.ignored && txn.offsetGroup}
+		<Notice tone="info">
+			<div class="stack" data-offset-group-notice>
+				<p><strong>{m.offset_detail_heading()}</strong> — {txn.offsetGroup.reason}</p>
+				<p class="muted">{m.offset_detail_meta({ name: txn.offsetGroup.createdByName, at: fmtMoment(txn.offsetGroup.createdAt) })}</p>
+				{#if txn.offsetGroup.partners.length > 0}
+					<p class="muted">
+						{m.offset_detail_partners()}
+						{#each txn.offsetGroup.partners as partner, index (partner.id)}
+							{#if index > 0} · {/if}
+							<a href="/org/{slug}/transactions/{partner.id}">{fmtDate(partner.date)} · {partner.counterpartyDisplay.name} ({partner.amountMinor > 0 ? '+' : ''}{fmtMoney(partner.amountMinor)})</a>
+						{/each}
+					</p>
+				{/if}
+				{#if txn.can.restoreOffset}
+					<form method="POST" action="?/restoreOffset" use:submit>
+						<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
+						<input type="hidden" name="group_id" value={txn.offsetGroup.groupId} />
+						<Button type="submit" variant="outline" size="sm" data-restore-offset>{m.offset_restore_button()}</Button>
+					</form>
+				{/if}
+			</div>
+		</Notice>
+	{/if}
+
+	{#if !txn.isIncome && !txn.ignored}
  <section class="panel review-panel" aria-labelledby="expense-review-heading">
   <div class="panel__head"><Icon name={reviewPending ? 'history' : 'check'} size={16} /><h2 id="expense-review-heading">{reviewPending ? (waitingDays === 1 ? m.txn_review_waiting_one : m.txn_review_waiting_other)({ days: waitingDays }) : review.state === 'approved' || review.state === 'changes_requested' ? m.txn_review_result() : review.state === 'unknown' ? m.txn_review_unknown() : txn.can.submit ? m.txn_review_ready() : blocker ? m.status_needs_details() : m.txn_review_not_submitted()}</h2></div>
   <div class="panel__body stack">
@@ -616,6 +654,9 @@
 			{/snippet}
 		</DiscussionPanel>
 	</div>
+	{#if txn.can.ignoreOffset}
+		<OffsetIgnoreDialog bind:open={ignoreOpen} csrfToken={data.shell.csrfToken} action="?/ignoreOffset" candidates={data.ignorableTxns} pinnedTxnId={txn.id} />
+	{/if}
 </OrgShell>
 
 <style>

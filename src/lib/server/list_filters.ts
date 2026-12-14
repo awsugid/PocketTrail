@@ -5,7 +5,7 @@ export type ListStatus = TransactionStatus;
 /** Parsed list filters. The URL grammar keeps `from`/`to`/`min`/`max` (min/max in rupiah); the parsed
  * object follows the naming rule (AGENTS.md): dates end in Date, money in Minor. */
 export interface ListFilters {
- q: string; status: ListStatus | 'needs_action' | null;
+ q: string; status: ListStatus | 'needs_action' | 'ignored' | null;
  fromDate: string | null; toDate: string | null; minMinor: number | null; maxMinor: number | null;
  dir: 'in' | 'out' | null; kind: 'income' | 'expense' | null;
  tag: number[]; responsible: number[]; actor: number[]; purpose: number[]; project: number[]; page: number;
@@ -15,7 +15,7 @@ export function parseListFilters(params: URLSearchParams): ListFilters {
  const date = (key: string) => { const v = params.get(key); return v && validDate(v) ? v : null; };
  const amount = (key: string) => { const v = params.get(key); if (!v || !/^\d+(?:\.\d{1,2})?$/.test(v)) return null; return parseRupiah(v); };
  const s = params.get('status');
- const status = s === 'needs_action' || (s !== null && Object.hasOwn(STATUS_PRESENTATION, s)) ? s as ListFilters['status'] : null;
+ const status = s === 'needs_action' || s === 'ignored' || (s !== null && Object.hasOwn(STATUS_PRESENTATION, s)) ? s as ListFilters['status'] : null;
  const p = params.get('page'); const page = p && /^[1-9]\d{0,6}$/.test(p) && Number(p) <= 1_000_000 ? Number(p) : 1;
  const dir = params.get('dir'); const kind = params.get('kind'); const q = params.get('q')?.trim() ?? '';
  let from = date('from'), to = date('to'), min = amount('min'), max = amount('max');
@@ -25,8 +25,8 @@ export function parseListFilters(params: URLSearchParams): ListFilters {
  kind: kind === 'income' || kind === 'expense' ? kind : null, tag: ids('tag'), responsible: ids('responsible'), actor: ids('actor'), purpose: ids('purpose'), project: ids('project'), page };
 }
 export const intersects = (selected: readonly number[], actual: readonly number[]) => !selected.length || selected.some(id => actual.includes(id));
-export function matchesCommon(f: ListFilters, row: { status: ListStatus; tone: ViewerTone; responsibles: { id: number }[] }, amount: number, tags: number[]): boolean {
- return (f.status === null || (f.status === 'needs_action' ? needsAction(row.tone) : row.status === f.status))
+export function matchesCommon(f: ListFilters, row: { status: ListStatus; tone: ViewerTone; responsibles: { id: number }[]; ignored?: boolean }, amount: number, tags: number[]): boolean {
+ return (f.status === null || (f.status === 'ignored' ? !!row.ignored : f.status === 'needs_action' ? needsAction(row.tone) : row.status === f.status))
  && (f.minMinor === null || amount >= f.minMinor) && (f.maxMinor === null || amount <= f.maxMinor)
  && intersects(f.responsible, row.responsibles.map(m => m.id)) && intersects(f.tag, tags);
 }

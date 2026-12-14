@@ -379,7 +379,7 @@ export async function listLinkableTransactions(ctx: TxnCtx, projectId: number): 
 		        EXISTS(SELECT 1 FROM project_transactions pt WHERE pt.org_id = t.org_id AND pt.transaction_id = t.id AND pt.project_id = ?2) AS already_in_this
 		 FROM transactions t
 		 LEFT JOIN pockets pk ON pk.id = t.pocket_id
-		 WHERE t.org_id = ?1 AND t.amount_minor <> 0
+		 WHERE t.org_id = ?1 AND t.amount_minor <> 0 AND t.offset_group_id IS NULL
 		 ORDER BY t.txn_date DESC, t.txn_time DESC, t.id DESC
 		 LIMIT 200`,
 		[ctx.org.id, projectId]
@@ -437,11 +437,12 @@ export async function linkProjectTransaction(
 	const txn = await qOne<{
 		id: number;
 		amount_minor: number;
+		offset_group_id: number | null;
 		alloc_external_minor: number;
 		pooled_other_minor: number;
 	}>(
 		ctx.db,
-		`SELECT t.id, t.amount_minor,
+		`SELECT t.id, t.amount_minor, t.offset_group_id,
 		        COALESCE((SELECT SUM(a.amount_minor) FROM allocations a LEFT JOIN purposes p ON p.id = a.purpose_id WHERE a.transaction_id = t.id AND (p.project_id IS NULL OR p.project_id <> ?3)), 0) AS alloc_external_minor,
 		        COALESCE((SELECT SUM(pt.amount_minor) FROM project_transactions pt WHERE pt.org_id = t.org_id AND pt.transaction_id = t.id AND pt.project_id <> ?3), 0) AS pooled_other_minor
 		 FROM transactions t
@@ -449,6 +450,7 @@ export async function linkProjectTransaction(
 		[transactionId, ctx.org.id, projectId]
 	);
 	if (!txn) throw error(404, 'Transaction not found.');
+	if (txn.offset_group_id !== null) throw error(400, 'This transaction is ignored as an offsetting transfer. Restore the pair first.');
 	const mag = Math.abs(txn.amount_minor);
 	if (mag <= 0) throw error(400, 'The bank amount cannot be linked.');
 	const maxAllowed = mag - txn.alloc_external_minor - txn.pooled_other_minor;

@@ -1,4 +1,5 @@
-import { actionForm, approveExpense, requestExpenseChanges, addComment, requireOrg, numericPathId, moveEvidence, saveAllocations, saveDetails, saveTag, submitDocumentation, suppress, txnDetail, txnShell, unsuppress, uploadDocument } from '#lib/server/txns.ts';
+import { redirect } from '@sveltejs/kit';
+import { actionForm, approveExpense, requestExpenseChanges, addComment, ignoreOffsettingTransactions, listIgnorableTransactions, requireOrg, numericPathId, moveEvidence, restoreOffsetGroup, saveAllocations, saveDetails, saveTag, submitDocumentation, suppress, txnDetail, txnShell, unsuppress, uploadDocument } from '#lib/server/txns.ts';
 import { qAll } from '#lib/server/db.ts';
 import { flashMessage, localized } from './errors';
 import { projectRefs, projectsOfPurposes } from '#lib/server/projects/links.ts';
@@ -24,6 +25,7 @@ export const load: PageServerLoad = async (event) => {
 	for (const row of responsibleRows) (purposeResponsibleIds[row.purpose_id] ??= []).push(row.membership_id);
 	const projectOfPurpose = await projectsOfPurposes(ctx, purposeIds);
 	const projectPools = await transactionProjectPools(ctx, txn.id);
+	const ignorableTxns = txn.can.ignoreOffset ? await listIgnorableTransactions(ctx) : [];
 	const canManageProjects = ctx.can('ManageProjects');
 	const projects = canManageProjects ? await projectRefs(ctx) : [];
 	return {
@@ -32,6 +34,7 @@ export const load: PageServerLoad = async (event) => {
 		review: txn.review,
 		projectOfPurpose,
 		projectPools,
+		ignorableTxns,
 		projects,
 		purposeResponsibleIds,
 		canManageMembers: ctx.can('ManageMembers'),
@@ -97,5 +100,28 @@ submit: async (event) => {
 		const ctx = await requireOrg(event, event.params.slug);
 		const form = await actionForm(event, ctx.session);
 		return localized(async () => uploadDocument(ctx, numericPathId(event.params.id), form));
+	},
+	ignoreOffset: async (event) => {
+		const ctx = await requireOrg(event, event.params.slug);
+		const form = await actionForm(event, ctx.session);
+		const id = numericPathId(event.params.id);
+		const ids = form.getAll('transaction_id').map((v) => Number(String(v)));
+		const reason = String(form.get('reason') ?? '');
+		const failed = await localized(async () => {
+			await ignoreOffsettingTransactions(ctx, ids, reason);
+		});
+		if (failed) return failed;
+		redirect(303, `/org/${ctx.org.slug}/transactions/${id}?msg=${encodeURIComponent('Offsetting transfers ignored')}`);
+	},
+	restoreOffset: async (event) => {
+		const ctx = await requireOrg(event, event.params.slug);
+		const form = await actionForm(event, ctx.session);
+		const id = numericPathId(event.params.id);
+		const groupId = Number(String(form.get('group_id') ?? ''));
+		const failed = await localized(async () => {
+			await restoreOffsetGroup(ctx, groupId);
+		});
+		if (failed) return failed;
+		redirect(303, `/org/${ctx.org.slug}/transactions/${id}?msg=${encodeURIComponent('Offsetting transfers restored')}`);
 	}
 };

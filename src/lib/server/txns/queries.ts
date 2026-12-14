@@ -21,6 +21,7 @@ import { evidenceItem } from './evidence';
 import type { EvidenceItem } from './evidence';
 import { historyFacts } from './history';
 import type { AuditEntryView } from './history';
+import { offsetGroupForTransaction, type OffsetGroupView } from './offsets';
 import { validateResponsiblesActive } from './splits';
 
 interface FullTxn {
@@ -73,6 +74,8 @@ export interface TxnDetail {
 	needsDetails: boolean;
 	suppressed: boolean;
 	suppressedReason: string;
+	ignored: boolean;
+	offsetGroup: OffsetGroupView | null;
 	missing: string[];
 	splits: Array<{
 		label: string;
@@ -122,6 +125,8 @@ export interface TxnDetail {
 		requestChanges: boolean;
 		comment: boolean;
 		suppress: boolean;
+		ignoreOffset: boolean;
+		restoreOffset: boolean;
 		upload: boolean;
 		submit: boolean;
 	};
@@ -302,6 +307,13 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 		createdAtLabel: fmtTs(a.created_at)
 	}));
 
+	const offsetGroup = t.offset_group_id !== null ? await offsetGroupForTransaction(ctx.db, ctx.org.id, t.id) : null;
+	const ignored = offsetGroup !== null || t.offset_group_id !== null;
+	const inProjectPool =
+		!ignored && allocations.length === 0 && t.status !== 'approved' && ctx.can('ApproveTransactions')
+			? Boolean(await qOne(ctx.db, 'SELECT 1 AS ok FROM project_transactions WHERE org_id = ?1 AND transaction_id = ?2', [ctx.org.id, t.id]))
+			: false;
+
 	return {
 		review,
 		id: t.id,
@@ -332,6 +344,8 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 		needsDetails: status === 'needs_details',
 		suppressed: t.suppressed !== 0,
 		suppressedReason: t.suppressed_reason,
+		ignored,
+		offsetGroup,
 		missing,
 		splits: splits.map((s) => ({
 			label: s.label,
@@ -357,15 +371,18 @@ export async function txnDetail(ctx: TxnCtx, txnId: number): Promise<TxnDetail> 
 		reviewDecision,
 		audit,
 		can: {
-			edit: !isIncome(t.amount_minor) && ctx.can('DocumentTransactions'),
-			allocate: ctx.can('DocumentTransactions'),
-			incomeNotes: isIncome(t.amount_minor) && canDocument,
-			approve: review.viewerCanDecide,
-			requestChanges: review.viewerCanDecide,
+			edit: !ignored && !isIncome(t.amount_minor) && ctx.can('DocumentTransactions'),
+			allocate: !ignored && ctx.can('DocumentTransactions'),
+			incomeNotes: !ignored && isIncome(t.amount_minor) && canDocument,
+			approve: !ignored && review.viewerCanDecide,
+			requestChanges: !ignored && review.viewerCanDecide,
 			comment: ctx.can('CommentTransactions'),
 			suppress: ctx.can('SuppressNotifications'),
-			upload: canDocument,
+			ignoreOffset: !ignored && ctx.can('ApproveTransactions') && t.status !== 'approved' && allocations.length === 0 && !inProjectPool && t.amount_minor !== 0,
+			restoreOffset: ignored && ctx.can('ApproveTransactions'),
+			upload: !ignored && canDocument,
 			submit:
+				!ignored &&
 				ctx.can('DocumentTransactions') && !isIncome(t.amount_minor) && review.state !== 'approved' && !isPendingReview(review.state) &&
 				(allocationDriven
 					? (allocationTotals.exact || claimFeeCovered) && allocationViews.every((view) => view.ready && !view.effectiveInactive)

@@ -20,4 +20,13 @@ export { submitDocumentation } from './txns/submission';
 export { approveExpense, requestExpenseChanges } from './txns/review';
 export { addComment } from './txns/comments';
 export { suppress, unsuppress } from './txns/suppression';
+export {
+	ignoreOffsettingTransactions,
+	listIgnorableTransactions,
+	offsetGroupForTransaction,
+	restoreOffsetGroup,
+	type IgnorableTransactionOption,
+	type OffsetGroupView,
+	type OffsetPartnerView
+} from './txns/offsets';
 export { DuplicateBankIdError, createTransaction } from './txns/create';

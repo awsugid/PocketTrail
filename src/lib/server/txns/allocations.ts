@@ -46,6 +46,7 @@ export async function saveAllocations(ctx: TxnCtx, txnId: number, form: FormData
 	const loaded = await loadFull(ctx.db, ctx.org.id, txnId);
 	if (!loaded) throw error(404, 'Transaction not found.');
 	const { t, allocations: oldAllocations } = loaded;
+	if (t.offset_group_id !== null) throw error(409, 'This transaction is ignored as an offsetting transfer. Restore the pair first.');
 	requireRevision(form, t);
 	const kind = purposeKindOf(t.amount_minor);
 	const magnitude = Math.abs(t.amount_minor);

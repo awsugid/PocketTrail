@@ -22,7 +22,7 @@
  import * as m from '#lib/paraglide/messages.js';
  interface Selection { q: string; status: string | null; fromDate: string | null; toDate: string | null; minMinor: number | null; maxMinor: number | null; dir: string | null; kind: string | null; tag: number[]; responsible: number[]; actor: number[]; purpose: number[]; project: number[]; }
  interface Options { tags: { id: number; name: string; usageCount: number }[]; members: { id: number; name: string }[]; actors: { id: number; name: string; pattern: string; pocketId: number }[]; purposes: { id: number; name: string }[]; projects: { id: number; name: string }[]; }
- let { selection, options, purposes = false, needsActionCount = 0, counts }: { selection: Selection; options: Options; purposes?: boolean; needsActionCount?: number; counts?: { needsMyAction: number; all: number; needsDetails: number; inReview: number; approved: number; changesRequested: number; complete: number } } = $props();
+ let { selection, options, purposes = false, needsActionCount = 0, counts }: { selection: Selection; options: Options; purposes?: boolean; needsActionCount?: number; counts?: { needsMyAction: number; all: number; needsDetails: number; inReview: number; approved: number; changesRequested: number; complete: number; ignored?: number } } = $props();
  let open = $state(false);
  let query = $state('');
  let draft = $state<Selection>(null!);
@@ -56,7 +56,11 @@
   open = false;
   void navigate(`${page.url.pathname}${params.size ? `?${params}` : ''}`);
  }
- const statusLabelOf = (value: string) => value === 'needs_action' ? m.filter_status_needs_action() : value === '' ? m.filter_status_all() : value === 'pending_review' ? m.filter_status_in_review() : statusText(value as Parameters<typeof statusText>[0]);
+ const statusLabelOf = (value: string) => value === 'needs_action' ? m.filter_status_needs_action() : value === '' ? m.filter_status_all() : value === 'pending_review' ? m.filter_status_in_review() : value === 'ignored' ? m.filter_status_ignored() : statusText(value as Parameters<typeof statusText>[0]);
+ const statusOptions = $derived([
+  ...statuses.map(option => ({ value: option.value, label: statusLabelOf(option.value), href: filterHref(new URL(page.url.href), 'status', option.value), count: counts ? ({ needs_action: counts.needsMyAction, '': counts.all, needs_details: counts.needsDetails, pending_review: counts.inReview, approved: counts.approved, changes_requested: counts.changesRequested, complete: counts.complete }[option.value]) : option.value === 'needs_action' ? needsActionCount : undefined })),
+  ...(!purposes && ((counts?.ignored ?? 0) > 0 || selection.status === 'ignored') ? [{ value: 'ignored', label: m.filter_status_ignored(), href: filterHref(new URL(page.url.href), 'status', 'ignored'), count: counts?.ignored }] : [])
+ ]);
  const kindLabelOf = (value: string) => value === 'income' ? m.filter_type_income() : value === 'expense' ? m.filter_type_expense() : value;
  const tags = $derived([...options.tags].sort((a, b) => b.usageCount - a.usageCount || a.name.localeCompare(b.name)));
  const popupCount = $derived(Number(selection.minMinor !== null || selection.maxMinor !== null) + selection.responsible.length + selection.project.length + (purposes ? selection.tag.length : Number(!!selection.fromDate || !!selection.toDate) + Number(!!selection.dir) + selection.actor.length + selection.purpose.length + selection.tag.length));
@@ -86,7 +90,7 @@
    <span class="pointer-events-none absolute left-2 top-2.5 text-muted-foreground"><SearchIcon size={16} /></span>
    <Input type="search" id="list-search" name="q" aria-label={m.filter_search()} bind:value={query} maxlength={300} placeholder={purposes ? m.filter_search_purposes() : m.filter_search_ledger()} class="pl-8" />
   </form>
-  <SegmentedFilter label={m.filter_status_label()} selected={selection.status || ''} options={statuses.map(option => ({ value: option.value, label: statusLabelOf(option.value), href: filterHref(new URL(page.url.href), 'status', option.value), count: counts ? ({ needs_action: counts.needsMyAction, '': counts.all, needs_details: counts.needsDetails, pending_review: counts.inReview, approved: counts.approved, changes_requested: counts.changesRequested, complete: counts.complete }[option.value]) : option.value === 'needs_action' ? needsActionCount : undefined }))} />
+  <SegmentedFilter label={m.filter_status_label()} selected={selection.status || ''} options={statusOptions} />
   {#if purposes}<form method="GET" class="filter-kind"><input type="hidden" name="q" value={selection.q} />{#if selection.status}<input type="hidden" name="status" value={selection.status} />{/if}<label for="filter-kind">{m.filter_type()}</label><FormSelect id="filter-kind" name="kind" auto value={selection.kind ?? ''} items={[{ value: '', label: m.filter_type_all() }, { value: 'expense', label: m.filter_type_expense() }, { value: 'income', label: m.filter_type_income() }]} onchange={value => change('kind', value)} /><noscript><Button type="submit">{m.filter_apply()}</Button></noscript></form>{/if}
   <Popover.Root bind:open onOpenChange={value => { if (value) begin(); }}>
    <Popover.Trigger>{#snippet child({ props })}<Button {...props} variant="outline" aria-label={popupCount ? m.filter_button_active({ count: popupCount }) : m.filter_button()}><Icon name="filter" size={16} />{m.filter_button()}{#if popupCount}<Badge variant="secondary">{popupCount}</Badge>{/if}</Button>{/snippet}</Popover.Trigger>

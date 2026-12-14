@@ -146,6 +146,8 @@ export function actionLabel(action: string): string {
 		case 'evidence_attached': return 'Document attached';
 		case 'notifications_suppressed': return 'Notifications suppressed';
 		case 'notifications_resumed': return 'Notifications resumed';
+		case 'offset_ignored': return 'Ignored as offsetting transfer';
+		case 'offset_restored': return 'Restored from ignored offsetting transfer';
 		case 'commented': return 'Comment posted';
 		case 'auth.login': return 'Signed in';
 		case 'auth.logout': return 'Signed out';
@@ -211,6 +213,8 @@ export function actionLabel(action: string): string {
 		case 'transaction.changes_requested': return 'Changes requested';
 		case 'transaction.notifications_suppressed': return 'Transaction notifications suppressed';
 		case 'transaction.notifications_resumed': return 'Transaction notifications resumed';
+		case 'transaction.offset_ignored': return 'Offsetting transfers ignored';
+		case 'transaction.offset_restored': return 'Offsetting transfers restored';
 		case 'transaction.created': return 'Transaction recorded manually';
 		case 'action.explained': return 'Action explained';
 		case 'approval.historical_exemption': return 'Historical approval exemption recorded';
@@ -249,6 +253,7 @@ const TARGET_KINDS = [
 	'purpose',
 	'organizer',
 	'claim',
+	'offset',
 	'session'
 ];
 const TARGET_SPLIT = new RegExp(` (?=(?:${TARGET_KINDS.join('|')}):)`);
@@ -280,6 +285,7 @@ export function targetLabel(target: string): string {
 				case 'purpose': return `Purpose ${digitsOnly(rest) ? `#${rest}` : rest}`;
 				case 'organizer': return `Organizer ${rest}`;
 				case 'claim': return `Claim ${digitsOnly(rest) ? `#${rest}` : rest}`;
+				case 'offset': return `Offset group #${rest}`;
 				case 'session': return 'Session';
 				default: return piece;
 			}

@@ -830,7 +830,7 @@ export async function digestTargets(
 ): Promise<DigestTargets> {
 	const rows = await qAll<OwedRow>(
 		db,
-		"SELECT t.id, t.txn_date, t.responsible_membership_id, t.status, t.explanation, t.evidence_unavailable_reason, t.amount_minor, p.owner_membership_id, (SELECT COUNT(*) FROM documents d WHERE d.transaction_id = t.id AND d.kind = 'evidence' AND d.superseded = 0) AS evidence_count FROM transactions t JOIN pockets p ON p.id=t.pocket_id AND p.org_id=t.org_id WHERE t.org_id = ?1 AND t.suppressed = 0 ORDER BY t.txn_date DESC, t.id DESC LIMIT 500",
+		"SELECT t.id, t.txn_date, t.responsible_membership_id, t.status, t.explanation, t.evidence_unavailable_reason, t.amount_minor, p.owner_membership_id, (SELECT COUNT(*) FROM documents d WHERE d.transaction_id = t.id AND d.kind = 'evidence' AND d.superseded = 0) AS evidence_count FROM transactions t JOIN pockets p ON p.id=t.pocket_id AND p.org_id=t.org_id WHERE t.org_id = ?1 AND t.suppressed = 0 AND t.offset_group_id IS NULL ORDER BY t.txn_date DESC, t.id DESC LIMIT 500",
 		[org.id]
 	);
 	const limited = rows.length === 500;

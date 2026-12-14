@@ -74,13 +74,14 @@ const transactionRow = {
 	allocations: s.array(allocation),
 	unallocatedMinor: minor(),
 	suppressed: s.boolean(),
+	ignored: s.boolean(),
 	pocketId: s.int(),
 	pocketName: s.string()
 };
 const transactionEntry = s.object({ ...transactionRow, review: reviewSummary });
 const withOrg = <T extends Record<string, Schema<any>>>(shape: T) => ({ org: orgRef, ...shape });
 
-const counts = s.object({ needsMyAction: s.int(), all: s.int(), needsDetails: s.int(), inReview: s.int(), approved: s.int(), changesRequested: s.int(), complete: s.int() });
+const counts = s.object({ needsMyAction: s.int(), all: s.int(), needsDetails: s.int(), inReview: s.int(), approved: s.int(), changesRequested: s.int(), complete: s.int(), ignored: s.int() });
 export const ledgerSummary = s.object({
 	pocket: s.nullable(s.object({ id: s.int(), name: s.string(), balanceMinor: s.nullable(minor()), balanceReportedAt: s.nullable(s.instant('Instant of the latest transaction the balance was reported on.')) })),
 	counts,

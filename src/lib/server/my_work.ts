@@ -31,7 +31,7 @@ const OWED_SQL = `SELECT t.id, t.txn_date, t.counterparty, p.name AS pocket_name
 		t.explanation, t.evidence_unavailable_reason, t.status, t.responsible_membership_id, p.owner_membership_id AS pocket_owner,
 		(EXISTS(SELECT 1 FROM documents d WHERE d.transaction_id = t.id AND d.kind = 'evidence' AND d.superseded = 0)) AS has_evidence
 	FROM transactions t JOIN pockets p ON p.id = t.pocket_id AND p.org_id = t.org_id
-	WHERE t.org_id = ?1 AND t.suppressed = 0
+	WHERE t.org_id = ?1 AND t.suppressed = 0 AND t.offset_group_id IS NULL
 	ORDER BY t.txn_date ASC, t.id ASC`;
 
 function isOwed(row: TaskRow & { has_evidence: number }): boolean {
