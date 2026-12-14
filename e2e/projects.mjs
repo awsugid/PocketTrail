@@ -316,6 +316,7 @@ await suite.run(() => withWorker(async () => {
 
 		await alice.locator('[data-open-link-txn]').click();
 		await alice.locator('#pool-txn-select').click();
+		await alice.locator('[data-txn-search]').fill('70000');
 		await alice.getByRole('option', { name: /70\.000/ }).first().click();
 		await alice.getByRole('button', { name: 'Masukkan ke pool proyek', exact: true }).click();
 		await alice.locator('[data-auto-allocate="expense"]').waitFor();

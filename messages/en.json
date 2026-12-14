@@ -1360,6 +1360,8 @@
 	"projects_pool_link_hint": "Add a bank transfer or cash withdrawal to this project's pool so it can reconcile against the project's purposes.",
 	"projects_pool_txn_label": "Transaction",
 	"projects_pool_txn_choose": "Choose a transaction…",
+	"projects_pool_txn_search": "Search by name, date, or amount…",
+	"projects_pool_txn_empty": "No matching transactions.",
 	"projects_pool_amount_label": "Amount for this project (optional)",
 	"projects_pool_amount_hint": "Leave empty to include the transaction's full remaining balance.",
 	"projects_pool_link_submit": "Add to project pool",

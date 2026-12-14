@@ -2,11 +2,11 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import MoneyInput from '#lib/components/ui/MoneyInput.svelte';
-	import Select from '#lib/components/ui/FormSelect.svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import Empty from '#lib/components/Empty.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
+	import TransactionPicker from './TransactionPicker.svelte';
 	import { fmtDate, fmtMoney } from '#lib/fmt.ts';
 	import { submit } from '#lib/forms.ts';
 	import { stack } from '#lib/table.ts';
@@ -59,13 +59,6 @@
 		const items = previewTarget.mode === 'exact' ? dir.exactPlan : dir.reconcilePlan;
 		return { ...previewTarget, items };
 	});
-
-	const txnItems = $derived(
-		linkableTxns.map((t) => ({
-			value: String(t.transactionId),
-			label: `${fmtDate(t.date)} · ${t.counterpartyDisplay.name} · ${fmtSigned(t.kind, t.availableMinor)}`
-		}))
-	);
 
 	function openLink() {
 		pickedTxnId = '';
@@ -219,12 +212,11 @@
 					<input type="hidden" name="csrf_token" value={csrfToken} />
 					<div class="field">
 						<Label for="pool-txn-select">{m.projects_pool_txn_label()}</Label>
-						<Select
+						<TransactionPicker
 							id="pool-txn-select"
 							name="transaction_id"
 							required
-							placeholder={m.projects_pool_txn_choose()}
-							items={txnItems}
+							transactions={linkableTxns}
 							bind:value={pickedTxnId}
 						/>
 					</div>

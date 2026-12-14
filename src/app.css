@@ -495,12 +495,15 @@
 
 .sidebar {
 	flex: none;
-	align-self: stretch;
+	position: sticky;
+	top: var(--topbar-h);
+	align-self: flex-start;
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
 	width: 208px;
-	min-height: calc(100vh - var(--topbar-h));
+	height: calc(100vh - var(--topbar-h));
+	height: calc(100dvh - var(--topbar-h));
 	padding: 12px 10px 16px;
 	overflow-y: auto;
 	background: var(--nav-bg);

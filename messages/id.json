@@ -1360,6 +1360,8 @@
 	"projects_pool_link_hint": "Masukin transfer atau tarik tunai ke pool proyek ini biar bisa dicocokin sama tujuan-tujuannya.",
 	"projects_pool_txn_label": "Transaksi",
 	"projects_pool_txn_choose": "Pilih transaksi…",
+	"projects_pool_txn_search": "Cari nama, tanggal, atau jumlah…",
+	"projects_pool_txn_empty": "Nggak ada transaksi yang cocok.",
 	"projects_pool_amount_label": "Jumlah buat proyek ini (opsional)",
 	"projects_pool_amount_hint": "Kosongin buat masukin seluruh sisa transaksi.",
 	"projects_pool_link_submit": "Masukkan ke pool proyek",
