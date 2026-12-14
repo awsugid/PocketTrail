@@ -61,7 +61,7 @@
 <style>
 	.purpose-claim {
 		max-width: 760px;
-		margin-top: 12px;
+		margin-top: 16px;
 	}
 	.purpose-claim .panel__head :global(.claim-status) {
 		margin-left: auto;
@@ -84,6 +84,10 @@
 		border-radius: var(--radius-control);
 		background: var(--surface-2);
 		color: var(--text-secondary);
+		transition: border-color 120ms var(--ease);
+	}
+	.purpose-claim__receipt:hover {
+		border-color: var(--border-strong);
 	}
 	.purpose-claim__receipt img {
 		position: absolute;
@@ -96,7 +100,7 @@
 		display: flex;
 		flex: 1 1 220px;
 		flex-direction: column;
-		gap: 2px;
+		gap: 4px;
 		min-width: 0;
 	}
 	.purpose-claim__line {
@@ -107,7 +111,7 @@
 		color: var(--text-secondary);
 	}
 	.purpose-claim__amount {
-		font-weight: 650;
+		font-weight: 600;
 		font-variant-numeric: tabular-nums;
 	}
 	.purpose-claim :global(.purpose-claim__open) {

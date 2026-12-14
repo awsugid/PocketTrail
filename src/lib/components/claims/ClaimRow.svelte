@@ -24,11 +24,20 @@
 	import ClaimStatusChip from './ClaimStatusChip.svelte';
 
 
-	let { claim, href, who }: { claim: ClaimRowData; href: string; who?: string } = $props();
+	interface Props {
+		claim: ClaimRowData;
+		href: string;
+		who?: string;
+		whoEmail?: string;
+		sub?: string;
+		class?: string;
+	}
+
+	let { claim, href, who, whoEmail, sub, class: className = '' }: Props = $props();
 	const isImage = $derived(claim.receipt !== null && claim.receipt.contentType.startsWith('image/'));
 </script>
 
-<li class="claim-row">
+<li class="claim-row {className}">
 	<a {href}>
 		<span class="claim-row__thumb" aria-hidden="true">
 			{#if isImage && claim.receipt}
@@ -38,9 +47,11 @@
 		</span>
 		<span class="rows__main">
 			<strong class="claim-row__title">{claim.description}</strong>
+			{#if who}
+				<span class="rows__sub claim-row__who"><span class="claim-row__name">{who}</span>{#if whoEmail} <span class="claim-row__email">{whoEmail}</span>{/if}</span>
+			{/if}
 			<span class="rows__sub">
-				{[who, fmtDate(claim.purchaseDate), claim.orgName].filter(Boolean).join(' · ')}
-				{#if claim.possibleDuplicate}<span class="claim-row__dupe"> · {m.claim_duplicate_short()}</span>{/if}
+				{sub ?? [fmtDate(claim.purchaseDate), claim.orgName].filter(Boolean).join(' · ')}{#if claim.possibleDuplicate}<span class="claim-row__dupe">{' · '}{m.claim_duplicate_short()}</span>{/if}
 			</span>
 		</span>
 		<span class="claim-row__end">
@@ -60,6 +71,7 @@
 		width: 44px;
 		height: 44px;
 		overflow: hidden;
+		border: 1px solid var(--border);
 		border-radius: var(--radius-control);
 		background: var(--surface-2);
 		color: var(--text-secondary);
@@ -74,12 +86,27 @@
 	.claim-row__title {
 		display: block;
 		overflow: hidden;
+		font-weight: 600;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	.claim-row__who {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 8px;
+		min-width: 0;
+	}
+	.claim-row__name {
+		color: var(--text);
+		font-weight: 500;
+	}
+	.claim-row__email {
+		overflow-wrap: anywhere;
 	}
 	.claim-row__dupe {
 		color: var(--warning-text);
 		font-weight: 600;
+		white-space: nowrap;
 	}
 	.claim-row__end {
 		display: flex;

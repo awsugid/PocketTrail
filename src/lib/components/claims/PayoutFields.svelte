@@ -90,17 +90,18 @@
 		display: flex;
 		align-items: center;
 		gap: 12px;
-		padding: 10px 12px;
+		padding: 12px;
 		border: 1px solid var(--border);
-		border-radius: var(--radius-panel);
+		border-radius: var(--radius-control);
 		background: var(--surface-2);
 	}
 	.payout-line__icon {
 		display: grid;
 		flex: none;
 		place-items: center;
-		width: 34px;
-		height: 34px;
+		width: 36px;
+		height: 36px;
+		border: 1px solid var(--border);
 		border-radius: 50%;
 		background: var(--surface);
 		color: var(--text-secondary);
@@ -111,6 +112,9 @@
 		flex-direction: column;
 		min-width: 0;
 		overflow-wrap: anywhere;
+	}
+	.payout-line__main strong {
+		font-weight: 600;
 	}
 	.payout-line__label {
 		color: var(--text-secondary);
@@ -125,7 +129,7 @@
 		border: 0;
 	}
 	.payout-fields legend {
-		margin-bottom: 2px;
+		margin-bottom: 4px;
 		padding: 0;
 	}
 	.payout-fields :global(.payout-fields__cancel) {

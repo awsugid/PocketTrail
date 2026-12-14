@@ -73,10 +73,10 @@
 				{#if isImage}
 					<img src={claim.receipt.url} alt="" loading="lazy" onerror={(event) => ((event.currentTarget as HTMLImageElement).hidden = true)} />
 				{/if}
-				<span class="pool-card__receipt-fallback"><Icon name="receipt" size={22} />{claim.receipt.contentType === 'application/pdf' ? 'PDF' : ''}</span>
+				<span class="pool-card__receipt-fallback"><Icon name="receipt" size={20} />{claim.receipt.contentType === 'application/pdf' ? 'PDF' : ''}</span>
 			</a>
 		{:else}
-			<span class="pool-card__receipt pool-card__receipt--none"><Icon name="receipt" size={22} /></span>
+			<span class="pool-card__receipt pool-card__receipt--none"><Icon name="receipt" size={20} /></span>
 		{/if}
 
 		<div class="pool-card__main">
@@ -90,8 +90,8 @@
 				<p class="pool-card__note"><span class="pool-card__note-label">{m.claim_field_note_label()}</span> {claim.eventNote}</p>
 			{/if}
 			<p class="pool-card__facts">
-				<span><Icon name="calendar" size={13} />{m.claim_pool_bought_on({ date: fmtDate(claim.purchaseDate) })}</span>
-				{#if instantMs(claim.submittedAt) > 0}<span><Icon name="clock" size={13} />{m.claim_pool_sent_at({ when: fmtMoment(claim.submittedAt) })}</span>{/if}
+				<span><Icon name="calendar" size={14} />{m.claim_pool_bought_on({ date: fmtDate(claim.purchaseDate) })}</span>
+				{#if instantMs(claim.submittedAt) > 0}<span><Icon name="clock" size={14} />{m.claim_pool_sent_at({ when: fmtMoment(claim.submittedAt) })}</span>{/if}
 			</p>
 			<p class="pool-card__flags">
 				{#if claim.possibleDuplicate}
@@ -124,8 +124,8 @@
 	.pool-card__who {
 		display: flex;
 		align-items: center;
-		gap: 10px;
-		padding: 12px 16px 0;
+		gap: 12px;
+		padding: 16px 16px 0;
 		min-width: 0;
 	}
 	.pool-card__avatar {
@@ -139,7 +139,7 @@
 		background: var(--neutral-bg);
 		color: var(--text-secondary);
 		font-size: 12px;
-		font-weight: 650;
+		font-weight: 600;
 	}
 	.pool-card__avatar img {
 		width: 100%;
@@ -151,11 +151,12 @@
 		flex: 1 1 auto;
 		flex-wrap: wrap;
 		align-items: baseline;
-		gap: 0 6px;
+		gap: 0 8px;
 		min-width: 0;
 		line-height: 1.35;
 	}
 	.pool-card__person strong {
+		font-weight: 600;
 		overflow-wrap: anywhere;
 	}
 	.pool-card__domain {
@@ -164,12 +165,12 @@
 	}
 	.pool-card__track {
 		flex: none;
-		padding: 1px 8px;
-		border-radius: var(--radius-chip, 16px);
+		padding: 2px 8px;
+		border-radius: var(--radius-badge, 5px);
 		background: var(--success-bg);
 		color: var(--success);
 		font-size: 12px;
-		font-weight: 600;
+		font-weight: 500;
 		white-space: nowrap;
 	}
 	.pool-card__track--new {
@@ -178,8 +179,8 @@
 	}
 	.pool-card__body {
 		display: flex;
-		gap: 14px;
-		padding: 12px 16px 14px;
+		gap: 16px;
+		padding: 12px 16px 16px;
 	}
 	.pool-card__receipt {
 		position: relative;
@@ -194,6 +195,10 @@
 		background: var(--surface-2);
 		color: var(--text-secondary);
 		text-decoration: none;
+		transition: border-color 120ms var(--ease);
+	}
+	a.pool-card__receipt:hover {
+		border-color: var(--border-strong);
 	}
 	.pool-card__receipt img {
 		position: absolute;
@@ -208,15 +213,15 @@
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 2px;
-		font-size: 11px;
-		font-weight: 650;
+		gap: 4px;
+		font-size: 12px;
+		font-weight: 600;
 	}
 	.pool-card__main {
 		display: flex;
 		flex: 1 1 auto;
 		flex-direction: column;
-		gap: 6px;
+		gap: 8px;
 		min-width: 0;
 	}
 	.pool-card__top {
@@ -224,13 +229,13 @@
 		flex-wrap: wrap;
 		align-items: baseline;
 		justify-content: space-between;
-		gap: 2px 12px;
+		gap: 4px 12px;
 	}
 	.pool-card__title {
 		flex: 1 1 200px;
 		margin: 0;
 		font-size: 15px;
-		font-weight: 650;
+		font-weight: 600;
 		line-height: 1.35;
 		overflow-wrap: anywhere;
 	}
@@ -243,10 +248,9 @@
 	}
 	.pool-card__amount {
 		margin: 0;
-		font-size: 18px;
-		font-weight: 700;
+		font-size: 16px;
+		font-weight: 600;
 		font-variant-numeric: tabular-nums;
-		letter-spacing: -0.02em;
 		white-space: nowrap;
 	}
 	.pool-card__note {
@@ -260,7 +264,7 @@
 	.pool-card__facts {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 2px 14px;
+		gap: 4px 12px;
 		margin: 0;
 		color: var(--text-secondary);
 		font-size: 13px;
@@ -268,12 +272,12 @@
 	.pool-card__facts span {
 		display: inline-flex;
 		align-items: center;
-		gap: 5px;
+		gap: 4px;
 	}
 	.pool-card__flags {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 6px;
+		gap: 8px;
 		margin: 0;
 	}
 	.pool-card__flags:empty {
@@ -284,7 +288,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px;
-		padding: 10px 16px;
+		padding: 12px 16px;
 		border-top: 1px solid var(--border);
 		background: var(--surface-2);
 	}

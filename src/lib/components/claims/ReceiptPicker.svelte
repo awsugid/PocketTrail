@@ -90,7 +90,7 @@
 				{#if previewUrl}
 					<img class="receipt__img" src={previewUrl} alt={m.claim_receipt_preview_alt()} />
 				{:else}
-					<div class="receipt__doc"><Icon name="file" size={28} />{#if isPdf}<span>PDF</span>{/if}</div>
+					<div class="receipt__doc"><Icon name="file" size={24} />{#if isPdf}<span>PDF</span>{/if}</div>
 				{/if}
 				<div class="receipt__meta">
 					<strong class="receipt__name">{file.name}</strong>
@@ -102,7 +102,7 @@
 			</div>
 		{:else}
 			<Button variant="outline" type="button" id="{id}-tap" class="receipt__tap" onclick={() => camera?.click()} aria-describedby="{id}-hint">
-				<span class="receipt__icon"><Icon name="camera" size={30} /></span>
+				<span class="receipt__icon"><Icon name="camera" size={24} /></span>
 				<span class="receipt__title">{replacing ? m.claim_receipt_replace_label() : m.claim_receipt_label()}</span>
 				<span class="receipt__sub">{m.claim_receipt_tap()}</span>
 			</Button>
@@ -129,17 +129,17 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 6px;
+		gap: 8px;
 		width: 100%;
 		min-height: 168px;
 		padding: 20px 16px;
 		border: 1.5px dashed var(--control-edge);
-		border-radius: var(--radius-panel);
+		border-radius: var(--radius-control);
 		background: var(--surface-2);
 		color: var(--text);
 		font: inherit;
 		cursor: pointer;
-		transition: background-color 120ms, border-color 120ms;
+		transition: background-color 120ms var(--ease), border-color 120ms var(--ease);
 	}
 	.receipt :global(.receipt__tap:hover) {
 		border-color: var(--text);
@@ -152,16 +152,16 @@
 	.receipt__icon {
 		display: grid;
 		place-items: center;
-		width: 56px;
-		height: 56px;
+		width: 52px;
+		height: 52px;
+		border: 1px solid var(--border);
 		border-radius: 50%;
 		background: var(--surface);
 		color: var(--accent);
-		box-shadow: 0 0 0 1px var(--border);
 	}
 	.receipt__title {
 		font-size: 16px;
-		font-weight: 650;
+		font-weight: 600;
 	}
 	.receipt__sub {
 		color: var(--text-secondary);
@@ -169,11 +169,11 @@
 	}
 	.receipt__picked {
 		display: flex;
-		gap: 14px;
+		gap: 16px;
 		align-items: flex-start;
-		padding: 10px;
+		padding: 12px;
 		border: 1px solid var(--border);
-		border-radius: var(--radius-panel);
+		border-radius: var(--radius-control);
 		background: var(--surface);
 	}
 	.receipt__img,
@@ -181,11 +181,12 @@
 		flex: none;
 		width: 112px;
 		height: 140px;
+		border: 1px solid var(--border);
 		border-radius: var(--radius-control);
 		background: var(--surface-2);
 	}
 	.receipt__img {
-		object-fit: cover;
+		object-fit: contain;
 	}
 	.receipt__doc {
 		display: flex;

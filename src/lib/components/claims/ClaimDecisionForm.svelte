@@ -56,6 +56,9 @@
 	$effect.pre(() => {
 		if (onlyOrg) orgId = String(onlyOrg.id);
 	});
+	$effect(() => {
+		if (orgId !== '' && error?.field === 'org_id') error = null;
+	});
 
 	const needsOrg = $derived(kind === 'approve' || kind === 'changes');
 	const noteRequired = $derived(kind === 'changes' || kind === 'decline' || kind === 'reject');
@@ -166,6 +169,9 @@
 				bind:value={note}
 				aria-invalid={error?.field === 'note'}
 				required={noteRequired}
+				oninput={() => {
+					if (error?.field === 'note') error = null;
+				}}
 			/>
 			{#if kind === 'decline'}<p class="hint">{ownerOrgId === null ? m.claim_review_decline_hint_pool({ name: claimantName }) : m.claim_review_decline_hint_org({ name: claimantName })}</p>{/if}
 			{#if kind === 'changes'}<p class="hint">{m.claim_review_changes_hint({ name: claimantName })}</p>{/if}
@@ -187,7 +193,10 @@
 				type="file"
 				accept="image/*,application/pdf"
 				aria-invalid={error?.field === 'transfer_proof'}
-				onchange={(event) => (proofName = (event.currentTarget as HTMLInputElement).files?.[0]?.name ?? '')}
+				onchange={(event) => {
+					proofName = (event.currentTarget as HTMLInputElement).files?.[0]?.name ?? '';
+					if (proofName && error?.field === 'transfer_proof') error = null;
+				}}
 			/>
 			<p class="hint">{m.claim_review_proof_hint()}</p>
 		</div>
@@ -214,7 +223,7 @@
 	.decision__orgs {
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
+		gap: 8px;
 		margin: 0;
 		padding: 0;
 		border: 0;
@@ -230,7 +239,7 @@
 	.decision__orgs :global(.decision__choice) {
 		display: flex;
 		align-items: center;
-		gap: 10px;
+		gap: 12px;
 		min-height: 44px;
 		padding: 8px 12px;
 		border: 1px solid var(--border);
@@ -238,6 +247,7 @@
 		background: var(--surface);
 		cursor: pointer;
 		overflow-wrap: anywhere;
+		transition: border-color 120ms var(--ease), background-color 120ms var(--ease);
 	}
 	.decision__orgs :global(.decision__choice:hover) {
 		border-color: var(--border-strong);
@@ -258,7 +268,7 @@
 		padding: 8px 12px;
 		border-radius: var(--radius-control);
 		background: var(--surface-2);
-		font-weight: 550;
+		font-weight: 500;
 		overflow-wrap: anywhere;
 	}
 	.decision__after {
