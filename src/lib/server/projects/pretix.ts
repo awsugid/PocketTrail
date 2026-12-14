@@ -28,6 +28,7 @@ export interface PretixClientConfig {
 
 export interface PretixPosition { id: number; priceMinor: number }
 export interface PretixCheckinList { id: number; name: string }
+export type PretixScanType = 'exit' | 'entry';
 
 /** An event of the organizer. Dates are Asia/Jakarta calendar dates (`…Date`); `live` is false for drafts. */
 export interface PretixEvent { slug: string; name: string; startDate: string | null; endDate: string | null; currency: string; live: boolean }
@@ -190,13 +191,13 @@ export function pretixClient(cfg: PretixClientConfig) {
 			const rows = await all<{ id: number; price: unknown }>(`${eventPath(event)}/orderpositions/`, { order__status: 'p', page_size: '50' });
 			return rows.map((r) => ({ id: r.id, priceMinor: priceToMinor(r.price) }));
 		},
-		/** Distinct position ids with a successful, manual exit check-in on a list. */
-		async exitPositionIds(event: string, listId: number): Promise<number[]> {
+		/** Distinct position ids with a successful, manual scan (exit by default, or entry for a separate check-out list). */
+		async exitPositionIds(event: string, listId: number, scanType: PretixScanType = 'exit'): Promise<number[]> {
 			startOperation();
 			const rows = await all<{ position: number; auto_checked_in?: boolean; type?: string }>(`${eventPath(event)}/checkins/`, {
-				type: 'exit', successful: 'true', list: String(listId), auto_checked_in: 'false', page_size: '50'
+				type: scanType, successful: 'true', list: String(listId), auto_checked_in: 'false', page_size: '50'
 			});
-			return [...new Set(rows.filter((r) => r.auto_checked_in !== true && (r.type === undefined || r.type === 'exit')).map((r) => r.position))];
+			return [...new Set(rows.filter((r) => r.auto_checked_in !== true && (r.type === undefined || r.type === scanType)).map((r) => r.position))];
 		},
 		async checkinLists(event: string): Promise<PretixCheckinList[]> {
 			startOperation();

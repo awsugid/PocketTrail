@@ -10,6 +10,7 @@ import type { D1Database } from '#lib/d1.ts';
 import { isoAt, validDate } from '#lib/fmt.ts';
 import { createPurposeRow } from '../purposes/mutation';
 import { byteLen, me, requirePermission } from '../purposes/shared';
+import type { PretixScanType } from './pretix';
 
 export type ExpectedSource = 'pretix' | 'manual';
 
@@ -20,6 +21,7 @@ export interface ProjectInput {
 	notes?: string;
 	pretixEventSlug?: string | null;
 	pretixCheckinListId?: number | null;
+	pretixCheckinType?: PretixScanType;
 	feePerTicketMinor?: number | null;
 	ticketsSold?: number | null;
 	checkOuts?: number | null;
@@ -67,6 +69,7 @@ export interface ProjectDetail extends ProjectTotals {
 	notes: string;
 	pretixEventSlug: string | null;
 	pretixCheckinListId: number | null;
+	pretixCheckinType: PretixScanType;
 	feePerTicketMinor: number | null;
 	ticketsSold: number | null;
 	checkOuts: number | null;
@@ -82,7 +85,7 @@ export interface ProjectDetail extends ProjectTotals {
 
 interface ProjectRow {
 	id: number; org_id: number; name: string; start_date: string | null; end_date: string | null; notes: string;
-	pretix_event_slug: string | null; pretix_checkin_list_id: number | null; fee_per_ticket_minor: number | null;
+	pretix_event_slug: string | null; pretix_checkin_list_id: number | null; pretix_checkin_type: string | null; fee_per_ticket_minor: number | null;
 	tickets_sold: number | null; check_outs: number | null; synced_at: number | null; created_at: number; updated_at: number;
 }
 
@@ -155,6 +158,7 @@ export async function projectDetail(ctx: TxnCtx, id: number): Promise<ProjectDet
 	return {
 		id: p.id, name: p.name, startDate: p.start_date, endDate: p.end_date, notes: p.notes,
 		pretixEventSlug: p.pretix_event_slug, pretixCheckinListId: p.pretix_checkin_list_id,
+		pretixCheckinType: p.pretix_checkin_type === 'entry' ? 'entry' : 'exit',
 		feePerTicketMinor: p.fee_per_ticket_minor, ticketsSold: p.tickets_sold, checkOuts: p.check_outs,
 		syncedAt: p.synced_at === null ? null : isoAt(p.synced_at),
 		createdAt: isoAt(p.created_at), updatedAt: isoAt(p.updated_at),
@@ -198,6 +202,7 @@ function clean(input: ProjectInput) {
 		notes: (input.notes ?? '').trim().slice(0, 16000),
 		pretixEventSlug: optText(input.pretixEventSlug, 200, 'Pretix event slug'),
 		pretixCheckinListId: optCount(input.pretixCheckinListId, 'Check-in list id'),
+		pretixCheckinType: (input.pretixCheckinType === 'entry' ? 'entry' : 'exit') as PretixScanType,
 		feePerTicketMinor: optCount(input.feePerTicketMinor, 'Fee per ticket'),
 		ticketsSold: optCount(input.ticketsSold, 'Tickets sold'),
 		checkOuts: optCount(input.checkOuts, 'Check-outs')
@@ -217,10 +222,10 @@ export async function createProject(ctx: TxnCtx, input: ProjectInput): Promise<n
 	await ctx.db.batch([
 		ctx.db
 			.prepare(
-				`INSERT INTO projects (org_id,name,start_date,end_date,notes,pretix_event_slug,pretix_checkin_list_id,fee_per_ticket_minor,tickets_sold,check_outs,created_by_membership_id,created_at,updated_at)
-				 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?12) `
+				`INSERT INTO projects (org_id,name,start_date,end_date,notes,pretix_event_slug,pretix_checkin_list_id,pretix_checkin_type,fee_per_ticket_minor,tickets_sold,check_outs,created_by_membership_id,created_at,updated_at)
+				 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?13) `
 			)
-			.bind(ctx.org.id, c.name, c.startDate, c.endDate, c.notes, c.pretixEventSlug, c.pretixCheckinListId, c.feePerTicketMinor, c.ticketsSold, c.checkOuts, me(ctx).id, now),
+			.bind(ctx.org.id, c.name, c.startDate, c.endDate, c.notes, c.pretixEventSlug, c.pretixCheckinListId, c.pretixCheckinType, c.feePerTicketMinor, c.ticketsSold, c.checkOuts, me(ctx).id, now),
 		committedBy(ctx, 'project.created', `project:${c.name}`)
 	]);
 	const created = await qOne<{ id: number }>(ctx.db, 'SELECT id FROM projects WHERE org_id = ?1 AND lower(name) = lower(?2)', [ctx.org.id, c.name]);
@@ -236,10 +241,10 @@ export async function updateProject(ctx: TxnCtx, id: number, input: ProjectInput
 	await ctx.db.batch([
 		ctx.db
 			.prepare(
-				`UPDATE projects SET name=?1,start_date=?2,end_date=?3,notes=?4,pretix_event_slug=?5,pretix_checkin_list_id=?6,fee_per_ticket_minor=?7,tickets_sold=?8,check_outs=?9,updated_at=?10
-				 WHERE id=?11 AND org_id=?12`
+				`UPDATE projects SET name=?1,start_date=?2,end_date=?3,notes=?4,pretix_event_slug=?5,pretix_checkin_list_id=?6,pretix_checkin_type=?7,fee_per_ticket_minor=?8,tickets_sold=?9,check_outs=?10,updated_at=?11
+				 WHERE id=?12 AND org_id=?13`
 			)
-			.bind(c.name, c.startDate, c.endDate, c.notes, c.pretixEventSlug, c.pretixCheckinListId, c.feePerTicketMinor, c.ticketsSold, c.checkOuts, nowMs(), id, ctx.org.id),
+			.bind(c.name, c.startDate, c.endDate, c.notes, c.pretixEventSlug, c.pretixCheckinListId, c.pretixCheckinType, c.feePerTicketMinor, c.ticketsSold, c.checkOuts, nowMs(), id, ctx.org.id),
 		committedBy(ctx, 'project.updated', `project:${id}`)
 	]);
 }

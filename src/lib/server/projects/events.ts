@@ -8,7 +8,7 @@ import { requirePermission } from '../purposes/shared';
 import { createProject, projectDetail, updateProject } from './service';
 import { syncProjectFromPretix, type PretixSyncResult } from './sync';
 import { readTicketingToken } from './ticketing';
-import { PretixError, pretixClient, type PretixErrorKind, type PretixEvent } from './pretix';
+import { PretixError, pretixClient, type PretixErrorKind, type PretixEvent, type PretixScanType } from './pretix';
 
 export interface EventSyncOutcome {
 	synced: PretixSyncResult | null;
@@ -124,7 +124,14 @@ export async function createProjectFromEvent(ctx: TxnCtx, slug: string, fetchImp
 }
 
 /** Links an existing project to an IDR event (and a check-in list of it, syncing best-effort when a list is given). Dates and name stay as they are. */
-export async function linkProjectToEvent(ctx: TxnCtx, projectId: number, slug: string, checkinListId: number | null, fetchImpl?: typeof fetch): Promise<EventSyncOutcome> {
+export async function linkProjectToEvent(
+	ctx: TxnCtx,
+	projectId: number,
+	slug: string,
+	checkinListId: number | null,
+	fetchImpl?: typeof fetch,
+	checkinType: PretixScanType = 'exit'
+): Promise<EventSyncOutcome> {
 	requirePermission(ctx, 'ManageProjects');
 	const conn = await readTicketingToken(ctx);
 	if (!conn) throw error(400, 'Connect Pretix in the organization settings first.');
@@ -139,7 +146,7 @@ export async function linkProjectToEvent(ctx: TxnCtx, projectId: number, slug: s
 	const current = await projectDetail(ctx, projectId);
 	await updateProject(ctx, projectId, {
 		name: current.name, startDate: current.startDate, endDate: current.endDate, notes: current.notes,
-		pretixEventSlug: slug, pretixCheckinListId: checkinListId, feePerTicketMinor: null, ticketsSold: null, checkOuts: null
+		pretixEventSlug: slug, pretixCheckinListId: checkinListId, pretixCheckinType: checkinType, feePerTicketMinor: null, ticketsSold: null, checkOuts: null
 	});
 	if (checkinListId === null) return { synced: null, syncFailureKind: null, syncFailureMessage: null };
 	return tryAutoSync(ctx, projectId, fetchImpl);

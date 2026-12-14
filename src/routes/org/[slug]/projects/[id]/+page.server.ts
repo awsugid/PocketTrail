@@ -99,7 +99,7 @@ export const actions: Actions = {
 		const result = await softFail(() =>
 			updateProject(ctx, id, {
 				name: text(form, 'name'), startDate: text(form, 'start_date'), endDate: text(form, 'end_date'), notes: text(form, 'notes'),
-				pretixEventSlug: current.pretixEventSlug, pretixCheckinListId: current.pretixCheckinListId,
+				pretixEventSlug: current.pretixEventSlug, pretixCheckinListId: current.pretixCheckinListId, pretixCheckinType: current.pretixCheckinType,
 				feePerTicketMinor: current.feePerTicketMinor, ticketsSold: current.ticketsSold, checkOuts: current.checkOuts
 			})
 		);
@@ -112,7 +112,8 @@ export const actions: Actions = {
 		const form = await actionForm(event, ctx.session);
 		const id = numericPathId(event.params.id);
 		const list = text(form, 'pretix_checkin_list_id').trim();
-		const outcome = await softFail(() => linkProjectToEvent(ctx, id, text(form, 'event_slug').trim(), list === '' ? null : Number(list)));
+		const scanType = text(form, 'pretix_checkin_type').trim() === 'entry' ? 'entry' : 'exit';
+		const outcome = await softFail(() => linkProjectToEvent(ctx, id, text(form, 'event_slug').trim(), list === '' ? null : Number(list), undefined, scanType));
 		if (outcome && !('synced' in outcome)) return outcome;
 		const params = new URLSearchParams({ saved: '1' });
 		if (outcome?.synced) {

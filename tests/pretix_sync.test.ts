@@ -111,6 +111,15 @@ describe('syncProjectFromPretix', () => {
 		expect(seen.filter((s) => s.includes('orderpositions')).length).toBe(3);
 	});
 
+	it('supports entry scans when a legacy event uses a separate Commitment Fee check-in list', async () => {
+		const w = await setup(DATA);
+		await updateProject(w.ctx, w.id, { name: 'Conf', pretixEventSlug: 'ev', pretixCheckinListId: 17, pretixCheckinType: 'entry' });
+		const seen: string[] = [];
+		const r = await syncProjectFromPretix(w.ctx, { fetch: fakeFetch(DATA, seen) }, w.id);
+		expect(r).toMatchObject({ collectedMinor: 40_000_000, refundOwedMinor: 10_000_000, paidTicketCount: 5, checkOutCount: 2 });
+		expect(seen.some((s) => s.includes('checkins/') && s.includes('type=entry') && s.includes('list=17'))).toBe(true);
+	});
+
 	it('denies without ManageProjects', async () => {
 		const w = world(['ViewTransactions']);
 		try {

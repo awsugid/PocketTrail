@@ -111,7 +111,7 @@ export async function mcpProjects(event: RequestEvent, c: Credential, orgs: TxnC
 		delegate(ctx, c, tool.scope!);
 		if (!ctx.can('ManageProjects')) throw error(403, 'Delegated scope or member permission denied.');
 		const current = await projectDetail(ctx, projectId);
-		const base: ProjectInput = { name: current.name, startDate: current.startDate, endDate: current.endDate, notes: current.notes, pretixEventSlug: current.pretixEventSlug, pretixCheckinListId: current.pretixCheckinListId, feePerTicketMinor: current.feePerTicketMinor, ticketsSold: current.ticketsSold, checkOuts: current.checkOuts };
+		const base: ProjectInput = { name: current.name, startDate: current.startDate, endDate: current.endDate, notes: current.notes, pretixEventSlug: current.pretixEventSlug, pretixCheckinListId: current.pretixCheckinListId, pretixCheckinType: current.pretixCheckinType, feePerTicketMinor: current.feePerTicketMinor, ticketsSold: current.ticketsSold, checkOuts: current.checkOuts };
 		await updateProject(ctx, projectId, { ...base, ...projectFields(args) });
 		return { payload: result(ctx, { projectId }), touched: [ctx] };
 	}

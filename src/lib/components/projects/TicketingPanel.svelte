@@ -19,7 +19,7 @@
 		slug: string;
 		project: {
 			id: number; startDate: string | null; endDate: string | null; updatedAt: string; syncedAt: string | null;
-			pretixEventSlug: string | null; pretixCheckinListId: number | null; feePerTicketMinor: number | null; ticketsSold: number | null; checkOuts: number | null;
+			pretixEventSlug: string | null; pretixCheckinListId: number | null; pretixCheckinType: 'exit' | 'entry'; feePerTicketMinor: number | null; ticketsSold: number | null; checkOuts: number | null;
 			can: { manage: boolean };
 		};
 		ticketing: { connected: boolean; events: PickerEvent[]; eventsFailure: string | null; chosenEvent: string | null; changing?: boolean; checkinLists: { id: number; name: string }[]; checkinListsFailed: boolean };
@@ -50,13 +50,19 @@
 
 	let pickedSlug = $state('');
 	let listId = $state('');
+	let scanType = $state<'exit' | 'entry'>('exit');
 	$effect.pre(() => {
 		pickedSlug = ticketing.chosenEvent ?? project.pretixEventSlug ?? '';
 		const lists = ticketing.checkinLists;
 		const activeSlug = ticketing.chosenEvent ?? (ticketing.changing ? project.pretixEventSlug : null);
 		const sameEvent = !activeSlug || activeSlug === project.pretixEventSlug;
 		listId = lists.length === 1 ? String(lists[0]!.id) : sameEvent && project.pretixCheckinListId !== null ? String(project.pretixCheckinListId) : '';
+		scanType = sameEvent ? project.pretixCheckinType : 'exit';
 	});
+	const scanTypeItems = $derived([
+		{ value: 'exit', label: m.projects_tix_scan_exit() },
+		{ value: 'entry', label: m.projects_tix_scan_entry() }
+	]);
 
 	let fee = $state('');
 	let tickets = $state('');
@@ -150,7 +156,7 @@
 						<span>{event ? datesLabel(event.startDate, event.endDate) : datesLabel(project.startDate, project.endDate)}{#if datesDiffer} · <span data-dates-differ>{m.projects_tix_dates_differ()}</span>{/if}</span>
 					{/if}
 					{#if project.pretixCheckinListId !== null}
-						<span data-checkin-list>{m.projects_ticketing_checkin_list()}: <strong>{listName}</strong></span>
+						<span data-checkin-list>{m.projects_ticketing_checkin_list()}: <strong>{listName}</strong>{#if project.pretixCheckinType === 'entry'} ({m.projects_tix_scan_entry_badge()}){/if}</span>
 					{/if}
 					<span data-synced-at>{project.syncedAt ? m.projects_ticketing_last_synced({ at: fmtMoment(project.syncedAt) }) : m.projects_ticketing_never_synced()}</span>
 				</p>
@@ -168,7 +174,13 @@
 							<p class="hint" data-lists-failed>{ticketing.checkinListsFailed ? m.projects_ticketing_lists_failed() : m.projects_tix_no_lists()}</p>
 						{/if}
 					</div>
-					{#if ticketing.checkinLists.length > 0}<Button type="submit" variant="outline">{m.projects_tix_list_save()}</Button>{/if}
+					{#if ticketing.checkinLists.length > 0}
+						<div class="field">
+							<Label for="summary-scan-type">{m.projects_tix_scan_label()}</Label>
+							<Select id="summary-scan-type" name="pretix_checkin_type" items={scanTypeItems} bind:value={scanType} />
+						</div>
+						<Button type="submit" variant="outline">{m.projects_tix_list_save()}</Button>
+					{/if}
 				</form>
 				<p class="hint">{m.projects_tix_need_list()}</p>
 			{/if}
@@ -201,6 +213,11 @@
 							{:else}
 								<p class="hint" data-lists-failed>{ticketing.checkinListsFailed ? m.projects_ticketing_lists_failed() : m.projects_tix_no_lists()}</p>
 							{/if}
+						</div>
+						<div class="field">
+							<Label for="link-scan-type">{m.projects_tix_scan_label()}</Label>
+							<Select id="link-scan-type" name="pretix_checkin_type" items={scanTypeItems} bind:value={scanType} />
+							<p class="hint">{m.projects_tix_scan_hint()}</p>
 						</div>
 						<div class="form-actions"><Button type="submit" variant="default"><Icon name="check" size={16} />{m.projects_tix_link_submit()}</Button></div>
 					</form>

@@ -100,9 +100,9 @@ export async function applyTicketFigures(db: D1Database, orgId: number, projectI
 	return ids;
 }
 
-interface LinkRow { name: string; pretix_event_slug: string | null; pretix_checkin_list_id: number | null; fee_per_ticket_minor: number | null; tickets_sold: number | null; check_outs: number | null }
+interface LinkRow { name: string; pretix_event_slug: string | null; pretix_checkin_list_id: number | null; pretix_checkin_type: string | null; fee_per_ticket_minor: number | null; tickets_sold: number | null; check_outs: number | null }
 async function loadProject(ctx: TxnCtx, projectId: number): Promise<LinkRow> {
-	const row = await qOne<LinkRow>(ctx.db, 'SELECT name,pretix_event_slug,pretix_checkin_list_id,fee_per_ticket_minor,tickets_sold,check_outs FROM projects WHERE id = ?1 AND org_id = ?2', [projectId, ctx.org.id]);
+	const row = await qOne<LinkRow>(ctx.db, 'SELECT name,pretix_event_slug,pretix_checkin_list_id,pretix_checkin_type,fee_per_ticket_minor,tickets_sold,check_outs FROM projects WHERE id = ?1 AND org_id = ?2', [projectId, ctx.org.id]);
 	if (!row) throw error(404, 'Project not found.');
 	return row;
 }
@@ -119,7 +119,8 @@ export async function syncProjectFromPretix(ctx: TxnCtx, env: PretixSyncEnv, pro
 		const currency = await client.eventCurrency(project.pretix_event_slug);
 		if (currency.toUpperCase() !== 'IDR') throw new PretixError('currency', `The Pretix event uses ${currency}, but amounts are stored in IDR. Sync is only supported for IDR events.`);
 		positions = await client.paidPositions(project.pretix_event_slug);
-		exits = await client.exitPositionIds(project.pretix_event_slug, project.pretix_checkin_list_id);
+		const scanType = project.pretix_checkin_type === 'entry' ? 'entry' : 'exit';
+		exits = await client.exitPositionIds(project.pretix_event_slug, project.pretix_checkin_list_id, scanType);
 	} catch (cause) {
 		if (cause instanceof PretixError) throw error(cause.kind === 'network' || cause.kind === 'rate_limited' ? 502 : 400, { message: cause.message, pretixKind: cause.kind });
 		throw cause;
