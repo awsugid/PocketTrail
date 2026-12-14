@@ -53,20 +53,20 @@
 	<PageHead title={m.projects_title()} icon="folder">
 		{#snippet actions()}
 			{#if data.canManage}
-				<Button type="button" variant="default" size="sm" onclick={() => (createOpen = true)} data-open-create-project>
-					<Icon name="plus" size={14} />{m.projects_create_submit()}
+				<Button type="button" variant="default" onclick={() => (createOpen = true)} data-open-create-project>
+					<Icon name="plus" size={16} />{m.projects_create_submit()}
 				</Button>
 				{#if data.tags.length > 0}
-					<Button type="button" variant="outline" size="sm" onclick={() => (fromTagOpen = true)} data-open-from-tag>
-						<Icon name="tag" size={14} />{m.projects_from_tag_button()}
+					<Button type="button" variant="outline" onclick={() => (fromTagOpen = true)} data-open-from-tag>
+						<Icon name="tag" size={16} />{m.projects_from_tag_button()}
 					</Button>
 				{/if}
 			{/if}
 		{/snippet}
 	</PageHead>
+	{#if error}<Notice tone="danger">{error}</Notice>{/if}
+	{#if data.syncResult}<Notice tone="success">{m.projects_ticketing_synced_notice({ paid: data.syncResult.paidTicketCount, outs: data.syncResult.checkOutCount })}</Notice>{/if}
 	<div class="stack">
-		{#if error}<Notice tone="danger">{error}</Notice>{/if}
-		{#if data.syncResult}<Notice tone="success">{m.projects_ticketing_synced_notice({ paid: data.syncResult.paidTicketCount, outs: data.syncResult.checkOutCount })}</Notice>{/if}
 
 		{#if data.projects.length > 0}
 			<div class="panel"><!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable table needs keyboard access.) -->
@@ -100,7 +100,7 @@
 												<form method="POST" action="?/sync" class="max-sm:w-full" use:submit>
 													<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 													<input type="hidden" name="project_id" value={project.id} />
-													<Button type="submit" variant="outline" class="min-w-28 max-sm:w-full" aria-label={m.projects_quick_sync_aria({ name: project.name })} data-quick-sync={project.id}>
+													<Button type="submit" variant="outline" size="sm" class="min-w-28 max-sm:w-full" aria-label={m.projects_quick_sync_aria({ name: project.name })} data-quick-sync={project.id}>
 														<Icon name="refresh" size={14} />{m.projects_quick_sync()}
 													</Button>
 												</form>
@@ -203,8 +203,8 @@
 								{:else}
 									<p>{m.projects_from_tag_intro({ tag: preview.tag.name, name: previewName })}</p>
 									<!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable table needs keyboard access.) -->
-									<div class="table-scroll" tabindex="0" role="region" aria-label={m.projects_from_tag_table_label()}>
-										<table class="ledger list-table stack" use:stack>
+									<div class="table-scroll from-tag-scroll" tabindex="0" role="region" aria-label={m.projects_from_tag_table_label()}>
+										<table class="ledger stack from-tag-table" use:stack>
 											<thead><tr>
 												<th scope="col">{m.projects_col_purpose()}</th><th scope="col" class="cell--num">{m.projects_from_tag_col_tagged()}</th>
 												<th scope="col" class="cell--num">{m.projects_from_tag_col_untagged()}</th><th scope="col">{m.projects_from_tag_col_result()}</th>
@@ -243,4 +243,7 @@
 
 <style>
 	.cell--action { text-align: right; vertical-align: middle; white-space: nowrap; }
+	.from-tag-preview { min-width: 0; }
+	.from-tag-scroll { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-control); }
+	.from-tag-table { min-width: 0; }
 </style>

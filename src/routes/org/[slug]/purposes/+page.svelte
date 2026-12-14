@@ -51,7 +51,7 @@
 		<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 		<div class="field">
 			<Label for="purpose-name-{mode}">{m.purposes_field_name()}</Label>
-			<Input class="" id="purpose-name-{mode}" name="name" required maxlength={300} placeholder={m.purposes_placeholder_name()} />
+			<Input id="purpose-name-{mode}" name="name" required maxlength={300} placeholder={m.purposes_placeholder_name()} />
 		</div>
 		<div class="field">
 			<Label for="purpose-kind-{mode}">{m.purposes_field_kind()}</Label>
@@ -74,10 +74,10 @@
 			</div>
 		{/if}
 		<div class="form-actions">
+			<Button type="submit" variant="default"><Icon name="plus" size={16} />{m.purposes_add()}</Button>
 			{#if mode === 'dialog'}
-				<Button type="button" variant="outline" onclick={() => (createOpen = false)}>{m.confirm_cancel()}</Button>
+				<Button type="button" variant="ghost" onclick={() => (createOpen = false)}>{m.confirm_cancel()}</Button>
 			{/if}
-			<Button class="" type="submit" variant="default"><Icon name="plus" size={16} />{m.purposes_add()}</Button>
 		</div>
 	</form>
 {/snippet}
@@ -109,7 +109,7 @@
 							<td data-label={m.purposes_card_total()} class="cell--num">{fmtMoney(entry.totalAllocatedMinor)}</td>
 							<td data-label={m.purposes_col_transactions()} class="cell--num">{entry.allocationCount}</td>
 							<td data-label={m.purposes_col_responsible()}><OwnerChip members={entry.responsibles} /></td>
-							<td data-label={m.projects_label()}>{#if project}<a class="chip project-chip" href="/org/{slug}/projects/{project.id}">{project.name}</a>{:else}<span class="muted">—</span>{/if}</td>
+							<td data-label={m.projects_label()}>{#if project}<a class="project-link" href="/org/{slug}/projects/{project.id}">{project.name}</a>{:else}<span class="muted">—</span>{/if}</td>
 							<td data-label={m.purposes_col_status()}><StatusBadge status={entry.status} /></td>
 						</tr>
 						{#if expanded.includes(entry.id)}
@@ -156,10 +156,24 @@
 </OrgShell>
 
 <style>
-	.project-chip {
+	.project-link {
+		display: inline-flex;
+		align-items: center;
 		min-height: 24px;
 		padding: 0 8px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-badge);
+		background: var(--surface-2);
+		color: var(--text);
 		font-size: 12px;
+		font-weight: 500;
+		text-decoration: none;
 		white-space: nowrap;
+		transition: background-color 120ms var(--ease), border-color 120ms var(--ease);
+	}
+	.project-link:hover {
+		background: var(--neutral-bg);
+		border-color: var(--border-strong);
+		text-decoration: none;
 	}
 </style>

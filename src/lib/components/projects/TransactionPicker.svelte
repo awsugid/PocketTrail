@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { Check, ChevronsUpDown } from '@lucide/svelte';
 	import * as Popover from '#lib/components/ui/popover/index.ts';
 	import * as Command from '#lib/components/ui/command/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import Icon from '#lib/components/Icon.svelte';
 	import FormSelect from '#lib/components/ui/FormSelect.svelte';
 	import { enhanced } from '#lib/controls.svelte.ts';
 	import { fmtDate, fmtMoney } from '#lib/fmt.ts';
@@ -88,7 +88,7 @@
 						{:else}
 							<span class="truncate text-muted-foreground">{m.projects_pool_txn_choose()}</span>
 						{/if}
-						<ChevronsUpDown class="shrink-0 text-muted-foreground" aria-hidden="true" />
+						<Icon name="caret" size={16} class="shrink-0 text-muted-foreground" />
 					</Button>
 				{/snippet}
 			</Popover.Trigger>
@@ -129,7 +129,7 @@
 											<span class="txn-amount {txn.kind === 'income' ? 'amount--in' : 'amount--out'}">
 												{fmtSigned(txn.kind, txn.availableMinor)}
 											</span>
-											{#if checked}<Check size={14} aria-hidden="true" />{/if}
+											{#if checked}<Icon name="check" size={14} class="text-muted-foreground" />{/if}
 										</span>
 									</span>
 								</Command.Item>
@@ -145,10 +145,10 @@
 <style>
 	.txn-picker { display: block; min-width: 0; }
 	.txn-trigger-label { display: flex; min-width: 0; flex: 1; align-items: center; justify-content: space-between; gap: 8px; }
-	.txn-option { display: flex; width: 100%; min-width: 0; align-items: center; justify-content: space-between; gap: 10px; }
+	.txn-option { display: flex; width: 100%; min-width: 0; align-items: center; justify-content: space-between; gap: 12px; }
 	.txn-option__main { display: flex; min-width: 0; flex: 1; flex-direction: column; }
 	.txn-option__name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.txn-option__sub { color: var(--text-secondary); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.txn-option__right { display: inline-flex; flex-shrink: 0; align-items: center; gap: 6px; }
-	.txn-amount { font-variant-numeric: tabular-nums; font-weight: 550; white-space: nowrap; }
+	.txn-option__right { display: inline-flex; flex-shrink: 0; align-items: center; gap: 8px; }
+	.txn-amount { font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
 </style>

@@ -49,7 +49,7 @@
 				</Button>
 			{/snippet}
 		</Popover.Trigger>
-		<Popover.Content class="w-(--bits-popover-anchor-width) min-w-72 p-0" align="start">
+		<Popover.Content collisionPadding={8} class="w-(--bits-popover-anchor-width) min-w-72 max-w-[calc(100vw-2rem)] p-0" align="start">
 			<Command.Root>
 				<Command.Input placeholder={m.projects_event_pick_search()} />
 				<Command.List>
@@ -73,5 +73,5 @@
 
 <style>
 	.event-option { display: flex; flex-direction: column; min-width: 0; }
-	.event-option__name { font-weight: 550; overflow-wrap: anywhere; }
+	.event-option__name { font-weight: 500; overflow-wrap: anywhere; }
 </style>
