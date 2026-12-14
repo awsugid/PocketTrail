@@ -346,7 +346,7 @@ await withWorker(async () => {
 			shots.push(name);
 		}
 
-		check('summary has visible labels', await page.getByRole('region', { name: 'Matching transactions' }).getByText('Money in').isVisible());
+		check('summary has visible labels', await page.getByRole('region', { name: /Matching transactions|Transaksi yang cocok/ }).getByText(/Money in|Uang masuk/).isVisible());
 		check('responsible member is named', await page.locator('.owner-chip').first().isVisible());
 
 		// ----------------------------------------------------- mobile money labels
@@ -398,17 +398,17 @@ await withWorker(async () => {
 		);
 
 		// ------------------------------------------------------- revised list filters
-		await page.getByRole('button', { name: /^Filters/ }).click();
-		await page.getByLabel('Amount min (IDR)').fill('100');
-		await page.getByRole('button', { name: 'Apply', exact: true }).click();
+		await page.getByRole('button', { name: /^Filter/ }).click();
+		await page.getByLabel(/Amount min \(IDR\)|Jumlah minimal \(Rp\)/).fill('100');
+		await page.getByRole('button', { name: /^(Apply|Terapkan)$/ }).click();
 		await page.waitForURL(url => url.searchParams.get('min') === '100');
 		check('popup applies IDR amounts through URL', new URL(page.url()).searchParams.get('min') === '100');
-		await page.locator('nav[aria-label="Status filter"] a').filter({ hasText: /^Approved\s*\d*$/ }).click();
+		await page.locator('nav[aria-label="Status filter"] a').filter({ hasText: /^(Approved|Disetujui)\s*\d*$/ }).click();
 		await page.waitForURL(url => url.searchParams.get('status') === 'approved');
 		check('status pills preserve popup filters and reset page', new URL(page.url()).searchParams.get('min') === '100' && !new URL(page.url()).searchParams.has('page'));
 		await page.goto(`${ORIGIN}/org/demo-jakarta/purposes`);
 		check('purposes summary and creation form remain available', await page.getByRole('definition').count() === 3 && await page.getByRole('button', { name: 'Add purpose', exact: true }).isVisible());
-		await page.getByRole('button', { name: /^Filters/ }).click();
+		await page.getByRole('button', { name: /^Filter/ }).click();
 		check('purpose popup has kind and total filters', await page.getByLabel('Type', { exact: true }).isVisible() && await page.getByLabel('Total min (IDR)').isVisible());
 		await page.keyboard.press('Escape');
 		await page.screenshot({ path: `${ROOT}/.wrangler/ui/purposes-1440.png`, fullPage: true });
@@ -466,7 +466,7 @@ await withWorker(async () => {
 		check(
 			'detail page shows its allocated purposes',
 			await page.getByRole('link', { name: 'DEMO: workshop supplies', exact: true }).isVisible() &&
-				(await page.getByText(/Needs details/).count()) >= 1,
+				(await page.getByText(/Needs details|Perlu dilengkapi/).count()) >= 1,
 			'detail content missing'
 		);
 		await page.getByRole('button', { name: /^(Ubah alokasi|Edit allocation)$/ }).click();
@@ -559,9 +559,9 @@ await withWorker(async () => {
 		await page.goto(`${ORIGIN}/org/demo-jakarta/imports`);
 		check(
 			'import staging page renders its labelled form',
-			(await page.getByLabel('Pocket', { exact: true }).count()) === 1 &&
-				(await page.getByLabel('Jago statement PDF').count()) === 1 &&
-				(await page.getByRole('button', { name: 'Preview transactions' }).count()) === 1,
+			(await page.getByLabel(/^(Pocket|Kantong)$/).count()) === 1 &&
+				(await page.getByLabel(/Jago statement PDF|PDF mutasi Jago/).count()) === 1 &&
+				(await page.getByRole('button', { name: /Preview transactions|Pratinjau transaksi/ }).count()) === 1,
 			'staging form controls missing'
 		);
 		await page.screenshot({ path: `${ROOT}/.wrangler/ui/imports-1440.png`, fullPage: true });
@@ -611,8 +611,8 @@ await withWorker(async () => {
 		await pocket.waitFor();
 		check(
 			'record manually page defaults to money out with responsible member',
-			(await page.getByRole('heading', { name: 'Record manually', exact: true }).count()) === 1 &&
-				(await page.getByRole('button', { name: 'Save and add purpose' }).count()) === 1 &&
+			(await page.getByRole('heading', { name: /^(Record manually|Catat manual)$/ }).count()) === 1 &&
+				(await page.getByRole('button', { name: /Save and add purpose|Simpan dan pilih tujuan/ }).count()) === 1 &&
 				(await page.locator('button#new-responsible').isVisible())
 		);
 
@@ -635,12 +635,12 @@ await withWorker(async () => {
 		check('Escape closes the select and keeps its value', (await page.getByRole('listbox').count()) === 0 && (await page.locator('input[name="pocket_id"]').inputValue()) === pickedPocket);
 
 		// Segmented direction radios switch label, responsible member requirement, and submit CTA.
-		await page.getByRole('radio', { name: /Money in/ }).check();
+		await page.getByRole('radio', { name: /Money in|Uang masuk/ }).check();
 		check(
 			'direction switches between Money out and Money in',
-			(await page.locator('input[name="direction"]:checked').inputValue()) === 'in' &&
+			(await page.locator('input[name="direction"]').inputValue()) === 'in' &&
 				(await page.locator('button#new-responsible').count()) === 0 &&
-				(await page.getByRole('button', { name: 'Save', exact: true }).isVisible())
+				(await page.getByRole('button', { name: /^(Save|Simpan)$/ }).isVisible())
 		);
 
 		// DatePicker: opens as a grid, a day is picked, ISO is submitted, human text is shown.
@@ -869,7 +869,7 @@ await withWorker(async () => {
 		await page.locator('input#new-counterparty').fill('RESET-Check');
 		await page.locator('button#new-responsible').click();
 		await page.getByRole('option').first().click();
-		await page.getByRole('button', { name: 'Save and add purpose' }).click();
+		await page.getByRole('button', { name: /Save and add purpose|Simpan dan pilih tujuan/ }).click();
 		await page.waitForURL(url => /\/org\/demo-jakarta\/transactions\/\d+$/.test(url.pathname) && url.searchParams.get('tab') === 'allocations');
 		check(
 			'Save and add purpose redirects to the new expense allocations',
@@ -879,8 +879,8 @@ await withWorker(async () => {
 		await page.goto(`${ORIGIN}/org/demo-jakarta/transactions/new`);
 		check(
 			'Record manually starts at default direction and unselected pocket',
-			(await page.locator('input[name="direction"]:checked').inputValue()) === 'out' && (await page.locator('button#new-pocket').innerText()).includes('Pilih'),
-			`${await page.locator('input[name="direction"]:checked').inputValue()} / ${await page.locator('button#new-pocket').innerText()}`
+			(await page.locator('input[name="direction"]').inputValue()) === 'out' && (await page.locator('button#new-pocket').innerText()).includes('Pilih'),
+			`${await page.locator('input[name="direction"]').inputValue()} / ${await page.locator('button#new-pocket').innerText()}`
 		);
 
 		// Inventory metadata actions work through the rendered enhanced forms.

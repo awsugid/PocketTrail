@@ -53,11 +53,11 @@ await suite.run(() => withWorker(async () => {
   result = await alice.postForm(`${path}?/submit`, { csrf_token: csrf, revision: revision(html) });
   check(result.status === 303, 'documented expense submits');
   await shot('awaiting-approval', path);
-  check(await page.getByRole('heading', { name: /Waiting for approval/ }).isVisible(), 'submitter sees awaiting approval');
-  check(await page.getByText('One approval is needed.', { exact: true }).isVisible(), 'review explains one independent decision');
+  check(await page.getByRole('heading', { name: /Waiting for approval|Nunggu persetujuan/ }).isVisible(), 'submitter sees awaiting approval');
+  check(await page.getByText(/^(One approval is needed\.|Butuh satu persetujuan\.)$/).isVisible(), 'review explains one independent decision');
   check(await page.locator('.discussion-fab').count() === 0, 'discussion lives in the header');
   await shot('ledger-review', '/org/demo-jakarta/transactions');
-  check(await page.getByText(/Waiting on Bob/).count() > 0, 'ledger names an eligible reviewer');
+  check(await page.getByText(/Waiting on Bob|Nunggu Bob/).count() > 0, 'ledger names an eligible reviewer');
   await context.close();
   const reviewer = await browser.newContext({ javaScriptEnabled: false });
   const bob = await reviewer.newPage();
@@ -67,19 +67,19 @@ await suite.run(() => withWorker(async () => {
   for (const width of [1440, 390]) {
    await bob.setViewportSize({ width, height: 1000 });
    await bob.goto(`${ORIGIN}${path}`);
-   check(await bob.getByRole('button', { name: 'Approve Rp 120.000', exact: true }).isVisible(), `review decision works without JS at ${width}px`);
+   check(await bob.getByRole('button', { name: /^(Approve|Setujui) Rp 120\.000$/ }).isVisible(), `review decision works without JS at ${width}px`);
    await bob.screenshot({ path: `${screenshots}/reviewer-${width}.png`, fullPage: true });
   }
-  await bob.getByRole('link', { name: 'Request changes', exact: true }).click();
-  await bob.getByLabel('What needs to change?').fill('Synthetic: clarify the invoice period.');
-  await bob.getByRole('button', { name: 'Send change request' }).click();
-  check(await bob.getByRole('heading', { name: 'Changes requested', exact: true }).isVisible(), 'independent reviewer requests changes without JS');
+  await bob.getByRole('link', { name: /^(Request changes|Minta revisi)$/ }).click();
+  await bob.getByLabel(/What needs to change\?|Apa yang perlu diubah\?/).fill('Synthetic: clarify the invoice period.');
+  await bob.getByRole('button', { name: /Send change request|Kirim permintaan revisi/ }).click();
+  check(await bob.getByText(/Changes requested by|minta revisi/).first().isVisible(), 'independent reviewer requests changes without JS');
   html = await (await alice.get(path)).text();
   result = await alice.postForm(`${path}?/submit`, { csrf_token: csrf, revision: revision(html) });
   check(result.status === 303, 'expense resubmits after changes');
   await bob.goto(`${ORIGIN}${path}`);
-  await bob.getByRole('button', { name: 'Approve Rp 120.000', exact: true }).click();
-  check(await bob.getByRole('heading', { name: 'Expense approved', exact: true }).isVisible(), 'independent reviewer approves the whole expense without JS');
+  await bob.getByRole('button', { name: /^(Approve|Setujui) Rp 120\.000$/ }).click();
+  check(await bob.getByText(/Approved by|Disetujui oleh/).first().isVisible(), 'independent reviewer approves the whole expense without JS');
   await reviewer.close();
   html = await (await alice.get(path)).text();
   result = await alice.postForm(`${path}?/allocations`, {
@@ -99,8 +99,8 @@ await suite.run(() => withWorker(async () => {
   for (const width of [1440, 390]) {
    await adminPage.setViewportSize({ width, height: 1000 });
    await adminPage.goto(`${ORIGIN}${path}`);
-   check(await adminPage.getByText('No eligible reviewer', { exact: true }).isVisible(), `missing reviewer recovery at ${width}px`);
-   check(await adminPage.locator('main').getByRole('link', { name: 'People', exact: true }).isVisible(), 'admin can open People to resolve reviewer eligibility');
+   check(await adminPage.getByText(/^(No eligible reviewer|Belum ada yang bisa review)$/).isVisible(), `missing reviewer recovery at ${width}px`);
+   check(await adminPage.locator('main').getByRole('link', { name: /^(People|Anggota|Orang)$/ }).isVisible(), 'admin can open People to resolve reviewer eligibility');
    await adminPage.screenshot({ path: `${screenshots}/no-eligible-reviewer-${width}.png`, fullPage: true });
   }
   await adminContext.close();

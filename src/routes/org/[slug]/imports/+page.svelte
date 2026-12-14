@@ -13,6 +13,7 @@
 	import { enhanced } from '#lib/controls.svelte.ts';
 	import { submit } from '#lib/forms.ts';
 	import { stack } from '#lib/table.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -55,7 +56,7 @@
 		const lib = await loadModule<PdfModule>('/vendor/pdf.min.mjs');
 		lib.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.mjs';
 		const helper = (window as unknown as { PocketTrailExtraction?: ExtractionApi }).PocketTrailExtraction;
-		if (!helper) throw new Error('the statement text helper did not load');
+		if (!helper) throw new Error(m.import_helper_missing());
 		const buffer = await file.arrayBuffer();
 		let pdf: PdfDocument;
 		try {
@@ -83,23 +84,23 @@
 		extractionFailed = false;
 		needsPassword = false;
 		statementText = '';
-		status = `Extracting ${file.name}…`;
+		status = m.import_status_extracting({ name: file.name });
 		try {
 			const result = await readFile(file, password);
 			extractionRan = true;
 			password = '';
 			statementText = result.text;
-			status = `Extracted ${file.name} (${result.pages} page${result.pages === 1 ? '' : 's'}) with preserved rows.`;
+			status = (result.pages === 1 ? m.import_status_done_one : m.import_status_done_other)({ name: file.name, pages: result.pages });
 		} catch (cause) {
 			if (cause instanceof PasswordNeeded) {
-				status = `${file.name} is password-protected${password ? '; that password did not open it' : ''}.`;
+				status = (password ? m.import_status_password_wrong : m.import_status_password)({ name: file.name });
 				needsPassword = true;
 				password = '';
 				return;
 			}
 			extractionRan = true;
 			extractionFailed = true;
-			status = `Could not read the file${cause instanceof Error && cause.message ? `: ${cause.message.replace(/[.\s]+$/, '')}` : ''}. Paste the statement text manually instead.`;
+			status = cause instanceof Error && cause.message ? m.import_status_failed_reason({ reason: cause.message.replace(/[.\s]+$/, '') }) : m.import_status_failed();
 		} finally {
 			busy = false;
 		}
@@ -122,32 +123,32 @@
 </script>
 
 <svelte:head>
-	<title>Import a Jago statement · {data.shell.org.name}</title>
+	<title>{m.import_title()} · {data.shell.org.name}</title>
 	<script src="/extraction.cjs"></script>
 </svelte:head>
 
 <OrgShell {...data.shell} active="imports">
-	<PageHead title="Import a Jago statement" icon="imports" />
+	<PageHead title={m.import_title()} icon="imports" />
 	<ImportStepper step={1} />
 
 	{#if data.msg}<Notice tone="success">{data.msg}</Notice>{/if}
 
 	<div class="stack">
 		<section class="panel import-panel" aria-labelledby="stage-heading">
-			<div class="panel__head"><Icon name="upload" size={16} /><h2 id="stage-heading">Choose a statement PDF</h2></div>
+			<div class="panel__head"><Icon name="upload" size={16} /><h2 id="stage-heading">{m.import_stage_heading()}</h2></div>
 			<div class="panel__body">
 				{#if data.pockets.length === 0}
-					<Notice tone="warning">Create a pocket in <a href="/org/{data.shell.org.slug}/settings/pockets">Settings › Pockets</a> before importing.</Notice>
+					<Notice tone="warning">{m.import_no_pocket_before()}<a href="/org/{data.shell.org.slug}/settings/pockets">{m.new_no_pocket_link()}</a>{m.import_no_pocket_after()}</Notice>
 				{:else}
 					<form method="POST" action={base} enctype="multipart/form-data" class="form" use:submit>
 						<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 						<div class="form-grid">
 							<div class="field">
-								<Label for="import-pocket">Pocket</Label>
+								<Label for="import-pocket">{m.new_pocket()} <span class="req" aria-hidden="true">*</span></Label>
 								<Select id="import-pocket" name="pocket_id" items={data.pockets.map((pocket) => ({ value: String(pocket.id), label: pocket.name }))} required />
 							</div>
 							<div class="field">
-								<Label for="import-file">Jago statement PDF</Label>
+								<Label for="import-file">{m.import_file_label()} <span class="req" aria-hidden="true">*</span></Label>
 								<div
 									class="dropzone"
 									class:dropzone--dragging={dragging}
@@ -157,29 +158,29 @@
 									ondragleave={() => { dragging = false; }}
 									ondrop={handleDrop}
 								>
-									<input
-										class="dropzone__input"
+									<Input
+										class="absolute inset-0 h-full w-full cursor-pointer opacity-0"
 										id="import-file"
 										name="file"
 										type="file"
 										accept="application/pdf,.pdf"
 										required
-										bind:this={fileInput}
+										bind:ref={fileInput}
 										onchange={extract}
 										aria-describedby="import-status"
 									/>
 									<div class="dropzone__content" aria-hidden="true">
 										<span class="dropzone__icon"><Icon name={selectedFileName ? 'file' : 'upload'} size={20} /></span>
-										<strong class="dropzone__title">{selectedFileName || 'Drop your Jago PDF here'}</strong>
-										<span class="btn btn--sm dropzone__btn">{selectedFileName ? 'Change PDF' : 'Choose PDF'}</span>
-										<span class="dropzone__meta">Original Jago statement PDF · up to 10 MB</span>
+										<strong class="dropzone__title">{selectedFileName || m.import_drop()}</strong>
+										<Button variant="outline" size="sm" tabindex={-1} class="mt-0.5" aria-hidden="true">{selectedFileName ? m.import_change_pdf() : m.import_choose_pdf()}</Button>
+										<span class="dropzone__meta">{m.import_file_meta()}</span>
 									</div>
 								</div>
 							</div>
 						</div>
 						{#if needsPassword}
 							<div class="field">
-								<Label for="import-password">PDF password</Label>
+								<Label for="import-password">{m.import_password()}</Label>
 								<div class="input-row">
 									<Input
 										class=""
@@ -195,20 +196,20 @@
 										}}
 										{@attach (element) => { focusOnMount(element); }}
 									/>
-									<Button class="" type="button" disabled={busy || password === ''} onclick={extract} variant="outline"><Icon name="check" size={16} />Unlock</Button>
+									<Button class="" type="button" disabled={busy || password === ''} onclick={extract} variant="outline"><Icon name="check" size={16} />{m.import_unlock()}</Button>
 								</div>
 							</div>
 						{/if}
-						<p class="hint" id="import-status" role="status" aria-live="polite">{status || 'Nothing is added until you confirm.'}</p>
+						<p class="hint" id="import-status" role="status" aria-live="polite">{status || m.import_status_default()}</p>
 						{#if extractionRan || !enhanced.on}
-							<details class="fold" open={extractionFailed || !enhanced.on}>
-								<summary>Extracted text</summary>
-								<Textarea class="mono-area" name="statement_text" rows={8} aria-label="Extracted statement text" bind:value={statementText}></Textarea>
+							<details class="fold" open={extractionFailed || statementText.trim() === '' || !enhanced.on}>
+								<summary>{m.import_text_summary()}</summary>
+								<Textarea class="mono-area" name="statement_text" rows={8} aria-label={m.import_text_label()} required bind:value={statementText}></Textarea>
 							</details>
 						{/if}
 						<div class="form-actions">
-							<Button class="" type="submit" disabled={busy || (extractionFailed && statementText.trim() === '')} variant="default">
-								<Icon name="upload" size={16} />Preview transactions
+							<Button class="" type="submit" disabled={busy} variant="default">
+								<Icon name="upload" size={16} />{m.import_preview()}
 							</Button>
 						</div>
 					</form>
@@ -218,21 +219,21 @@
 
 		<section class="panel" aria-labelledby="batches-heading">
 			<div class="panel__head">
-				<Icon name="history" size={16} /><h2 id="batches-heading">Import history</h2>
+				<Icon name="history" size={16} /><h2 id="batches-heading">{m.import_history()}</h2>
 				<span class="count">{data.batches.length}</span>
 			</div>
 			{#if data.batches.length === 0}
-				<Empty icon="imports" title="No imports yet" inline />
+				<Empty icon="imports" title={m.import_history_empty()} inline />
 			{:else}
 				<div class="table-scroll">
 					<table class="ledger stack" use:stack>
-						<caption class="visually-hidden">Statement imports, newest first</caption>
+						<caption class="visually-hidden">{m.import_history_caption()}</caption>
 						<thead>
 							<tr>
-								<th scope="col">Filename</th>
-								<th scope="col">Pocket</th>
-								<th scope="col">Date</th>
-								<th scope="col">Outcome</th>
+								<th scope="col">{m.import_col_filename()}</th>
+								<th scope="col">{m.new_pocket()}</th>
+								<th scope="col">{m.ledger_col_date()}</th>
+								<th scope="col">{m.import_col_outcome()}</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -242,12 +243,12 @@
 										<a href="{base}/{batch.id}">{batch.filename}</a>
 										<span class="cell__sub">#{batch.id} · {batch.byName}</span>
 									</td>
-									<td data-label="Pocket">{batch.pocketName}</td>
-									<td class="cell--nowrap" data-label="Date">{batch.createdAtLabel}</td>
-									<td data-label="Outcome">
+									<td data-label={m.new_pocket()}>{batch.pocketName}</td>
+									<td class="cell--nowrap" data-label={m.ledger_col_date()}>{batch.createdAtLabel}</td>
+									<td data-label={m.import_col_outcome()}>
 										<span class="badge badge--{batch.status === 'committed' ? 'approved' : 'review'}">
 											<Icon name={batch.status === 'committed' ? 'check' : 'history'} size={12} />
-											{batch.status === 'committed' ? `Imported ${batch.counts.imported ?? 0}` : 'Awaiting confirmation'}
+											{batch.status === 'committed' ? m.import_outcome_imported({ count: batch.counts.imported ?? 0 }) : m.import_outcome_waiting()}
 										</span>
 									</td>
 								</tr>
@@ -285,14 +286,6 @@
 		outline: 2px solid var(--focus);
 		outline-offset: 2px;
 	}
-	.dropzone__input {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		opacity: 0;
-		cursor: pointer;
-	}
 	.dropzone__content {
 		display: flex;
 		flex-direction: column;
@@ -315,9 +308,6 @@
 		font-weight: 600;
 		color: var(--text);
 		overflow-wrap: anywhere;
-	}
-	.dropzone__btn {
-		margin-top: 2px;
 	}
 	.dropzone__meta {
 		font-size: 12px;

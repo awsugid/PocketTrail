@@ -6,12 +6,14 @@
 	import DatePicker from '#lib/components/ui/DatePicker.svelte';
 	import MoneyInput from '#lib/components/ui/MoneyInput.svelte';
 	import TimeField from '#lib/components/ui/TimeField.svelte';
+	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import OrgShell from '#lib/components/OrgShell.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
 	import { enhanced, onFormReset } from '#lib/controls.svelte.ts';
 	import { submit, unsavedGuard } from '#lib/forms.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import type { PageData } from './$types';
 
 	let { data, form }: { data: PageData; form?: { message?: string } | null } = $props();
@@ -21,18 +23,18 @@
 </script>
 
 <svelte:head>
-	<title>Record manually · {data.shell.org.name}</title>
+	<title>{m.ledger_record()} · {data.shell.org.name}</title>
 </svelte:head>
 
 <OrgShell {...data.shell} active="transactions">
-	<PageHead title="Record manually" icon="plus" back={{ href: `/org/${slug}/transactions`, label: 'Ledger' }} />
+	<PageHead title={m.ledger_record()} icon="plus" back={{ href: `/org/${slug}/transactions`, label: m.nav_ledger() }} />
 
 	{#if data.msg}<Notice tone="success">{data.msg}</Notice>{/if}
 	{#if form?.message}<Notice tone="danger">{form.message}</Notice>{/if}
 	{#if !data.canRecord}
-		<Notice tone="danger">Your role cannot document transactions.</Notice>
+		<Notice tone="danger">{m.new_no_permission()}</Notice>
 	{:else if data.pockets.length === 0}
-		<Notice tone="warning">Create a pocket in <a href="/org/{slug}/settings/pockets">Settings › Pockets</a> first.</Notice>
+		<Notice tone="warning">{m.new_no_pocket_before()}<a href="/org/{slug}/settings/pockets">{m.new_no_pocket_link()}</a>{m.new_no_pocket_after()}</Notice>
 	{:else}
 		<div class="panel record-panel">
 			<div class="panel__body">
@@ -40,58 +42,58 @@
 					<span hidden {@attach onFormReset(() => { direction = 'out'; })}></span>
 					<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 					<div class="field">
-						<Label for="new-pocket">Pocket <span class="req" aria-hidden="true">*</span></Label>
+						<Label for="new-pocket">{m.new_pocket()} <span class="req" aria-hidden="true">*</span></Label>
 						<Select id="new-pocket" name="pocket_id" items={data.pockets.map((pocket) => ({ value: String(pocket.id), label: pocket.name }))} required />
 					</div>
-					<fieldset class="field direction">
-						<legend>Direction</legend>
-						<div class="direction-options">
-							<label class:chosen={direction === 'in'}>
-								<input type="radio" name="direction" value="in" bind:group={direction} />
-								<span>↙ Money in</span>
-							</label>
-							<label class:chosen={direction === 'out'}>
-								<input type="radio" name="direction" value="out" bind:group={direction} />
-								<span>↗ Money out</span>
-							</label>
-						</div>
-					</fieldset>
+					<div class="field direction">
+						<Label id="new-direction-label">{m.new_direction()}</Label>
+						<RadioGroup.Root bind:value={direction} name="direction" aria-labelledby="new-direction-label" class="direction-options">
+							<div class="direction-option" class:chosen={direction === 'in'}>
+								<RadioGroup.Item id="new-direction-in" value="in" />
+								<Label for="new-direction-in">{m.new_direction_in()}</Label>
+							</div>
+							<div class="direction-option" class:chosen={direction === 'out'}>
+								<RadioGroup.Item id="new-direction-out" value="out" />
+								<Label for="new-direction-out">{m.new_direction_out()}</Label>
+							</div>
+						</RadioGroup.Root>
+					</div>
 					<div class="field">
-						<Label for="new-amount">Amount <span class="req" aria-hidden="true">*</span></Label>
+						<Label for="new-amount">{m.new_amount()} <span class="req" aria-hidden="true">*</span></Label>
 						<MoneyInput id="new-amount" name="amount" required />
 					</div>
 					<div class="field">
-						<Label for="new-date">Date <span class="req" aria-hidden="true">*</span></Label>
+						<Label for="new-date">{m.new_date()} <span class="req" aria-hidden="true">*</span></Label>
 						<DatePicker id="new-date" name="date" value={data.today} required />
 					</div>
 					<div class="field">
-						<Label for="new-counterparty">{direction === 'out' ? 'Paid to' : 'Received from'} <span class="req" aria-hidden="true">*</span></Label>
+						<Label for="new-counterparty">{direction === 'out' ? m.new_paid_to() : m.new_received_from()} <span class="req" aria-hidden="true">*</span></Label>
 						<Input class="" id="new-counterparty" name="counterparty" required />
 					</div>
 					{#if direction === 'out'}
 						<div class="field">
-							<Label for="new-responsible">Responsible member <span class="req" aria-hidden="true">*</span></Label>
+							<Label for="new-responsible">{m.new_responsible()} <span class="req" aria-hidden="true">*</span></Label>
 							<Select id="new-responsible" name="responsible_member_id" items={data.members.map((member) => ({ value: String(member.id), label: member.name }))} required={enhanced.on} />
 						</div>
 					{/if}
 					<details class="fold bank-details">
 						<summary>
-							<span class="bank-details__title">Optional bank details</span>
-							<span class="bank-details__hint muted">Time, type, running balance, bank notes, bank ID</span>
+							<span class="bank-details__title">{m.new_bank_details()}</span>
+							<span class="bank-details__hint muted">{m.new_bank_details_hint()}</span>
 						</summary>
 						<div class="bank-details__body">
-							<div class="field"><Label for="new-time">Time</Label><TimeField id="new-time" name="time" /></div>
-							<div class="field"><Label for="new-type">Type</Label><Input class="" id="new-type" name="transaction_type" placeholder="Bank transfer" /></div>
-							<div class="field"><Label for="new-balance">Running balance</Label><MoneyInput id="new-balance" name="balance" /></div>
-							<div class="field"><Label for="new-notes">Bank notes</Label><Input class="" id="new-notes" name="notes" /></div>
-							<div class="field"><Label for="new-bank-id">Bank ID</Label><Input class="" id="new-bank-id" name="bank_id" maxlength={200} /></div>
+							<div class="field"><Label for="new-time">{m.new_time()}</Label><TimeField id="new-time" name="time" /></div>
+							<div class="field"><Label for="new-type">{m.new_type()}</Label><Input class="" id="new-type" name="transaction_type" placeholder={m.new_type_placeholder()} /></div>
+							<div class="field"><Label for="new-balance">{m.new_balance()}</Label><MoneyInput id="new-balance" name="balance" /></div>
+							<div class="field"><Label for="new-notes">{m.new_notes()}</Label><Input class="" id="new-notes" name="notes" /></div>
+							<div class="field"><Label for="new-bank-id">{m.new_bank_id()}</Label><Input class="" id="new-bank-id" name="bank_id" maxlength={200} /></div>
 						</div>
 					</details>
-					<Notice tone="info">If you later import the same movement from a statement, check for a possible manual match before confirming the import.</Notice>
+					<Notice tone="info">{m.new_import_note()}</Notice>
 					<div class="form-actions">
-						<a class="btn cancel-link" href="/org/{slug}/transactions">Cancel</a>
+						<Button variant="outline" href="/org/{slug}/transactions">{m.alloc_cancel()}</Button>
 						<Button class="" type="submit" variant="default">
-							<Icon name="check" size={16} />{direction === 'out' ? 'Save and add purpose' : 'Save'}
+							<Icon name="check" size={16} />{direction === 'out' ? m.new_save_add_purpose() : m.new_save()}
 						</Button>
 					</div>
 				</form>
@@ -103,31 +105,20 @@
 <style>
 	.record-panel { max-width: 640px; }
 	.record-panel :global(.panel__body) { padding: 20px; }
-	.direction { border: 0; padding: 0; margin: 0; }
-	.direction legend { margin-bottom: 6px; font-size: 13px; font-weight: 600; color: var(--text); }
-	.direction-options { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-	.direction-options label { position: relative; display: block; cursor: pointer; }
-	.direction-options input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-	.direction-options span {
+	.direction { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
+	.direction :global(.direction-options) { grid-template-columns: 1fr 1fr; gap: 6px; }
+	.direction-option {
 		display: flex;
 		min-height: 40px;
-		justify-content: center;
 		align-items: center;
+		gap: 10px;
+		padding: 0 12px;
 		border: 1px solid var(--control-edge);
 		border-radius: var(--radius-control);
 		background: var(--surface);
-		color: var(--text);
-		font-weight: 600;
-		transition: background-color 120ms, border-color 120ms, color 120ms;
 	}
-	.direction-options label:hover span { background: var(--surface-2); }
-	.direction-options input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
-	.direction-options .chosen span,
-	.direction-options .chosen:hover span {
-		color: var(--primary-foreground);
-		background: var(--primary);
-		border-color: var(--primary);
-	}
+	.direction-option :global(label) { flex: 1; align-self: stretch; cursor: pointer; font-weight: 600; }
+	.direction-option.chosen { border-color: var(--primary); background: var(--surface-2); }
 	.bank-details {
 		border: 1px solid var(--border);
 		border-radius: var(--radius-control);
@@ -154,7 +145,6 @@
 		text-align: right;
 	}
 	.bank-details__body { display: grid; gap: 14px; padding: 14px 12px; }
-	.cancel-link { text-decoration: none; }
 	@media (max-width: 480px) {
 		.record-panel :global(.panel__body) { padding: 14px; }
 		.bank-details__hint { display: none; }

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	let { members }: { members: { id: number; name: string; picture: string | null }[] } = $props();
 	import { initials } from './helpers';
 	let failed = $state<string[]>([]);
@@ -32,6 +33,6 @@
 				</Tooltip.Trigger>
 				<Tooltip.Content role="tooltip" sideOffset={4}>{members.slice(3).map(member => member.name).join(', ')}</Tooltip.Content>
 			</Tooltip.Root>
-		{:else if members.length === 0}<span class="muted" aria-label="No responsible member">—</span>{/if}
+		{:else if members.length === 0}<span class="muted" aria-label={m.alloc_no_responsible()}>—</span>{/if}
 	</Tooltip.Provider>
 </div>
