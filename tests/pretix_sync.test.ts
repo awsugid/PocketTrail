@@ -165,6 +165,26 @@ describe('ticket_role', () => {
 		await setPurposeProject(w.ctx, 1, null);
 		expect(roles(w).map((r) => r.ticket_role)).toEqual([null, 'refund']);
 	});
+
+	it('re-attaches a previously detached unattached ticket purpose on re-sync', async () => {
+		const w = await setup(DATA);
+		await syncProjectFromPretix(w.ctx, { fetch: w.fetch }, w.id);
+		await setPurposeProject(w.ctx, 1, null);
+		await setPurposeProject(w.ctx, 2, null);
+		const r = await syncProjectFromPretix(w.ctx, { fetch: w.fetch }, w.id);
+		expect(r.collectedMinor).toBe(40_000_000);
+		expect(r.refundOwedMinor).toBe(10_000_000);
+		expect(expected(w)).toHaveLength(2);
+		expect(expected(w).every((row) => row.project_id === w.id)).toBe(true);
+		expect(roles(w)).toEqual([{ ticket_role: 'collected', kind: 'income' }, { ticket_role: 'refund', kind: 'expense' }]);
+	});
+
+	it('still refuses if a matching purpose belongs to another project', async () => {
+		const w = await setup(DATA);
+		const other = await createProject(w.ctx, { name: 'Other' });
+		w.sqlite.exec(`INSERT INTO purposes (org_id,name,kind,project_id,created_by_membership_id,created_at,updated_at) VALUES (1,'Commitment fee · Conf','income',${other},1,0,0)`);
+		await expect(syncProjectFromPretix(w.ctx, { fetch: w.fetch }, w.id)).rejects.toMatchObject({ status: 400 });
+	});
 });
 
 describe('client errors', () => {

@@ -1319,7 +1319,7 @@
 	"projects_error_date_invalid": "Enter a valid date.",
 	"projects_error_count_invalid": "Enter a whole number, zero or more.",
 	"projects_error_event_linked": "This event is already linked to the project “{name}”.",
-	"projects_error_purpose_clash": "A {kind} purpose named “{name}” already exists outside this project. Rename or move it, then sync again.",
+	"projects_error_purpose_clash": "An {kind} purpose named “{name}” already belongs to another project. Rename or move it, then sync again.",
 	"projects_error_not_found": "Project not found.",
 	"projects_from_tag_button": "Create from tag",
 	"projects_col_ticketing": "Ticketing",

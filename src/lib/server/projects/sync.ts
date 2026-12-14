@@ -34,13 +34,34 @@ async function findPurpose(db: D1Database, orgId: number, projectId: number, rol
 	return byName?.id ?? null;
 }
 
-/** Finds (by ticket_role, else exact generated name inside the project) or creates the two ticket purposes. */
+/** Finds (by ticket_role, else exact generated name inside the project), re-attaches an unattached match, or creates the two ticket purposes. */
 export async function ensureTicketPurposes(db: D1Database, orgId: number, projectId: number, projectName: string, actorMembershipId: number): Promise<TicketPurposeIds> {
 	const spec = names(projectName);
 	const out = {} as Record<TicketRole, number>;
 	for (const role of ['collected', 'refund'] as const) {
 		const { name, kind } = spec[role];
 		let id = await findPurpose(db, orgId, projectId, role, name, kind);
+		if (id === null) {
+			const unattached = await qOne<{ id: number }>(
+				db,
+				'SELECT id FROM purposes WHERE org_id = ?1 AND project_id IS NULL AND kind = ?2 AND lower(name) = lower(?3)',
+				[orgId, kind, name]
+			);
+			if (unattached) {
+				const now = nowMs();
+				const claimed = await db
+					.prepare('UPDATE purposes SET project_id = ?1 WHERE id = ?2 AND org_id = ?3 AND project_id IS NULL')
+					.bind(projectId, unattached.id, orgId)
+					.run();
+				if ((claimed.meta?.changes ?? 0) > 0) {
+					id = unattached.id;
+					await db
+						.prepare('INSERT INTO purpose_audit (org_id,purpose_id,actor_membership_id,action,previous_status,new_status,details,created_at) VALUES (?1,?2,?3,?4,NULL,NULL,?5,?6)')
+						.bind(orgId, id, actorMembershipId, 'project_changed', JSON.stringify({ fromProjectId: null, toProjectId: projectId }), now)
+						.run();
+				}
+			}
+		}
 		if (id === null) {
 			id = await createPurposeRow(db, orgId, name, kind, actorMembershipId);
 			if (id === null) throw error(400, `A ${kind} purpose named “${name}” already exists outside this project. Rename or move it, then sync again.`);
