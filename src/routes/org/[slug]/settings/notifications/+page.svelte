@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Label } from '#lib/components/ui/label/index.ts';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import DatePicker from '#lib/components/ui/DatePicker.svelte';
 	import Empty from '#lib/components/Empty.svelte';
@@ -12,6 +13,8 @@
 	import { enhanced } from '#lib/controls.svelte.ts';
 	import { fmtDate, validDate } from '#lib/fmt.ts';
 	import { guard, submit } from '#lib/forms.ts';
+	import { confirmDialog } from '#lib/confirm.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import { stack } from '#lib/table.ts';
 	import type { PageData } from './$types';
 
@@ -38,29 +41,52 @@
 
 	const ds = $derived(data.digestStatus);
 	const runPill = { ok: 'approved', skipped: 'review', error: 'danger' } as const;
-	const runLabel = { ok: 'Ran', skipped: 'Skipped', error: 'Failed' } as const;
+	const runLabel = { ok: () => m.notif_run_ok(), skipped: () => m.notif_run_skipped(), error: () => m.notif_run_error() } as const;
+	const kindLabel = (kind: string) => {
+		const labels: Record<string, () => string> = {
+			assignment: () => m.notif_kind_assignment(),
+			mention: () => m.notif_kind_mention(),
+			digest: () => m.notif_kind_digest(),
+			purpose: () => m.notif_kind_purpose()
+		};
+		return labels[kind]?.() ?? kind;
+	};
+	const queuedLabel = m.notif_delivery_queued();
+
+	let notifForm = $state<HTMLFormElement | null>(null);
+	// Turning off cancels queued notices, so it asks first; without JavaScript the button posts directly.
+	async function confirmTurnOff(event: MouseEvent) {
+		event.preventDefault();
+		const ok = await confirmDialog({
+			title: m.notif_turn_off_confirm_title(),
+			description: m.notif_turn_off_confirm_body(),
+			confirmLabel: m.notif_turn_off_confirm_label(),
+			tone: 'danger'
+		});
+		if (ok) notifForm?.requestSubmit();
+	}
 
 	const memberEmailByName = $derived(new Map(s.members.map((member) => [member.name, member.email])));
 </script>
 
 <svelte:head>
-	<title>Notifications · {data.shell.org.name}</title>
+	<title>{m.settings_nav_notifications()} · {data.shell.org.name}</title>
 </svelte:head>
 
 <OrgShell {...data.shell} active="settings">
 	<SettingsHeader
-		title="Notifications"
+		title={m.settings_nav_notifications()}
 		icon="bell"
-		subtitle="Configure action-needed reminders and weekly digest emails"
+		subtitle={m.notif_subtitle()}
 		current="notifications"
 		can={s.can}
 		slug={slug}
 	>
 		{#snippet actions()}
 			{#if s.can.emailHistory}
-				<a class="btn email-history-cta" href="/org/{slug}/settings/email-history">
-					<Icon name="mail" size={16} />Email history<Icon name="chevron" size={14} />
-				</a>
+				<Button variant="outline" href="/org/{slug}/settings/email-history">
+					<Icon name="mail" size={16} />{m.settings_nav_email_history()}<Icon name="chevron" size={14} />
+				</Button>
 			{/if}
 		{/snippet}
 	</SettingsHeader>
@@ -68,35 +94,39 @@
 	{#if s.msg}<Notice tone="success">{s.msg}</Notice>{/if}
 
 	{#if !s.can.notifications}
-		<Notice tone="warning">Notification settings need the manage-notifications permission.</Notice>
+		<Notice tone="warning">{m.notif_need_permission()}</Notice>
 	{:else}
 		<div class="stack notify-root">
+			{#if !data.emailDeliveryEnabled}
+				<Alert.Root class="delivery-alert" data-testid="delivery-disabled">
+					<Icon name="alert" size={16} />
+					<Alert.Title>{m.notif_delivery_off_title()}</Alert.Title>
+					<Alert.Description>{m.notif_delivery_off_body()}</Alert.Description>
+				</Alert.Root>
+			{/if}
+
 			<!-- Action-needed email reminders: 3-step activation flow -->
 			<section class="panel" aria-labelledby="reminders-heading">
 				<div class="card-head">
 					<div class="card-head__text">
-						<h2 id="reminders-heading">Action-needed email reminders</h2>
+						<h2 id="reminders-heading">{m.notif_reminders_heading()}</h2>
 						<p class="card-head__sub">
-							Set up automated reminders in three steps before turning delivery on.
+							{m.notif_reminders_sub()}
 						</p>
 					</div>
 					<span class="status-pill status-pill--{s.notifications.enabled ? 'approved' : 'muted'}">
-						{s.notifications.enabled ? 'On' : 'Off'}
+						{s.notifications.enabled ? m.notif_on() : m.notif_off()}
 					</span>
 				</div>
 
-				<div class="delivery-banner" class:delivery-banner--disabled={!data.emailDeliveryEnabled}>
-					<Icon name={data.emailDeliveryEnabled ? 'mail' : 'info'} size={15} />
-					<span>
-						{#if data.emailDeliveryEnabled}
-							Email delivery is active — enabled notices are emailed to recipients.
-						{:else}
-							Email delivery is disabled — enabled notices stay in the local outbox without emailing.
-						{/if}
-					</span>
-				</div>
+				{#if data.emailDeliveryEnabled}
+					<div class="delivery-banner">
+						<Icon name="mail" size={15} />
+						<span>{m.notif_delivery_on()}</span>
+					</div>
+				{/if}
 
-				<form method="POST" action="?/saveNotifications" class="steps-form" use:submit>
+				<form bind:this={notifForm} method="POST" action="?/saveNotifications" class="steps-form" use:submit>
 					<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 					<input type="hidden" name="preview_token" value={s.previewToken} />
 
@@ -104,18 +134,18 @@
 					<div class="step-block">
 						<div class="step-head">
 							<span class="step-num step-num--done" aria-hidden="true">1</span>
-							<h3>Choose a cutoff</h3>
+							<h3>{m.notif_step1_title()}</h3>
 							{#if hasValidDraft}
-								<span class="status-pill status-pill--approved">Set to {fmtDate(cutoffDraft)}</span>
+								<span class="status-pill status-pill--approved">{m.notif_step1_set({ date: fmtDate(cutoffDraft) })}</span>
 							{/if}
 						</div>
 						<div class="step-body step-cutoff">
 							<div class="step-cutoff__picker">
-								<Label class="visually-hidden" for="cutoff">Transaction-date cutoff</Label>
+								<Label class="visually-hidden" for="cutoff">{m.notif_cutoff_label()}</Label>
 								<DatePicker id="cutoff" name="cutoff_date" bind:value={cutoffDraft} clearable />
 							</div>
 							<p class="step-hint">
-								Only notify about transactions on or after this date so older items don't flood inboxes.
+								{m.notif_cutoff_hint()}
 							</p>
 						</div>
 					</div>
@@ -129,17 +159,16 @@
 									class:step-num--done={previewMatchesDraft}
 									aria-hidden="true"
 								>2</span>
-								<h3>Preview recipients</h3>
+								<h3>{m.notif_preview_recipients()}</h3>
 							</div>
 							<Button
 								type="submit"
 								formaction="?/preview"
 								variant={previewMatchesDraft ? 'outline' : 'default'}
 								size="sm"
-								class="step-preview-btn"
 							>
 								<SettingsIcon name="refresh" size={14} />
-								{previewMatchesDraft ? 'Refresh preview' : 'Preview recipients'}
+								{previewMatchesDraft ? m.notif_preview_refresh() : m.notif_preview_recipients()}
 							</Button>
 						</div>
 
@@ -150,12 +179,12 @@
 										<span class="preview-card__summary">
 											<Icon name="people" size={15} />
 											<strong>
-												{preview.totalItems} unique {preview.totalItems === 1 ? 'item' : 'items'}
-												· {totalAssignments} recipient {totalAssignments === 1 ? 'assignment' : 'assignments'}
+												{preview.totalItems === 1 ? m.notif_preview_items_one({ count: preview.totalItems }) : m.notif_preview_items_other({ count: preview.totalItems })}
+												· {totalAssignments === 1 ? m.notif_preview_assignments_one({ count: totalAssignments }) : m.notif_preview_assignments_other({ count: totalAssignments })}
 											</strong>
 										</span>
 										<span class="preview-card__cutoff">
-											Cutoff: {fmtDate(s.notificationPreviewCutoff)}
+											{m.notif_preview_cutoff({ date: fmtDate(s.notificationPreviewCutoff) })}
 										</span>
 									</div>
 
@@ -172,19 +201,19 @@
 														{#if email}<span class="preview-row__email">{email}</span>{/if}
 													</div>
 													<span class="status-pill status-pill--review">
-														{recipient.pending} {recipient.pending === 1 ? 'item' : 'items'}
+														{recipient.pending === 1 ? m.notif_recipient_items_one({ count: recipient.pending }) : m.notif_recipient_items_other({ count: recipient.pending })}
 													</span>
 												</li>
 											{/each}
 										</ul>
 									{:else}
 										<p class="preview-empty">
-											No pending items for any recipient since {fmtDate(s.notificationPreviewCutoff)}.
+											{m.notif_preview_none({ date: fmtDate(s.notificationPreviewCutoff) })}
 										</p>
 									{/if}
 
 									{#if preview.limited}
-										<p class="preview-note">Latest 500 movements scanned.</p>
+										<p class="preview-note">{m.notif_preview_limited()}</p>
 									{/if}
 								</div>
 							{:else}
@@ -192,9 +221,9 @@
 									<Icon name="info" size={15} />
 									<span>
 										{#if hasValidDraft}
-											Preview recipients for <strong>{fmtDate(cutoffDraft)}</strong> before enabling notifications.
+											{m.notif_preview_stale_date({ date: fmtDate(cutoffDraft) })}
 										{:else}
-											Choose a cutoff date above, then preview which organizers have open items.
+											{m.notif_preview_stale_choose()}
 										{/if}
 									</span>
 								</div>
@@ -210,9 +239,9 @@
 								class:step-num--done={s.notifications.enabled}
 								aria-hidden="true"
 							>3</span>
-							<h3>Enable notifications</h3>
+							<h3>{m.notif_enable()}</h3>
 							<span class="status-pill status-pill--{s.notifications.enabled ? 'approved' : 'muted'}">
-								{s.notifications.enabled ? 'Currently on' : 'Currently off'}
+								{s.notifications.enabled ? m.notif_currently_on() : m.notif_currently_off()}
 							</span>
 						</div>
 
@@ -225,19 +254,18 @@
 									variant="default"
 									disabled={enhanced.on && !previewMatchesDraft}
 									aria-describedby="enable-hint"
-									class="step-action-btn"
 								>
-									<Icon name="bell" size={16} />Enable notifications
+									<Icon name="bell" size={16} />{m.notif_enable()}
 								</Button>
 								<p class="step-hint" id="enable-hint">
 									{#if !previewMatchesDraft}
 										{#if hasValidDraft}
-											Preview recipients for {fmtDate(cutoffDraft)} in step 2 to enable.
+											{m.notif_enable_hint_preview_date({ date: fmtDate(cutoffDraft) })}
 										{:else}
-											Choose a cutoff date and preview recipients before enabling.
+											{m.notif_enable_hint_choose()}
 										{/if}
 									{:else}
-										Enables assignment reminders and weekly digests for items on or after {fmtDate(cutoffDraft)}.
+										{m.notif_enable_hint_ready({ date: fmtDate(cutoffDraft) })}
 									{/if}
 								</p>
 							{:else}
@@ -249,24 +277,23 @@
 											value="on"
 											variant="default"
 											disabled={enhanced.on && !previewMatchesDraft}
-											class="step-action-btn"
 										>
-											<Icon name="check" size={16} />Update cutoff
+											<Icon name="check" size={16} />{m.notif_update_cutoff()}
 										</Button>
 									{/if}
 									<Button
 										type="submit"
 										variant="outline"
-										class="step-action-btn"
+										onclick={confirmTurnOff}
 									>
-										Turn off notifications
+										{m.notif_turn_off()}
 									</Button>
 								</div>
 								<p class="step-hint">
 									{#if cutoffChangedFromSaved && !previewMatchesDraft}
-										Preview recipients for {fmtDate(cutoffDraft)} before saving the new cutoff.
+										{m.notif_update_hint_preview({ date: fmtDate(cutoffDraft) })}
 									{:else}
-										Turning notifications off cancels queued notices in the outbox.
+										{m.notif_turn_off_hint()}
 									{/if}
 								</p>
 							{/if}
@@ -279,9 +306,9 @@
 			<section class="panel" aria-labelledby="digests-heading">
 				<div class="card-head">
 					<div class="card-head__text">
-						<h2 id="digests-heading">Weekly digests</h2>
+						<h2 id="digests-heading">{m.notif_digests_heading()}</h2>
 						<p class="card-head__sub">
-							Queue a summary of pending details and open action items for eligible organizers.
+							{m.notif_digests_sub()}
 						</p>
 					</div>
 				</div>
@@ -290,28 +317,27 @@
 					<form method="POST" action="/org/{slug}/notifications/digest" class="digest-form" use:guard>
 						<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 						<Button
-							class="digest-btn"
 							type="submit"
 							disabled={!s.notifications.enabled}
 							aria-describedby="digest-why"
 							variant="outline"
 						>
-							<Icon name="mail" size={16} />Send weekly digests
+							<Icon name="mail" size={16} />{m.notif_digest_send()}
 						</Button>
 						{#if !s.notifications.enabled}
-							<span class="hint" id="digest-why">Turn notifications on first.</span>
+							<span class="hint" id="digest-why">{m.notif_digest_need_on()}</span>
 						{:else}
-							<span class="hint" id="digest-why">Sends to organizers who are due for their weekly reminder.</span>
+							<span class="hint" id="digest-why">{m.notif_digest_hint()}</span>
 						{/if}
 					</form>
 				</div>
 
 				{#if s.can.emailHistory}
 					<div class="digest-footer">
-						<span class="digest-footer__note">Want to inspect past reminders or message previews?</span>
-						<a class="digest-footer__link" href="/org/{slug}/settings/email-history">
-							View Email history<Icon name="chevron" size={14} />
-						</a>
+						<span class="digest-footer__note">{m.notif_history_prompt()}</span>
+						<Button variant="link" size="sm" href="/org/{slug}/settings/email-history">
+							{m.notif_history_link()}<Icon name="chevron" size={14} />
+						</Button>
 					</div>
 				{/if}
 			</section>
@@ -321,65 +347,66 @@
 				<section class="panel" aria-labelledby="schedule-heading" data-testid="scheduled-digest">
 					<div class="card-head">
 						<div class="card-head__text">
-							<h2 id="schedule-heading">Scheduled digest</h2>
+							<h2 id="schedule-heading">{m.notif_sched_heading()}</h2>
 							<p class="card-head__sub">
-								Runs daily at 08:00 Jakarta (01:00 UTC); each person gets at most one digest a week.
+								{m.notif_sched_sub()}
 							</p>
 						</div>
 						{#if ds.lastRun}
 							<span class="status-pill status-pill--{runPill[ds.lastRun.status]}">
-								{runLabel[ds.lastRun.status]}
+								{runLabel[ds.lastRun.status]()}
 							</span>
 						{:else}
-							<span class="status-pill status-pill--muted">No run yet</span>
+							<span class="status-pill status-pill--muted">{m.notif_run_none()}</span>
 						{/if}
 					</div>
 
 					{#if ds.configSummary}
 						<div class="schedule-alert" role="alert">
 							<Icon name="alert" size={15} />
-							<span>{ds.configSummary}. Fix it in <code>wrangler.toml</code> (variables) or the Cloudflare dashboard (secrets).</span>
+							<span>{m.notif_sched_config_fix({ problem: ds.configSummary })}</span>
 						</div>
 					{/if}
 					{#if ds.overdue}
 						<div class="schedule-alert" role="alert">
 							<Icon name="alert" size={15} />
-							<span>The most recent scheduled run is overdue: nothing has been recorded since the last cron time.</span>
+							<span>{m.notif_sched_overdue()}</span>
 						</div>
 					{/if}
 
 					<dl class="schedule-facts">
 						<div>
-							<dt>Last run</dt>
-							<dd>{ds.lastRun ? `${ds.lastRun.startedLabel} WIB` : 'Nothing recorded yet'}</dd>
+							<dt>{m.notif_fact_last_run()}</dt>
+							<dd>{ds.lastRun ? m.notif_at_wib({ at: ds.lastRun.startedLabel }) : m.notif_fact_nothing()}</dd>
 						</div>
 						<div>
-							<dt>Next run</dt>
-							<dd>{ds.nextRunLabel ? `${ds.nextRunLabel} WIB` : '—'}</dd>
+							<dt>{m.notif_fact_next_run()}</dt>
+							<dd>{ds.nextRunLabel ? m.notif_at_wib({ at: ds.nextRunLabel }) : '—'}</dd>
 						</div>
 						{#if ds.lastRun}
 							<div>
-								<dt>Last result</dt>
+								<dt>{m.notif_fact_last_result()}</dt>
 								<dd>
-									{ds.lastRun.orgs} {ds.lastRun.orgs === 1 ? 'organization' : 'organizations'} ·
-									{ds.lastRun.queued} queued · {ds.lastRun.sent} sent · {ds.lastRun.failed} failed
+									{#if ds.lastRun.orgs === 1}
+										{m.notif_result_one({ orgs: ds.lastRun.orgs, queued: ds.lastRun.queued, sent: ds.lastRun.sent, failed: ds.lastRun.failed })}
+									{:else}
+										{m.notif_result_other({ orgs: ds.lastRun.orgs, queued: ds.lastRun.queued, sent: ds.lastRun.sent, failed: ds.lastRun.failed })}
+									{/if}
 								</dd>
 							</div>
 						{/if}
 						{#if ds.claimsRun}
 							<div>
-								<dt>Claims expiry & mail</dt>
+								<dt>{m.notif_fact_claims()}</dt>
 								<dd>
-									{runLabel[ds.claimsRun.status]} ({ds.claimsRun.startedLabel} WIB) ·
-									{ds.claimsRun.queued} expired/reminded · {ds.claimsRun.sent} sent · {ds.claimsRun.failed} failed
+									{m.notif_claims_summary({ status: runLabel[ds.claimsRun.status](), at: ds.claimsRun.startedLabel, queued: ds.claimsRun.queued, sent: ds.claimsRun.sent, failed: ds.claimsRun.failed })}
 								</dd>
 							</div>
 						{/if}
 					</dl>
 					{#if ds.lastRun?.reason}
 						<p class="schedule-reason">
-							<strong>{ds.lastRun.status === 'skipped' ? 'Skipped because' : 'Details'}:</strong>
-							{ds.lastRun.reason}
+							{ds.lastRun.status === 'skipped' ? m.notif_reason_skipped({ reason: ds.lastRun.reason }) : m.notif_reason_details({ reason: ds.lastRun.reason })}
 						</p>
 					{/if}
 				</section>
@@ -389,42 +416,42 @@
 			<section class="panel" aria-labelledby="outbox-heading">
 				<div class="panel__head outbox-head">
 					<Icon name="inbox" size={16} />
-					<h2 id="outbox-heading">Outbox</h2>
+					<h2 id="outbox-heading">{m.notif_outbox_heading()}</h2>
 					<span class="count">{s.outbox.length}</span>
 					{#if s.can.emailHistory}
-						<a class="outbox-history-link" href="/org/{slug}/settings/email-history">
-							Email history<Icon name="chevron" size={14} />
-						</a>
+						<Button class="ml-auto" variant="link" size="sm" href="/org/{slug}/settings/email-history">
+							{m.settings_nav_email_history()}<Icon name="chevron" size={14} />
+						</Button>
 					{/if}
 				</div>
 				{#if !s.notifications.enabled}
-					<Empty icon="bell" title="Notifications are off" inline />
+					<Empty icon="bell" title={m.notif_outbox_off()} inline />
 				{:else if s.outbox.length === 0}
-					<Empty icon="inbox" title="Nothing queued" inline />
+					<Empty icon="inbox" title={m.notif_outbox_empty()} inline />
 				{:else}
 					<div class="table-scroll outbox-scroll">
 						<table class="ledger stack" use:stack>
-							<caption class="visually-hidden">Queued notifications, newest first</caption>
+							<caption class="visually-hidden">{m.notif_outbox_caption()}</caption>
 							<thead>
 								<tr>
-									<th scope="col">Kind</th>
-									<th scope="col">To</th>
-									<th scope="col">Subject</th>
-									<th scope="col">Queued</th>
-									<th scope="col">Email</th>
+									<th scope="col">{m.notif_col_kind()}</th>
+									<th scope="col">{m.notif_col_to()}</th>
+									<th scope="col">{m.notif_col_subject()}</th>
+									<th scope="col">{m.notif_col_queued()}</th>
+									<th scope="col">{m.notif_col_email()}</th>
 								</tr>
 							</thead>
 							<tbody>
 								{#each s.outbox as row, index (index)}
 									<tr>
-										<td data-label="Kind">{row.kind}</td>
-										<td data-label="To">{row.toName}</td>
-										<td data-label="Subject">{row.subject}</td>
-										<td class="cell--nowrap" data-label="Queued">{row.createdAtLabel}</td>
-										<td data-label="Email">
-											{data.emailDeliveryEnabled || row.deliveryLabel !== 'Queued'
+										<td data-label={m.notif_col_kind()}>{kindLabel(row.kind)}</td>
+										<td data-label={m.notif_col_to()}>{row.toName}</td>
+										<td data-label={m.notif_col_subject()}>{row.subject}</td>
+										<td class="cell--nowrap" data-label={m.notif_col_queued()}>{row.createdAtLabel}</td>
+										<td data-label={m.notif_col_email()}>
+											{data.emailDeliveryEnabled || row.deliveryLabel !== queuedLabel
 												? row.deliveryLabel
-												: 'Not sent (email disabled)'}
+												: m.notif_not_sent()}
 										</td>
 									</tr>
 								{/each}
@@ -479,9 +506,14 @@
 		font-size: 13px;
 	}
 
-	.delivery-banner--disabled {
-		background: var(--surface-2);
-		color: var(--text-secondary);
+	:global(.delivery-alert) {
+		border-color: var(--warning-text);
+		background: var(--warning-bg);
+		color: var(--warning-text);
+	}
+
+	:global(.delivery-alert [data-slot='alert-description']) {
+		color: inherit;
 	}
 
 	.steps-form {
@@ -538,7 +570,7 @@
 
 	.step-num--done {
 		background: var(--primary);
-		color: #fafafa;
+		color: var(--primary-foreground);
 	}
 
 	.step-body {
@@ -755,23 +787,6 @@
 		color: var(--text-secondary);
 	}
 
-	.digest-footer__link,
-	.outbox-history-link {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		color: var(--text);
-		font-size: 13px;
-		font-weight: 600;
-		text-decoration: underline;
-		text-underline-offset: 2px;
-	}
-
-	.digest-footer__link:hover,
-	.outbox-history-link:hover {
-		color: var(--legacy-accent);
-	}
-
 	/* Scheduled digest status */
 	.schedule-alert {
 		display: flex;
@@ -823,20 +838,12 @@
 		margin-left: 0;
 	}
 
-	.outbox-history-link {
-		margin-left: auto;
-	}
-
 	.outbox-scroll {
 		position: relative;
 		overflow-x: auto;
 	}
 
 	@media (max-width: 720px) {
-		.email-history-cta {
-			min-height: 44px;
-		}
-
 		.step-body {
 			padding-left: 0;
 		}
@@ -845,10 +852,7 @@
 			width: 100%;
 		}
 
-		.step-cutoff__picker :global(button),
-		:global(.step-preview-btn),
-		:global(.step-action-btn),
-		:global(.digest-btn) {
+		.step-cutoff__picker :global(button) {
 			min-height: 44px;
 		}
 

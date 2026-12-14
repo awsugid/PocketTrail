@@ -70,7 +70,7 @@
 						<Notice tone="warning"><span data-events-failed>{m.projects_events_failed()} {pretixErrorText(data.pretixEvents.failure)}</span></Notice>
 					</div>
 				{:else if data.pretixEvents.events.length === 0}
-					<div class="panel__body"><p class="muted">{m.projects_events_empty()}</p></div>
+					<div class="panel__body"><Empty inline icon="calendar" title={m.projects_events_empty()} /></div>
 				{:else}
 					<div class="panel__body"><p class="hint">{m.projects_events_hint()}</p></div>
 					<ul class="rows" aria-label={m.projects_events_list_label()}>
@@ -100,7 +100,7 @@
 					<form method="POST" action="?/create" class="form" use:submit>
 						<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 						<div class="form-grid">
-							<div class="field field--wide"><Label for="project-name">{m.projects_field_name()}</Label><Input class="" id="project-name" name="name" required maxlength={300} /></div>
+							<div class="field field--wide"><Label for="project-name">{m.projects_field_name()}</Label><Input id="project-name" name="name" required maxlength={300} /></div>
 							<div class="field"><Label for="project-start">{m.projects_field_start()}</Label><DatePicker id="project-start" name="start_date" clearable bind:value={startDate} /></div>
 							<div class="field"><Label for="project-end">{m.projects_field_end()}</Label><DatePicker id="project-end" name="end_date" clearable bind:value={endDate} /></div>
 							<div class="field field--wide"><Label for="project-notes">{m.projects_field_notes()}</Label><Textarea id="project-notes" name="notes" rows={3} maxlength={16000} /></div>
@@ -115,7 +115,7 @@
 				<div class="panel__body stack">
 					<p class="muted">{m.projects_from_tag_hint()}</p>
 					{#if data.tags.length === 0}
-						<p class="muted">{m.projects_from_tag_no_tags()}</p>
+						<Empty inline icon="tag" title={m.projects_from_tag_no_tags()} />
 					{:else}
 						<form method="POST" action="?/fromTagPreview" class="form" use:submit data-from-tag-step="1">
 							<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
@@ -124,7 +124,7 @@
 									<Label for="from-tag-tag">{m.projects_from_tag_tag()}</Label>
 									<Select id="from-tag-tag" name="tag_id" required placeholder={m.projects_from_tag_pick()} items={data.tags.map((tag) => ({ value: String(tag.id), label: m.projects_from_tag_option({ name: tag.name, count: tag.transactionCount }) }))} bind:value={selectedTag} />
 								</div>
-								<div class="field"><Label for="from-tag-name">{m.projects_field_name()}</Label><Input class="" id="from-tag-name" name="name" required maxlength={300} /></div>
+								<div class="field"><Label for="from-tag-name">{m.projects_field_name()}</Label><Input id="from-tag-name" name="name" required maxlength={300} /></div>
 							</div>
 							<div class="form-actions"><Button type="submit" variant="outline">{m.projects_from_tag_preview_submit()}</Button></div>
 						</form>

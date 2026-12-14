@@ -1,9 +1,9 @@
-import { fail, isHttpError, redirect } from '@sveltejs/kit';
+import { isHttpError, redirect } from '@sveltejs/kit';
 import { requireOrg, actionForm, numericPathId, txnShell } from '#lib/server/txns.ts';
 import { applyManualTicketFigures, deleteProject, linkProjectToEvent, listCheckinLists, listPretixEvents, projectDetail, setPurposeProject, syncProjectFromPretix, updateProject } from '#lib/server/projects.ts';
 import { parseRupiah } from '#lib/fmt.ts';
 import { purposesWithoutProject } from '#lib/server/projects/links.ts';
-import { softFail } from '#lib/server/projects/web.ts';
+import { projectFailure, softFail } from '#lib/server/projects/web.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -87,7 +87,7 @@ export const actions: Actions = {
 		const count = (key: string) => (text(form, key).trim() === '' ? null : Number(text(form, key)));
 		const fee = text(form, 'fee_per_ticket').trim();
 		const feeMinor = fee === '' ? null : parseRupiah(fee);
-		if (fee !== '' && feeMinor === null) return fail(400, { error: 'Enter the fee per ticket in rupiah, for example 100000.', pretixKind: null });
+		if (fee !== '' && feeMinor === null) return projectFailure(400, 'Enter the fee per ticket in rupiah, for example 100000.');
 		const result = await softFail(async () => {
 			await updateProject(ctx, id, {
 				name: current.name, startDate: current.startDate, endDate: current.endDate, notes: current.notes,
@@ -106,7 +106,7 @@ export const actions: Actions = {
 			const r = await syncProjectFromPretix(ctx, {}, id);
 			redirect(303, `/org/${ctx.org.slug}/projects/${id}?synced=1&paid=${r.paidTicketCount}&outs=${r.checkOutCount}`);
 		} catch (cause) {
-			if (isHttpError(cause) && (cause.status === 400 || cause.status === 502)) return fail(cause.status, { error: cause.body.message, pretixKind: cause.body.pretixKind ?? null });
+			if (isHttpError(cause) && (cause.status === 400 || cause.status === 502)) return projectFailure(cause.status, cause.body.message, cause.body.pretixKind ?? null);
 			throw cause;
 		}
 	},

@@ -407,7 +407,7 @@ await withWorker(async () => {
 		await page.waitForURL(url => url.searchParams.get('status') === 'approved');
 		check('status pills preserve popup filters and reset page', new URL(page.url()).searchParams.get('min') === '100' && !new URL(page.url()).searchParams.has('page'));
 		await page.goto(`${ORIGIN}/org/demo-jakarta/purposes`);
-		check('purposes summary and creation form remain available', await page.getByRole('definition').count() === 3 && await page.getByRole('button', { name: 'Add purpose', exact: true }).isVisible());
+		check('purposes summary and creation form remain available', await page.getByRole('definition').count() === 3 && await page.getByRole('button', { name: 'Tambah tujuan', exact: true }).isVisible());
 		await page.getByRole('button', { name: /^Filter/ }).click();
 		check('purpose popup has kind and total filters', await page.getByLabel('Type', { exact: true }).isVisible() && await page.getByLabel('Total min (IDR)').isVisible());
 		await page.keyboard.press('Escape');
@@ -418,7 +418,7 @@ await withWorker(async () => {
 		// Purpose responsibility bindings must hydrate even for unassigned members.
  await page.goto(`${ORIGIN}/org/demo-jakarta/purposes/1`);
  await page.getByRole('heading', { name: 'DEMO: workshop supplies', exact: true }).waitFor();
- await page.getByRole('link', { name: 'Change responsible members', exact: true }).click();
+ await page.getByRole('link', { name: 'Ubah penanggung jawab', exact: true }).click();
  await page.locator('#purpose-responsibles').click();
  const responsibleChoice = page.locator('[data-slot=command-item][data-checked]').first();
  const beforeResponsible = await responsibleChoice.getAttribute('data-checked');
@@ -516,17 +516,17 @@ await withWorker(async () => {
 		check(
 			'settings overview links each section once, with status',
 			(await page.locator('h1').count()) === 1 &&
-				(await page.locator('nav[aria-label="Settings status"] a[href*="/settings/"]').count()) === 8 &&
+				(await page.locator('nav[aria-label="Ringkasan pengaturan"] a[href*="/settings/"]').count()) === 8 &&
 					(await page.locator('nav[aria-label="Bagian pengaturan"] a[aria-current="page"]').innerText()).trim() === 'Ringkasan' &&
-					(await page.getByRole('region', { name: 'AI assistants' }).count()) === 1,
-			String(await page.locator('nav[aria-label="Settings status"] a').count())
+					(await page.getByRole('region', { name: 'Asisten AI' }).count()) === 1,
+			String(await page.locator('nav[aria-label="Ringkasan pengaturan"] a').count())
 		);
-		for (const section of ['pockets', 'routing', 'people', 'roles', 'notifications']) {
+		for (const [section, heading] of [['pockets', 'kantong'], ['routing', 'pemetaan'], ['people', 'anggota'], ['roles', 'peran'], ['notifications', 'notifikasi']]) {
 			await page.goto(`${ORIGIN}/org/demo-jakarta/settings/${section}`);
 			check(
 				`settings ${section} page renders one heading and no overflow`,
 				(await page.locator('h1').count()) === 1 &&
-					(await page.locator('h1').first().innerText()).toLowerCase() === section
+					(await page.locator('h1').first().innerText()).toLowerCase() === heading
 			);
 		}
 		await page.goto(`${ORIGIN}/org/demo-jakarta/settings/roles`);
@@ -704,15 +704,14 @@ await withWorker(async () => {
 		// Confirmation: a modal dialog (not a native dialog, not an inline row); focus starts on Cancel,
 		// Esc and Cancel close it and restore focus to the menu button, Revoke submits.
 		await page.goto(`${ORIGIN}/org/demo-jakarta/settings/people`);
-		const moreForBob = page.getByRole('button', { name: /More actions for Bob/ });
-		await moreForBob.waitFor();
+		const revokeBob = page.getByRole('button', { name: /Cabut akses Bob/ });
+		await revokeBob.waitFor();
 		let dialogs = 0;
 		page.on('dialog', () => (dialogs += 1));
-		await moreForBob.click();
-		await page.getByRole('menuitem', { name: /Revoke access for Bob/ }).click();
+		await revokeBob.click();
 		const confirmDialog = page.locator('[data-confirm-dialog]');
 		await confirmDialog.waitFor();
-		check('revoke asks in a modal dialog, not a native one', (await confirmDialog.getAttribute('role')) === 'alertdialog' && dialogs === 0 && (await confirmDialog.innerText()).includes('Revoke Bob'));
+		check('revoke asks in a modal dialog, not a native one', (await confirmDialog.getAttribute('role')) === 'alertdialog' && dialogs === 0 && (await confirmDialog.innerText()).includes('Cabut akses Bob'));
 		check('the revoke dialog uses the danger tone', (await confirmDialog.getAttribute('data-tone')) === 'danger');
 		check('focus moves to Cancel, the safe choice, not the destructive button', await page.evaluate(() => document.activeElement?.hasAttribute('data-confirm-cancel')));
 		await page.screenshot({ path: `${ROOT}/.wrangler/ui/confirm-1440.png`, fullPage: true });
@@ -726,19 +725,18 @@ await withWorker(async () => {
 			'Escape closes the dialog and restores the button focus',
 			(await confirmDialog.count()) === 0 && (await page.evaluate(() => document.activeElement?.getAttribute('aria-label')?.includes('Bob')))
 		);
-		await moreForBob.click();
-		await page.getByRole('menuitem', { name: /Revoke access for Bob/ }).click();
+		await revokeBob.click();
 		await confirmDialog.waitFor();
 		await page.locator('[data-confirm-cancel]').click();
 		await confirmDialog.waitFor({ state: 'detached' });
-		check('Cancel closes the dialog without revoking', (await page.getByRole('button', { name: /More actions for Bob/ }).count()) === 1 && (await page.locator('li', { hasText: 'Revoked' }).count()) === 0);
+		check('Cancel closes the dialog without revoking', (await page.getByRole('button', { name: /Cabut akses Bob/ }).count()) === 1 && (await page.locator('li', { hasText: 'Dicabut' }).count()) === 0);
 
 		// The unified people form keeps rejected input inline and focused.
 		await page.goto(`${ORIGIN}/org/demo-jakarta/settings/people`);
 		await page.waitForFunction(() => document.querySelector('form[action="?/addMember"]') !== null);
 		await page.waitForTimeout(300);
 		// Client validation: in the user's language, beside the field, on the visible control.
-		await page.getByRole('button', { name: 'Add person' }).click();
+		await page.getByRole('button', { name: 'Tambah orang' }).click();
 		const identityField = page.locator('input#member-identity');
 		const requiredMessage = await page.locator('.field-error').first().innerText();
 		check(
@@ -748,10 +746,10 @@ await withWorker(async () => {
 		);
 		await identityField.fill('not-an-email');
 		check('typing clears the field message', (await page.locator('.field-error').count()) === 0 || (await identityField.getAttribute('aria-invalid')) === null);
-		await page.getByRole('button', { name: 'Add person' }).click();
+		await page.getByRole('button', { name: 'Tambah orang' }).click();
 		check('a malformed email gets the email message', /Email-nya belum bener|That email doesn't look right/.test(await page.locator('.field-error').first().innerText()));
 		await identityField.fill('bob@example.test');
-		await page.getByRole('button', { name: 'Add person' }).click();
+		await page.getByRole('button', { name: 'Tambah orang' }).click();
 		check(
 			'a missing custom Select focuses its visible trigger, not a hidden input',
 			await page.evaluate(() => document.activeElement?.id === 'member-role' && document.activeElement.getAttribute('aria-invalid') === 'true')
@@ -759,15 +757,15 @@ await withWorker(async () => {
 		await page.locator('input#member-identity').fill('bob@example.test');
 		await page.locator('button#member-role').click();
 		await page.getByRole('option').first().click();
-		await page.getByRole('button', { name: 'Add person' }).click();
-		const inviteAlert = page.locator('form[action="?/addMember"] .form-error');
+		await page.getByRole('button', { name: 'Tambah orang' }).click();
+		const inviteAlert = page.locator('form[action="?/addMember"] .field-error');
 		await inviteAlert.waitFor();
 		check(
-			'a duplicate member shows an inline alert, keeps the typed email and focuses the alert',
+			'a duplicate member shows the message beside the email field, keeps the typed email and focuses it',
 			page.url().endsWith('/settings/people') &&
 				(await page.locator('input#member-identity').inputValue()) === 'bob@example.test' &&
-				(await inviteAlert.evaluate((node) => node === document.activeElement)) &&
-				(await inviteAlert.innerText()).length > 0,
+				(await page.locator('input#member-identity').evaluate((node) => node === document.activeElement)) &&
+				/udah jadi anggota/.test(await inviteAlert.innerText()),
 			await inviteAlert.innerText()
 		);
 
@@ -886,46 +884,46 @@ await withWorker(async () => {
 		// Inventory metadata actions work through the rendered enhanced forms.
 		await page.goto(`${ORIGIN}/org/demo-jakarta/inventory`);
 		await page.locator('input#item-name').fill('Synthetic browser item');
-		await page.getByRole('button', { name: 'Add item', exact: true }).click();
+		await page.getByRole('button', { name: 'Tambah barang', exact: true }).click();
 		const itemLink = page.getByRole('link', { name: 'Synthetic browser item', exact: true });
 		await itemLink.waitFor();
 		await itemLink.click();
 		await page.locator('input#edit-item-name').fill('Synthetic browser item edited');
 		await page.locator('input#edit-item-variant').fill('Blue');
-		await page.getByRole('button', { name: 'Save item', exact: true }).click();
+		await page.getByRole('button', { name: 'Simpan barang', exact: true }).click();
 		await page.getByRole('heading', { name: 'Synthetic browser item edited — Blue', exact: true }).waitFor();
 		check('inventory item names and variants save through the browser', (await page.locator('input#edit-item-variant').inputValue()) === 'Blue');
-		await page.getByRole('button', { name: 'Archive item', exact: true }).click();
-		const archiveConfirm = page.locator('[data-confirm-dialog]').filter({ hasText: 'Archive Synthetic browser item edited?' });
+		await page.getByRole('button', { name: 'Arsipkan barang', exact: true }).click();
+		const archiveConfirm = page.locator('[data-confirm-dialog]').filter({ hasText: 'Arsipkan Synthetic browser item edited?' });
 		await archiveConfirm.waitFor();
 		check('inventory archive asks in a dialog and focuses Cancel',
 			await archiveConfirm.isVisible() && (await page.evaluate(() => document.activeElement?.hasAttribute('data-confirm-cancel'))));
-		await archiveConfirm.getByRole('button', { name: 'Archive', exact: true }).click();
-		await page.getByRole('button', { name: 'Restore item', exact: true }).waitFor();
+		await archiveConfirm.getByRole('button', { name: 'Arsipkan', exact: true }).click();
+		await page.getByRole('button', { name: 'Pulihkan barang', exact: true }).waitFor();
 		check('archived item retains history and hides stock editing',
-			await page.getByRole('heading', { name: 'History', exact: true }).isVisible() &&
+			await page.getByRole('heading', { name: 'Riwayat', exact: true }).isVisible() &&
 			(await page.locator('form[action="?/updateStock"]').count()) === 0);
-		await page.getByRole('button', { name: 'Restore item', exact: true }).click();
-		await page.getByRole('button', { name: 'Save item', exact: true }).waitFor();
+		await page.getByRole('button', { name: 'Pulihkan barang', exact: true }).click();
+		await page.getByRole('button', { name: 'Simpan barang', exact: true }).waitFor();
 		check('restoring an item restores editing controls', await page.locator('form[action="?/updateStock"]').isVisible());
 
 		await page.goto(`${ORIGIN}/org/demo-jakarta/inventory`);
 		await page.locator('input#location-name').fill('Synthetic browser location');
-		await page.getByRole('button', { name: 'Add location', exact: true }).click();
+		await page.getByRole('button', { name: 'Tambah lokasi', exact: true }).click();
 		let locationRow = page.locator('li').filter({ has: page.locator('strong', { hasText: /^Synthetic browser location$/ }) });
 		await locationRow.locator('summary').click();
 		await locationRow.locator('input[name="name"]').fill('Synthetic browser location edited');
-		await locationRow.getByRole('button', { name: 'Save location', exact: true }).click();
+		await locationRow.getByRole('button', { name: 'Simpan lokasi', exact: true }).click();
 		locationRow = page.locator('li').filter({ has: page.locator('strong', { hasText: /^Synthetic browser location edited$/ }) });
 		await locationRow.waitFor();
 		check('location names save through the browser', await locationRow.isVisible());
-		await locationRow.getByRole('button', { name: 'Archive Synthetic browser location edited', exact: true }).click();
-		await page.locator('[data-confirm-dialog]').getByRole('button', { name: 'Archive', exact: true }).click();
+		await locationRow.getByRole('button', { name: 'Arsipkan Synthetic browser location edited', exact: true }).click();
+		await page.locator('[data-confirm-dialog]').getByRole('button', { name: 'Arsipkan', exact: true }).click();
 		await locationRow.waitFor({ state: 'detached' });
-		await page.getByRole('link', { name: 'Archived', exact: true }).click();
+		await page.getByRole('link', { name: 'Diarsipkan', exact: true }).click();
 		const archivedLocation = page.locator('li').filter({ hasText: 'Synthetic browser location edited' });
-		await archivedLocation.getByRole('button', { name: /Restore/ }).click();
-		await page.getByRole('link', { name: 'Active', exact: true }).click();
+		await archivedLocation.getByRole('button', { name: /Pulihkan/ }).click();
+		await page.getByRole('link', { name: 'Aktif', exact: true }).click();
 		await page.locator('li').filter({ hasText: 'Synthetic browser location edited' }).waitFor();
 		check('locations archive and restore through the browser', true);
 
@@ -954,10 +952,9 @@ await withWorker(async () => {
 			await page.screenshot({ path: `${ROOT}/.wrangler/ui/routing-picker-${width}.png` });
 			shots.push(`routing-picker-${width}.png`);
 			await page.goto(`${ORIGIN}/org/demo-jakarta/settings/people`);
-			const moreBtn = page.getByRole('button', { name: /More actions for Bob/ });
-			await moreBtn.waitFor();
-			await moreBtn.click();
-			await page.getByRole('menuitem', { name: /Revoke access for Bob/ }).click();
+			const revokeBtn = page.getByRole('button', { name: /Cabut akses Bob/ });
+			await revokeBtn.waitFor();
+			await revokeBtn.click();
 			await page.locator('[data-confirm-dialog]').waitFor();
 			await page.screenshot({ path: `${ROOT}/.wrangler/ui/confirm-dialog-${width}.png`, fullPage: true });
 			shots.push(`confirm-dialog-${width}.png`);

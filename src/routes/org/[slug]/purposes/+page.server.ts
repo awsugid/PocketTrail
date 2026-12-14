@@ -3,6 +3,7 @@ import { filteredPurposesPage, createPurpose } from '#lib/server/purposes.ts';
 import { parseListFilters } from '#lib/server/list_filters.ts';
 import type { Actions, PageServerLoad } from './$types';
 import type { PurposeKind } from '#lib/purposes.ts';
+import { localized } from '#lib/server/purposes_web_i18n.ts';
 
 function parseKind(value: string | null): PurposeKind | null {
 	if (value === 'income' || value === 'expense') return value;
@@ -23,6 +24,6 @@ export const actions: Actions = {
 	create: async (event) => {
 		const ctx = await requireOrg(event, event.params.slug);
 		const form = await actionForm(event, ctx.session);
-		return createPurpose(ctx, form);
+		return localized(() => createPurpose(ctx, form));
 	}
 };

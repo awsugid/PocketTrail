@@ -70,9 +70,9 @@ export async function checks(ctx) {
 	});
 	check('a new person is invited', invite.status === 303, String(invite.status));
 	const people = await (await alice.get('/org/demo-jakarta/settings/people')).text();
-	check('the invitee is listed as an invited member', /later@example\.test[\s\S]{0,400}Invited/.test(people));
+	check('the invitee is listed as an invited member', /later@example\.test[\s\S]{0,400}Diundang/.test(people));
 	const routing = await (await alice.get('/org/demo-jakarta/settings/routing')).text();
-	const invitedId = routing.match(/<option value="(\d+)">later@example\.test \(invited\)<\/option>/)?.[1];
+	const invitedId = routing.match(/<option value="(\d+)">later@example\.test \(diundang\)<\/option>/)?.[1];
 	check('the invitee is offered in the mapping list', Boolean(invitedId), 'no invited option');
 
 	// Invited members cannot own a pocket.

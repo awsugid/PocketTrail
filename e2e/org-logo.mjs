@@ -88,8 +88,8 @@ await suite.run(() => withWorker(async () => {
 		});
 		await suite.step('no-JS: choosing a PNG and pressing Save logo uploads it', async () => {
 			await plain.setInputFiles('#logo-file', file('Jakarta logo.png', 'image/png', png512));
-			await Promise.all([plain.waitForURL(/\?msg=/), plain.getByRole('button', { name: 'Save logo' }).click()]);
-			await plain.getByText('Logo saved.').waitFor();
+			await Promise.all([plain.waitForURL(/\?msg=/), plain.getByRole('button', { name: 'Simpan logo' }).click()]);
+			await plain.getByText('Logo tersimpan.').waitFor();
 			firstSrc = await logoSrc(plain, '.sidebar__org');
 			assert.match(firstSrc, /^\/org-logo\/1\/[0-9a-f]{64}\.png$/);
 			assert.match(await plain.locator('.logo__file').first().innerText(), /Jakarta logo\.png/);
@@ -125,14 +125,14 @@ await suite.run(() => withWorker(async () => {
 		await suite.step('picking a non-square file previews it and warns without blocking', async () => {
 			await page.setInputFiles('#logo-file', file('wide.png', 'image/png', pngWide));
 			await page.locator('.logo__picked img').waitFor();
-			await page.getByText(/300 × 150, not square/).waitFor();
-			assert.equal(await page.getByRole('button', { name: 'Save logo' }).isEnabled(), true);
+			await page.getByText(/300 × 150, nggak persegi/).waitFor();
+			assert.equal(await page.getByRole('button', { name: 'Simpan logo' }).isEnabled(), true);
 			await page.screenshot({ path: `${SHOTS}/settings-preview-warning-1440.png`, fullPage: true });
 		});
 
 		await suite.step('saving replaces the logo in place and the old file stops resolving', async () => {
-			await page.getByRole('button', { name: 'Save logo' }).click();
-			await page.getByText(/Logo saved\..*not square/).waitFor();
+			await page.getByRole('button', { name: 'Simpan logo' }).click();
+			await page.getByText(/Logo tersimpan\..*nggak persegi/).waitFor();
 			const next = await logoSrc(page, '.sidebar__org');
 			assert.notEqual(next, firstSrc);
 			assert.equal((await publicFetch(firstSrc)).status, 404, 'old object deleted');
@@ -142,7 +142,7 @@ await suite.run(() => withWorker(async () => {
 
 		await suite.step('an SVG logo is accepted, served with a locked-down CSP, and replaces the PNG', async () => {
 			await page.setInputFiles('#logo-file', file('logo.svg', 'image/svg+xml', svgLogo));
-			await page.getByRole('button', { name: 'Save logo' }).click();
+			await page.getByRole('button', { name: 'Simpan logo' }).click();
 			await page.waitForFunction((old) => document.querySelector('.sidebar__org img')?.getAttribute('src') !== old, firstSrc);
 			const src = await logoSrc(page, '.sidebar__org');
 			assert.match(src, /\.svg$/);
@@ -156,8 +156,8 @@ await suite.run(() => withWorker(async () => {
 
 		await suite.step('a malicious SVG is rejected inline and nothing changes', async () => {
 			await page.setInputFiles('#logo-file', file('evil.svg', 'image/svg+xml', evilSvg));
-			await page.getByRole('button', { name: 'Save logo' }).click();
-			await page.locator('.form-error').getByText(/contains a <script> element/).waitFor();
+			await page.getByRole('button', { name: 'Simpan logo' }).click();
+			await page.locator('.form-error').getByText(/mengandung a <script> element/).waitFor();
 			assert.equal(await logoSrc(page, '.sidebar__org'), firstSrc);
 			await page.screenshot({ path: `${SHOTS}/settings-rejected-1440.png`, fullPage: true });
 		});
@@ -166,20 +166,20 @@ await suite.run(() => withWorker(async () => {
 			await page.reload();
 			await page.waitForLoadState('networkidle');
 			await page.setInputFiles('#logo-file', file('fake.png', 'image/png', Buffer.from('this is not a png')));
-			await page.getByRole('button', { name: 'Save logo' }).click();
-			await page.locator('.form-error').getByText(/Upload a PNG, JPG, WEBP or SVG image/).waitFor();
+			await page.getByRole('button', { name: 'Simpan logo' }).click();
+			await page.locator('.form-error').getByText(/Upload gambar PNG, JPG, WEBP, atau SVG/).waitFor();
 			await page.setInputFiles('#logo-file', file('huge.png', 'image/png', Buffer.concat([png(64, 64), Buffer.alloc(1024 * 1024 + 10)])));
-			await page.getByRole('alert').filter({ hasText: /1 MB or smaller/ }).first().waitFor();
-			assert.equal(await page.getByRole('button', { name: 'Save logo' }).isDisabled(), true, 'client check stops the oversize upload');
+			await page.getByRole('alert').filter({ hasText: /Logo maksimal 1 MB/ }).first().waitFor();
+			assert.equal(await page.getByRole('button', { name: 'Simpan logo' }).isDisabled(), true, 'client check stops the oversize upload');
 			assert.equal(await logoSrc(page, '.sidebar__org'), firstSrc);
 		});
 
 		await suite.step('Remove logo asks first, then falls back to the initials monogram', async () => {
 			await page.reload();
 			await page.waitForLoadState('networkidle');
-			await page.getByRole('button', { name: 'Remove logo' }).click();
-			await page.getByRole('button', { name: 'Remove', exact: true }).click();
-			await page.getByText('Logo removed.').waitFor();
+			await page.getByRole('button', { name: 'Hapus logo' }).click();
+			await page.getByRole('button', { name: 'Hapus', exact: true }).click();
+			await page.getByText('Logo dihapus.').waitFor();
 			assert.equal(await page.locator('.sidebar__org img').count(), 0);
 			assert.match(await page.locator('.sidebar__org .org-avatar').innerText(), /^JS$/);
 			assert.equal((await publicFetch(firstSrc)).status, 404, 'object deleted on remove');
@@ -206,8 +206,8 @@ await suite.run(() => withWorker(async () => {
 			await page.screenshot({ path: `${SHOTS}/settings-no-logo-390.png` });
 			await page.setViewportSize({ width: 390, height: 844 });
 			await page.setInputFiles('#logo-file', file('logo.png', 'image/png', png512));
-			await page.getByRole('button', { name: 'Save logo' }).click();
-			await page.getByText('Logo saved.').waitFor();
+			await page.getByRole('button', { name: 'Simpan logo' }).click();
+			await page.getByText('Logo tersimpan.').waitFor();
 			assert.equal(await overflow(page), true, 'no horizontal scroll');
 			// Tall viewport instead of fullPage, so the sticky bars do not repeat in the capture.
 			await page.setViewportSize({ width: 390, height: 1500 });

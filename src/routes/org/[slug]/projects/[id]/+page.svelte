@@ -4,6 +4,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import DatePicker from '#lib/components/ui/DatePicker.svelte';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import Empty from '#lib/components/Empty.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import MarkdownView from '#lib/components/MarkdownView.svelte';
@@ -14,7 +15,7 @@
 	import TicketingPanel from '#lib/components/projects/TicketingPanel.svelte';
 	import { datesLabel, pretixErrorText } from '#lib/components/projects/helpers.ts';
 	import { fmtMoney } from '#lib/fmt.ts';
-	import { submit, unsavedGuard } from '#lib/forms.ts';
+	import { submit } from '#lib/forms.ts';
 	import { stack } from '#lib/table.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { ActionData, PageData } from './$types';
@@ -24,6 +25,11 @@
 	const slug = $derived(data.shell.org.slug);
 	let addPurposeId = $state('');
 	let editOpen = $state(false);
+	// A saved change (new updatedAt) closes the edit dialog.
+	$effect.pre(() => {
+		void project.updatedAt;
+		editOpen = false;
+	});
 	let startDate = $state('');
 	let endDate = $state('');
 	$effect.pre(() => {
@@ -46,10 +52,10 @@
 		{#snippet meta()}<span data-project-dates>{datesLabel(project.startDate, project.endDate)}</span>{/snippet}
 		{#snippet actions()}
 			{#if project.can.manage}
-				<Button type="button" variant="outline" size="sm" onclick={() => { editOpen = true; document.getElementById('edit-project')?.scrollIntoView({ block: 'center' }); }}><Icon name="pencil" size={14} />{m.projects_edit_open()}</Button>
+				<Button type="button" variant="outline" size="sm" onclick={() => (editOpen = true)}><Icon name="pencil" size={14} />{m.projects_edit_heading()}</Button>
 				<form method="POST" action="?/delete" use:submit={{ confirm: m.projects_delete_confirm_text({ name: project.name }), confirmLabel: m.projects_delete_confirm() }}>
 					<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
-					<Button type="submit" variant="ghost" size="sm"><Icon name="trash" size={14} />{m.projects_delete_submit()}</Button>
+					<Button type="submit" variant="destructive" size="sm"><Icon name="trash" size={14} />{m.projects_delete_submit()}</Button>
 				</form>
 			{/if}
 		{/snippet}
@@ -86,10 +92,10 @@
 									{#if hasExpected}<td data-label={m.projects_col_difference()} class="cell--num" data-difference class:diff-off={line.differenceMinor !== null && line.differenceMinor !== 0}>{line.differenceMinor === null ? '—' : fmtMoney(line.differenceMinor)}</td>{/if}
 									{#if project.can.manage}
 										<td class="cell--action">
-											<form method="POST" action="?/removePurpose" use:submit>
+											<form method="POST" action="?/removePurpose" use:submit={{ confirm: m.projects_remove_confirm_text({ name: line.name }), confirmLabel: m.projects_remove() }}>
 												<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 												<input type="hidden" name="purpose_id" value={line.purposeId} />
-												<Button type="submit" variant="ghost" size="sm" aria-label={m.projects_remove_aria({ name: line.name })}>{m.projects_remove()}</Button>
+												<Button type="submit" variant="destructive" size="sm" aria-label={m.projects_remove_aria({ name: line.name })}>{m.projects_remove()}</Button>
 											</form>
 										</td>
 									{/if}
@@ -119,7 +125,7 @@
 				<div class="panel__head"><Icon name="plus" size={16} /><h2 id="add-purpose-heading">{m.projects_add_heading()}</h2></div>
 				<div class="panel__body">
 					{#if data.availablePurposes.length === 0}
-						<p class="muted">{m.projects_add_none()}</p>
+						<Empty inline icon="folder" title={m.projects_add_none()} />
 					{:else}
 						<form method="POST" action="?/addPurpose" class="form form--inline" use:submit>
 							<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
@@ -131,23 +137,31 @@
 				</div>
 			</section>
 
-			<details class="panel edit-fold" id="edit-project" bind:open={editOpen}>
-				<summary class="panel__head"><Icon name="pencil" size={16} /><h2 id="edit-project-heading">{m.projects_edit_heading()}</h2></summary>
-				<div class="panel__body">
-					<form method="POST" action="?/update" class="form" use:submit use:unsavedGuard>
-						<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
-						<div class="form-grid">
-							<div class="field field--wide"><Label for="edit-name">{m.projects_field_name()}</Label><Input class="" id="edit-name" name="name" required maxlength={300} value={project.name} /></div>
-							<div class="field"><Label for="edit-start">{m.projects_field_start()}</Label><DatePicker id="edit-start" name="start_date" clearable bind:value={startDate} /></div>
-							<div class="field"><Label for="edit-end">{m.projects_field_end()}</Label><DatePicker id="edit-end" name="end_date" clearable bind:value={endDate} /></div>
-							<div class="field field--wide"><Label for="edit-notes">{m.projects_field_notes()}</Label><Textarea id="edit-notes" name="notes" rows={4} maxlength={16000} value={project.notes} /></div>
-						</div>
-						<div class="form-actions"><Button type="submit" variant="default"><Icon name="check" size={16} />{m.projects_edit_save()}</Button></div>
-					</form>
-				</div>
-			</details>
 		{/if}
 	</div>
+	{#if project.can.manage}
+		<Dialog.Root bind:open={editOpen}>
+			<Dialog.Content class="sm:max-w-xl" data-edit-project>
+				<Dialog.Header>
+					<Dialog.Title>{m.projects_edit_heading()}</Dialog.Title>
+					<Dialog.Description>{m.projects_edit_hint()}</Dialog.Description>
+				</Dialog.Header>
+				<form method="POST" action="?/update" class="form" use:submit>
+					<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
+					<div class="form-grid">
+						<div class="field field--wide"><Label for="edit-name">{m.projects_field_name()}</Label><Input id="edit-name" name="name" required maxlength={300} value={project.name} /></div>
+						<div class="field"><Label for="edit-start">{m.projects_field_start()}</Label><DatePicker id="edit-start" name="start_date" clearable bind:value={startDate} /></div>
+						<div class="field"><Label for="edit-end">{m.projects_field_end()}</Label><DatePicker id="edit-end" name="end_date" clearable bind:value={endDate} /></div>
+						<div class="field field--wide"><Label for="edit-notes">{m.projects_field_notes()}</Label><Textarea id="edit-notes" name="notes" rows={4} maxlength={16000} value={project.notes} /></div>
+					</div>
+					<div class="form-actions">
+						<Button type="submit" variant="default"><Icon name="check" size={16} />{m.projects_edit_save()}</Button>
+						<Button type="button" variant="ghost" onclick={() => (editOpen = false)}>{m.projects_cancel()}</Button>
+					</div>
+				</form>
+			</Dialog.Content>
+		</Dialog.Root>
+	{/if}
 </OrgShell>
 
 <style>
@@ -159,7 +173,4 @@
 	.stat-cards [data-tone='negative'] dd { color: var(--danger); }
 	.diff-off { color: var(--danger); font-weight: 600; background: var(--danger-bg); }
 	.cell--action { text-align: right; vertical-align: middle; }
-	.edit-fold > summary { cursor: pointer; list-style: none; }
-	.edit-fold[open] > summary { border-bottom: 1px solid var(--border); }
-	.edit-fold:not([open]) > summary { border-bottom: 0; }
 </style>

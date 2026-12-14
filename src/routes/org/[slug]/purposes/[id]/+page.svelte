@@ -1,11 +1,10 @@
 <script lang="ts">
 	import MemberPicker from '#lib/components/MemberPicker.svelte';
-	import { reviewStateLabel } from '#lib/review_rules.ts';
-		import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+			import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
 	import MarkdownView from '#lib/components/MarkdownView.svelte';
 		import { mentionNameMap } from '#lib/mentions.ts';
@@ -26,6 +25,31 @@
 	let { data, form }: { data: PageData; form?: ActionData } = $props();
 
 	const purpose = $derived(data.purpose);
+	const statusText = (tone: string, ready: boolean) => tone === 'approved' ? m.purpose_detail_status_approved() : tone === 'changes' ? m.purpose_detail_status_changes() : tone === 'review' ? m.purpose_detail_status_review() : ready ? m.purpose_detail_status_ready() : m.purpose_detail_status_needs();
+	const reviewText = (state: string, ready: boolean) => {
+		switch (state) {
+			case 'pending_review': return m.purpose_detail_status_review();
+			case 'no_eligible_reviewer': return m.purpose_detail_review_no_reviewer();
+			case 'approved': return m.purpose_detail_status_approved();
+			case 'changes_requested': return m.purpose_detail_status_changes();
+			case 'unknown': return m.purpose_detail_review_unknown();
+			default: return ready ? m.purpose_detail_status_ready() : m.purpose_detail_status_needs();
+		}
+	};
+	// The shared service labels history entries in English (MCP shares it); show them in the page language.
+	const auditText: Record<string, () => string> = {
+		'Purpose created': m.purpose_detail_audit_created,
+		'Notes updated': m.purpose_detail_audit_notes,
+		'Document attached': m.purpose_detail_audit_document,
+		'Responsibility changed': m.purpose_detail_audit_responsibility,
+		'Submitted for review': m.purpose_detail_audit_submitted,
+		'Approved': m.purpose_detail_status_approved,
+		'Expense approved': m.purpose_detail_audit_expense_approved,
+		'Expense changes requested': m.purpose_detail_audit_expense_changes,
+		'Changes requested': m.purpose_detail_status_changes,
+		'Reopened for review': m.purpose_detail_audit_reopened
+	};
+	const tabLabel = (item: string) => item === 'documentation' ? m.purpose_detail_tab_documentation() : item === 'transactions' ? m.purpose_detail_tab_transactions({ count: purpose.allocations.length }) : m.purpose_detail_tab_history({ count: purpose.audit.length });
 	const base = $derived(`/org/${data.shell.org.slug}/purposes`);
 	const statusIcons: Record<string, IconName> = { needs: 'alert', review: 'history', approved: 'check', changes: 'close' };
 
@@ -65,14 +89,14 @@
 <OrgShell {...data.shell} active="purposes">
 	<div class="detail-workspace">
 		<div class="purpose-main">
-	<div class="purpose-header"><PageHead title={purpose.name} back={{ href: base, label: 'Purposes' }}>
+	<div class="purpose-header"><PageHead title={purpose.name} back={{ href: base, label: m.nav_purposes() }}>
 		{#snippet actions()}
-			<p class="amount-total" class:amount--in={purpose.kind === 'income'}>{purpose.totalLabel}</p><a class="btn" href={sectionHref(null, true)} data-discussion-trigger aria-label="Open discussion, {purpose.messages.length} messages"><Icon name="comment" size={16} />Discussion ({purpose.messages.length})</a>
+			<p class="amount-total" class:amount--in={purpose.kind === 'income'}>{purpose.totalLabel}</p><Button href={sectionHref(null, true)} variant="outline" data-discussion-trigger aria-label={m.purpose_detail_discussion_aria({ count: purpose.messages.length })}><Icon name="comment" size={16} />{m.purpose_detail_discussion({ count: purpose.messages.length })}</Button>
 		{/snippet}
 		{#snippet meta()}
-			<span class="badge badge--muted">{purpose.kindLabel}</span>
+			<span class="badge badge--muted">{purpose.kind === 'income' ? m.projects_kind_income() : m.projects_kind_expense()}</span>
 			<span class="badge badge--{purpose.statusTone}">
-				<Icon name={statusIcons[purpose.statusTone] ?? 'info'} size={12} />{purpose.statusLabel}
+				<Icon name={statusIcons[purpose.statusTone] ?? 'info'} size={12} />{statusText(purpose.statusTone, purpose.ready)}
 			</span>
 			{#if purpose.responsibles.length > 0}
 				<span>{purpose.responsibles.map((member) => member.name).join(', ')}</span>
@@ -80,15 +104,15 @@
 			<span data-purpose-project>{m.projects_label()}: {#if data.project}<a class="chip project-chip" href="/org/{data.shell.org.slug}/projects/{data.project.id}">{data.project.name}</a>{:else}{m.projects_purpose_none()}{/if}</span>
 		{/snippet}
 	</PageHead></div>
- <p class="linked-transactions">Linked transaction{purpose.allocations.length === 1 ? '' : 's'}: {#each purpose.allocations as allocation, index}{#if index > 0} · {/if}<a href={allocation.url}>{allocation.counterparty}</a>{:else}<span class="muted">None yet</span>{/each}</p>
+ <p class="linked-transactions">{purpose.allocations.length === 1 ? m.purpose_detail_linked_one() : m.purpose_detail_linked_other()} {#each purpose.allocations as allocation, index}{#if index > 0} · {/if}<a href={allocation.url}>{allocation.counterparty}</a>{:else}<span class="muted">{m.purpose_detail_linked_none()}</span>{/each}</p>
  {#if data.claim}<PurposeClaimPanel claim={data.claim} />{/if}
  <div>
 
 		<div class="header-actions">
-		{#if purpose.can.assign}<a class="btn" href="?assign=1" aria-expanded={assigning || page.url.searchParams.get('assign') === '1'} onclick={event => { event.preventDefault(); assigning = !assigning; }}>Change responsible members</a>{/if}
+		{#if purpose.can.assign}<Button href="?assign=1" variant="outline" aria-expanded={assigning || page.url.searchParams.get('assign') === '1'} onclick={(event: MouseEvent) => { event.preventDefault(); assigning = !assigning; }}>{m.purpose_detail_change_responsible()}</Button>{/if}
 
 </div>
-		{#if !purpose.ready}<Notice tone="warning">Needed before review: {purpose.kind === 'expense' ? 'evidence or Notes' : 'Notes'} recording this purpose.</Notice>{/if}
+		{#if !purpose.ready}<Notice tone="warning">{purpose.kind === 'expense' ? m.purpose_detail_needed_expense() : m.purpose_detail_needed_income()}</Notice>{/if}
 
 	{#if data.msg}
 		<Notice tone="success">{data.msg}</Notice>
@@ -108,66 +132,66 @@
 							<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 							<input type="hidden" name="revision" value={purpose.revision} />
 							<div class="field">
-															<Label for="purpose-responsibles">Responsible members <span class="req" aria-hidden="true">*</span></Label>
+															<Label for="purpose-responsibles">{m.purpose_detail_responsibles_label()} <span class="req" aria-hidden="true">*</span></Label>
 															<MemberPicker id="purpose-responsibles" name="responsible_id[]" members={purpose.members}
-																multiple placeholder="Select members" bind:value={responsible} />
+																multiple placeholder={m.purpose_detail_responsibles_placeholder()} bind:value={responsible} />
 														</div>
 							<div class="field">
 								<Label for="responsible-justification">
-									Justification <span class="req" aria-hidden="true">*</span>
-									<span class="muted"> — logged permanently in the discussion and history; new responsibles and @mentions are emailed</span>
+									{m.purpose_detail_justification_label()} <span class="req" aria-hidden="true">*</span>
+									<span class="muted"> — {m.purpose_detail_justification_hint()}</span>
 								</Label>
 								<RichComposer
 									id="responsible-justification"
 									name="justification"
-									label="Reassignment justification"
+									label={m.purpose_detail_justification_composer()}
 									rows={2}
 									required
 									maxlength={4000}
-									placeholder="Why responsibility changes"
+									placeholder={m.purpose_detail_justification_placeholder()}
 									members={purpose.members}
 								/>
 							</div>
 							<div class="form-actions">
-								<Button class="" type="submit" variant="default"><Icon name="check" size={16} />Save responsibility</Button>
+								<Button class="" type="submit" variant="default"><Icon name="check" size={16} />{m.purpose_detail_save_responsibility()}</Button>
 							</div>
 						</form></div>{/if}
 		{#if purpose.kind === 'expense'}<div class="review-area">
- <p class="muted">Expense review · decisions happen on the transaction</p>
- <ul class="rows">{#each purpose.expenseReviews as entry}<li><a href="/org/{data.shell.org.slug}/transactions/{entry.transactionId}">{purpose.allocations.find(a => a.txnId === entry.transactionId)?.counterparty ?? 'Transaction'} · {reviewStateLabel(entry.review.state, purpose.ready)}</a></li>{/each}</ul>
+ <p class="muted">{m.purpose_detail_review_line()}</p>
+ <ul class="rows">{#each purpose.expenseReviews as entry}<li><a href="/org/{data.shell.org.slug}/transactions/{entry.transactionId}">{purpose.allocations.find(a => a.txnId === entry.transactionId)?.counterparty ?? m.purpose_detail_transaction_fallback()} · {reviewText(entry.review.state, purpose.ready)}</a></li>{/each}</ul>
  {#if data.exemption}
 							<div class="stack">
-								<p><span class="badge badge--muted"><Icon name="history" size={12} />Historical exemption</span></p>
-								<p class="muted">Excluded from the approval queue, not marked approved.</p>
-								<dl class="historical-facts"><dt>Sheet reference</dt><dd>{data.exemption.source_reference}</dd><dt>Reason</dt><dd>{data.exemption.reason}</dd></dl>
-								{#if data.historicalAdmin}<form method="POST" action="?/revokeExemption" use:submit={{ confirm: 'Remove this historical exemption? This purpose returns to normal approval rules.', confirmLabel: 'Remove exemption' }}><input type="hidden" name="csrf_token" value={data.shell.csrfToken} /><Button class="" type="submit" variant="outline" size="sm">Remove exemption</Button></form>{/if}
+								<p><span class="badge badge--muted"><Icon name="history" size={12} />{m.purpose_detail_exemption_badge()}</span></p>
+								<p class="muted">{m.purpose_detail_exemption_excluded()}</p>
+								<dl class="historical-facts"><dt>{m.purpose_detail_sheet_reference()}</dt><dd>{data.exemption.source_reference}</dd><dt>{m.purpose_detail_reason()}</dt><dd>{data.exemption.reason}</dd></dl>
+								{#if data.historicalAdmin}<form method="POST" action="?/revokeExemption" use:submit={{ confirm: m.purpose_detail_exemption_remove_confirm(), confirmLabel: m.purpose_detail_exemption_remove() }}><input type="hidden" name="csrf_token" value={data.shell.csrfToken} /><Button class="" type="submit" variant="destructive" size="sm">{m.purpose_detail_exemption_remove()}</Button></form>{/if}
 							</div>
 						{/if}
 						
  {#if data.historicalAdmin && !data.exemption}
 							<details class="fold historical" open={!!form?.historicalError}>
-								<summary>Mark as historical</summary>
+								<summary>{m.purpose_detail_mark_historical()}</summary>
 								<form method="POST" action="?/exempt" class="form historical-form" use:submit>
-									<p class="hint">Skip approval for this purpose only after verifying its historical Sheet record. Notes and unconfirmed mappings stay unchanged.</p>
+									<p class="hint">{m.purpose_detail_historical_hint()}</p>
 									{#if form?.historicalError}<div role="alert"><Notice tone="warning">{form.historicalError}</Notice></div>{/if}
 									<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 									<input type="hidden" name="revision" value={purpose.revision} />
-									<div class="field"><Label for="historical-source">Sheet reference <span class="req" aria-hidden="true">*</span></Label><Input class="" id="historical-source" name="source_reference" required maxlength={2000} placeholder="Sheet name, tab and row" value={form?.source ?? ''} /></div>
-									<div class="field"><Label for="historical-reason">Why approval is not needed <span class="req" aria-hidden="true">*</span></Label><Textarea class="" id="historical-reason" name="reason" required maxlength={2000} rows={3} value={form?.reason ?? ''}></Textarea></div>
-									<Label class="check historical-confirm" for="historical-confirm"><Checkbox id="historical-confirm" name="confirmed" value="yes" required /><span>I verified this exact Sheet record matches this purpose.</span></Label>
-									<div class="form-actions"><Button class="" type="submit" variant="outline"><Icon name="history" size={16} />Save historical exemption</Button></div>
+									<div class="field"><Label for="historical-source">{m.purpose_detail_sheet_reference()} <span class="req" aria-hidden="true">*</span></Label><Input class="" id="historical-source" name="source_reference" required maxlength={2000} placeholder={m.purpose_detail_sheet_placeholder()} value={form?.source ?? ''} /></div>
+									<div class="field"><Label for="historical-reason">{m.purpose_detail_historical_reason_label()} <span class="req" aria-hidden="true">*</span></Label><Textarea class="" id="historical-reason" name="reason" required maxlength={2000} rows={3} value={form?.reason ?? ''}></Textarea></div>
+									<Label class="check historical-confirm" for="historical-confirm"><Checkbox id="historical-confirm" name="confirmed" value="yes" required /><span>{m.purpose_detail_historical_verified()}</span></Label>
+									<div class="form-actions"><Button class="" type="submit" variant="outline"><Icon name="history" size={16} />{m.purpose_detail_historical_save()}</Button></div>
 								</form>
 							</details>
 						{/if}
  </div>{/if}
 	</div>
 	<div class="stack detail-content">
-		<nav class="purpose-tabs" aria-label="Purpose sections">{#each tabs as item}<a href={sectionHref(item)} data-sveltekit-noscroll data-sveltekit-replacestate aria-current={tab === item ? 'page' : undefined}>{item.charAt(0).toUpperCase() + item.slice(1)}{item === 'transactions' ? ` (${purpose.allocations.length})` : item === 'history' ? ` (${purpose.audit.length})` : ''}</a>{/each}</nav>
+		<nav class="purpose-tabs" aria-label={m.purpose_detail_tabs_label()}>{#each tabs as item}<a href={sectionHref(item)} data-sveltekit-noscroll data-sveltekit-replacestate aria-current={tab === item ? 'page' : undefined}>{tabLabel(item)}</a>{/each}</nav>
 
 			{#if tab === 'transactions'}<section class="panel" aria-labelledby="allocations-heading">
 				<div class="panel__head">
 					<Icon name="ledger" size={16} />
-					<h2 id="allocations-heading">Transactions</h2>
+					<h2 id="allocations-heading">{m.purpose_detail_transactions_heading()}</h2>
 					<span class="count">{purpose.allocations.length}</span>
 				</div>
 				{#if purpose.allocations.length > 0}
@@ -183,7 +207,7 @@
 												{#if allocation.bankId} · <span class="mono">{allocation.bankId}</span>{/if}
 											</span>
 											<span class="rows__sub">
-												{allocation.overrideName ? `Handled by ${allocation.overrideName}` : `Responsible: ${allocation.effectiveNames.join(', ')}`}
+												{allocation.overrideName ? m.purpose_detail_handled_by({ name: allocation.overrideName }) : m.purpose_detail_responsible_names({ names: allocation.effectiveNames.join(', ') })}
 											</span>
 										</span>
 									</span>
@@ -196,7 +220,7 @@
 					</ul>
 				{:else}
 					<div class="panel__body">
-						<p class="muted">No bank transaction allocates to this purpose yet. Allocate from a transaction's purpose list.</p>
+						<p class="muted">{m.purpose_detail_no_transactions()}</p>
 					</div>
 				{/if}
 			</section>
@@ -204,33 +228,33 @@
 			{/if}{#if tab === 'documentation'}<section class="panel" aria-labelledby="notes-heading">
 				<div class="panel__head">
 					<Icon name="comment" size={16} />
-					<h2 id="notes-heading">Documentation</h2>
+					<h2 id="notes-heading">{m.purpose_detail_tab_documentation()}</h2>
 					{#if purpose.status === 'approved' && purpose.can.editNotes}
-						<span class="badge badge--changes">Editing reopens review</span>
+						<span class="badge badge--changes">{m.purpose_detail_editing_reopens()}</span>
 					{/if}
 				</div>
-				<div class="panel__body stack"><h3>Evidence</h3><EvidenceGallery items={purpose.evidence} emptyText="No documents. Record why evidence is unavailable in Notes." />{#if purpose.can.upload}<details><summary class="btn">Upload document</summary><form method="POST" action="?/evidence" enctype="multipart/form-data" class="form gap-top" use:submit={{ reset: true }}><input type="hidden" name="csrf_token" value={data.shell.csrfToken} /><input type="hidden" name="revision" value={purpose.revision} /><label for="evidence-file">Document (PDF, PNG, JPEG)</label><input class="input" id="evidence-file" name="file" type="file" accept="application/pdf,image/png,image/jpeg" required /><label for="evidence-note">Note</label><input class="input" id="evidence-note" name="note" /><button class="btn" type="submit">Attach</button></form></details>{/if}<h3>Notes</h3>
+				<div class="panel__body stack"><h3>{m.purpose_detail_evidence()}</h3><EvidenceGallery items={purpose.evidence} emptyText={m.purpose_detail_no_documents()} />{#if purpose.can.upload}<details><summary class={buttonVariants({ variant: 'outline' })}>{m.purpose_detail_upload()}</summary><form method="POST" action="?/evidence" enctype="multipart/form-data" class="form gap-top" use:submit={{ reset: true }}><input type="hidden" name="csrf_token" value={data.shell.csrfToken} /><input type="hidden" name="revision" value={purpose.revision} /><div class="field"><Label for="evidence-file">{m.purpose_detail_upload_file()}</Label><Input id="evidence-file" name="file" type="file" accept="application/pdf,image/png,image/jpeg" required /></div><div class="field"><Label for="evidence-note">{m.purpose_detail_upload_note()}</Label><Input id="evidence-note" name="note" maxlength={2000} /></div><div class="form-actions"><Button type="submit" variant="outline">{m.purpose_detail_upload_submit()}</Button></div></form></details>{/if}<h3>{m.purpose_detail_notes()}</h3>
 					{#if purpose.notes.trim() !== ''}
 						<MarkdownView source={purpose.notes} mentionNames={mentionNameMap(purpose.members)} />
 					{:else}
-						<p class="muted">No Notes yet.{#if purpose.kind === 'expense'} Evidence or Notes must record the missing-evidence outcome when no document exists.{/if}</p>
+						<p class="muted">{purpose.kind === 'expense' ? m.purpose_detail_notes_empty_expense() : m.purpose_detail_notes_empty_income()}</p>
 					{/if}
 					{#if purpose.can.editNotes}
-						<details open={page.url.searchParams.get('edit') === 'notes'}><summary class="btn">Edit Notes</summary><form method="POST" action="?/notes" class="form" use:submit use:unsavedGuard>
+						<details open={page.url.searchParams.get('edit') === 'notes'}><summary class={buttonVariants({ variant: 'outline' })}>{m.purpose_detail_edit_notes()}</summary><form method="POST" action="?/notes" class="form" use:submit use:unsavedGuard>
 							<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 							<input type="hidden" name="revision" value={purpose.revision} />{#if returnTxn}<input type="hidden" name="return_transaction_id" value={returnTxn.txnId} />{/if}
 							<RichComposer
 								id="purpose-notes"
 								name="notes"
-								label="Purpose Notes"
+								label={m.purpose_detail_notes_composer()}
 								initial={purpose.notes}
 								rows={5}
-								placeholder="What this purpose covers; when evidence is missing, say why here"
+								placeholder={m.purpose_detail_notes_placeholder()}
 								members={purpose.members}
-								hint="Markdown: **bold**, *italic*, lists, quotes, code, links. @handle mentions."
+								hint={m.purpose_detail_notes_hint()}
 							/>
 							<div class="form-actions">
-								<Button class="" type="submit" variant="default"><Icon name="check" size={16} />{returnTxn ? `Save and return to ${returnTxn.counterparty}` : 'Save Notes'}</Button>
+								<Button class="" type="submit" variant="default"><Icon name="check" size={16} />{returnTxn ? m.purpose_detail_notes_save_return({ name: returnTxn.counterparty }) : m.purpose_detail_notes_save()}</Button>
 							</div>
 						</form></details>
 					{/if}
@@ -243,7 +267,7 @@
 				<section class="panel" aria-labelledby="history-heading">
 					<div class="panel__head">
 						<Icon name="history" size={16} />
-						<h2 id="history-heading">History</h2>
+						<h2 id="history-heading">{m.purpose_detail_history_heading()}</h2>
 						<span class="count">{purpose.audit.length}</span>
 					</div>
 					<div class="panel__body">
@@ -252,7 +276,7 @@
 								<li>
 									<p>
 										<strong>{entry.authorName}</strong>
-										<span class="muted"> · {entry.actionLabel} · {fmtTs(entry.createdAt)}</span>
+										<span class="muted"> · {auditText[entry.actionLabel]?.() ?? entry.actionLabel} · {fmtTs(entry.createdAt)}</span>
 									</p>
 									{#if entry.detail !== ''}
 										<p class="rows__sub">{entry.detail}</p>
@@ -263,14 +287,14 @@
 					</div>
 				</section>
 			{/if}
-		<section class="purpose-info panel" aria-label="Purpose information"><h2>Info</h2><dl><dt>Created</dt><dd>{fmtMoment(purpose.createdAt)} by {purpose.creatorName}</dd><dt>Updated</dt><dd>{fmtMoment(purpose.updatedAt)}</dd>{#if purpose.sourceSplit}<dt>Source split</dt><dd><a href={purpose.sourceSplit.url}>{purpose.sourceSplit.label} (#{purpose.sourceSplit.id})</a></dd>{/if}{#if purpose.suppressed}<dt>Suppression</dt><dd>By {purpose.suppressedByName ?? 'Unknown'} · {purpose.suppressedAt ? fmtMoment(purpose.suppressedAt) : 'Unknown date'}<br />{purpose.suppressedReason}</dd>{/if}</dl></section></div>
+		<section class="purpose-info panel" aria-label={m.purpose_detail_info_label()}><h2>{m.purpose_detail_info_heading()}</h2><dl><dt>{m.purpose_detail_info_created()}</dt><dd>{m.purpose_detail_info_created_by({ when: fmtMoment(purpose.createdAt), name: purpose.creatorName })}</dd><dt>{m.purpose_detail_info_updated()}</dt><dd>{fmtMoment(purpose.updatedAt)}</dd>{#if purpose.sourceSplit}<dt>{m.purpose_detail_info_source_split()}</dt><dd><a href={purpose.sourceSplit.url}>{purpose.sourceSplit.label} (#{purpose.sourceSplit.id})</a></dd>{/if}{#if purpose.suppressed}<dt>{m.purpose_detail_info_suppression()}</dt><dd>{m.purpose_detail_info_suppressed_by({ name: purpose.suppressedByName ?? m.purpose_detail_unknown(), when: purpose.suppressedAt ? fmtMoment(purpose.suppressedAt) : m.purpose_detail_unknown_date() })}<br />{purpose.suppressedReason}</dd>{/if}</dl></section></div>
 		</div>
-		<DiscussionPanel showTrigger={false} members={purpose.members} open={chatOpen} openHref={sectionHref(null, true)} closeHref={sectionHref(null, false)} messages={purpose.messages.map(m => ({ ...m, author: m.authorHandle, body: m.bodyMd }))}>
+		<DiscussionPanel showTrigger={false} members={purpose.members} open={chatOpen} openHref={sectionHref(null, true)} closeHref={sectionHref(null, false)} messages={purpose.messages.map(msg => ({ ...msg, author: msg.authorHandle, body: msg.bodyMd }))}>
 			{#snippet composer()}
 				{#if purpose.can.comment}
 					<form method="POST" action="?/message" use:submit={{ reset: true }}>
 						<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
-						<RichComposer id="discussion-message" name="body" label="Discussion message" variant="compact" required placeholder="Write a message… @handle to mention" members={purpose.members} />
+						<RichComposer id="discussion-message" name="body" label={m.purpose_detail_discussion_message()} variant="compact" required placeholder={m.purpose_detail_discussion_placeholder()} members={purpose.members} />
 					</form>
 				{/if}
 			{/snippet}
@@ -305,7 +329,6 @@
 	.project-chip { min-height: 24px; padding: 0 8px; font-size: 12px; vertical-align: middle; }
 	.purpose-project { align-items: flex-end; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
 	.purpose-project .field { display: grid; gap: 6px; min-width: min(100%, 260px); }
-	.purpose-tabs a { text-transform: capitalize; }
 	.purpose-info dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; }
 	.purpose-info dt, .purpose-info dd { margin: 0; }
 	.detail-content { gap: 12px; }

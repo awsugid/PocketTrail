@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import Empty from '#lib/components/Empty.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import OrgShell from '#lib/components/OrgShell.svelte';
@@ -42,7 +43,7 @@
 		{/snippet}
 		{#snippet actions()}
 			{#if data.pool}
-				<a class="btn" href="/reimburse/masuk"><Icon name="inbox" size={16} />{m.claim_pool_heading()}{#if data.pool.count > 0} <span class="count">{data.pool.count}</span>{/if}</a>
+				<Button href="/reimburse/masuk" variant="outline"><Icon name="inbox" size={16} />{m.claim_pool_heading()}{#if data.pool.count > 0} <span class="count">{data.pool.count}</span>{/if}</Button>
 			{/if}
 		{/snippet}
 	</PageHead>

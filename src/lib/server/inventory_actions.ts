@@ -4,6 +4,19 @@ import { error, redirect, type RequestEvent } from '@sveltejs/kit';
 import { requireMember, verifiedForm } from './auth';
 import { committedIfChanged } from './audit';
 import { nowMs, qOne } from './db';
+import * as m from '#lib/paraglide/messages.js';
+
+/** The `?msg=` flash left by an inventory redirect, in the request language. */
+export function inventoryFlash(code: string | null): string {
+	switch (code) {
+		case 'Added': return m.inventory_msg_added();
+		case 'Updated': return m.inventory_msg_updated();
+		case 'Saved': return m.inventory_msg_saved();
+		case 'Archived': return m.inventory_msg_archived();
+		case 'Restored': return m.inventory_msg_restored();
+		default: return '';
+	}
+}
 
 export type InventoryKind = 'item' | 'location';
 export type InventoryOperation = 'save' | 'archive' | 'restore';
@@ -12,21 +25,21 @@ export async function maintainInventory(event: RequestEvent, kind: InventoryKind
 	const ctx = await requireMember(event, event.params.slug!, 'UpdateStock');
 	const form = await verifiedForm(event, ctx.session);
 	const raw = String(event.params.id ?? form.get('id') ?? '');
-	if (!/^[0-9]{1,15}$/.test(raw)) throw error(400, 'Choose an inventory record.');
+	if (!/^[0-9]{1,15}$/.test(raw)) throw error(400, m.inventory_err_choose_record());
 	const id = Number(raw);
 	const table = kind === 'item' ? 'inventory_items' : 'inventory_locations';
 	const row = await qOne<{ name: string; variant?: string; archived_at: number | null }>(
 		ctx.db, `SELECT * FROM ${table} WHERE id=?1 AND org_id=?2`, [id, ctx.org.id]
 	);
-	if (!row) throw error(404, 'Inventory record not found in this organization.');
+	if (!row) throw error(404, m.inventory_err_record_missing());
 	const back = `/org/${ctx.org.slug}/inventory${event.params.id ? `/${id}` : ''}`;
 	let statement;
 	if (operation === 'save') {
-		if (row.archived_at !== null) throw error(400, 'Restore this record before editing it.');
+		if (row.archived_at !== null) throw error(400, m.inventory_err_restore_first());
 		const name = String(form.get('name') ?? '').trim();
 		const variant = String(form.get('variant') ?? '').trim();
 		if (!name || name.length > 100 || variant.length > 100) {
-			throw error(400, 'Name is required; name and variant must be at most 100 characters.');
+			throw error(400, m.inventory_err_name_required());
 		}
 		if (name === row.name && (kind === 'location' || variant === row.variant)) redirect(303, back);
 		statement = kind === 'item'
@@ -48,8 +61,8 @@ export async function maintainInventory(event: RequestEvent, kind: InventoryKind
 	]);
 	if (results[0]?.meta?.changes !== 1) {
 		throw error(400, operation === 'archive'
-			? 'Record stock changes to bring all quantities to zero before archiving. The record may already be archived.'
-			: 'The name is already in use, or this record changed. Refresh and try again.');
+			? m.inventory_err_archive_blocked()
+			: m.inventory_err_name_in_use());
 	}
 	redirect(303, `${back}?msg=${operation === 'save' ? 'Saved' : operation === 'archive' ? 'Archived' : 'Restored'}`);
 }

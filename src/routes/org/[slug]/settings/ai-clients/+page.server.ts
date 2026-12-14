@@ -4,6 +4,7 @@ import { qAll, nowMs } from '#lib/server/db.ts';
 import { isoAt } from '#lib/fmt.ts';
 import { requireMember, shellContext, verifiedForm } from '#lib/server/auth.ts';
 import { settingsPageData } from '#lib/server/settings.ts';
+import * as m from '#lib/paraglide/messages.js';
 
 export const load: PageServerLoad = async (event) => {
 	const ctx = await requireMember(event, event.params.slug, 'DocumentTransactions');
@@ -23,7 +24,7 @@ export const actions: Actions = {
 		const ctx = await requireMember(event, event.params.slug, 'ViewTransactions');
 		const form = await verifiedForm(event, ctx.session);
 		const id = form.get('grant_id');
-		if (typeof id !== 'string') throw error(400, 'Connection required.');
+		if (typeof id !== 'string') throw error(400, m.aiclients_error_connection_required());
 		await ctx.db.prepare('UPDATE mcp_grants SET revoked_at=?1 WHERE id=?2 AND (org_id=?3 OR all_orgs=1) AND user_id=?4 AND revoked_at IS NULL')
 			.bind(nowMs(), id, ctx.org.id, ctx.user.id).run();
 		redirect(303, event.url.pathname);

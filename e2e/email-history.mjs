@@ -33,18 +33,18 @@ await suite.run(() => withWorker(async () => {
 		});
 		await suite.step('opening a message shows the HTML body in a sandboxed iframe', async () => {
 			await admin.getByRole('link', { name: 'Synthetic digest' }).click();
-			await admin.frameLocator('iframe[title="HTML email"]').getByText('Documentation due').waitFor();
+			await admin.frameLocator('iframe[title="Email HTML"]').getByText('Documentation due').waitFor();
 			assert.equal(await admin.locator('iframe').getAttribute('sandbox'), '');
 			await admin.screenshot({ path: new URL('v10-email-preview.png', screenshots).pathname });
 		});
 		await suite.step('plain-text view shows the text body', async () => {
-			await admin.getByRole('button', { name: 'Plain text' }).click();
+			await admin.getByRole('button', { name: 'Teks biasa' }).click();
 			assert.equal(await admin.locator('pre').textContent(), 'Documentation due');
 		});
 		// Empty state uses panel + Empty component when no rows match.
 		await suite.step('no-match filter shows the empty state', async () => {
 			assert.equal((await admin.goto(`${url}?q=no-such-recipient-xyz`)).status(), 200);
-			await admin.locator('section.panel .empty').getByText('No matching email attempts').waitFor();
+			await admin.locator('section.panel .empty').getByText('Tidak ada percobaan email yang cocok').waitFor();
 		});
 		await suite.step('member without permission gets 403', async () => {
 			const member = await signIn('Bob');
