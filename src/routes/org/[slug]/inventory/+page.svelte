@@ -49,20 +49,20 @@
 			{#if data.items.length === 0}
 				<Empty icon="inventory" title={data.showArchived ? m.inventory_empty_archived_items() : m.inventory_empty_items()} inline />
 			{:else}
-				<div class="inventory-cards">
+				<ul class="inventory-list">
 					{#each data.items as item (item.id)}
-						<article class="inventory-card">
-							<div class="inventory-card__top">
-								<div class="inventory-card__identity">
-									<div class="inventory-card__title">
-										<a class="inventory-card__name" href="/org/{slug}/inventory/{item.id}">{item.name}</a>
+						<li class="inventory-item">
+							<div class="inventory-item__top">
+								<div class="inventory-item__identity">
+									<div class="inventory-item__title">
+										<a class="inventory-item__name" href="/org/{slug}/inventory/{item.id}">{item.name}</a>
 										{#if item.variant}<span class="badge badge--muted">{item.variant}</span>{/if}
 										{#if item.archived}<span class="badge badge--muted">{m.inventory_archived()}</span>{/if}
 									</div>
-									<p class="inventory-card__summary">{item.levels.length === 1 ? m.inventory_summary_one({ qty: item.totalQty, count: item.levels.length }) : m.inventory_summary_other({ qty: item.totalQty, count: item.levels.length })}</p>
+									<p class="inventory-item__summary">{item.levels.length === 1 ? m.inventory_summary_one({ qty: item.totalQty, count: item.levels.length }) : m.inventory_summary_other({ qty: item.totalQty, count: item.levels.length })}</p>
 								</div>
 								{#if data.can.updateStock && !item.archived}
-									<Button href="/org/{slug}/inventory?adjust={item.id}#stock-change" variant="outline" size="sm" class="inventory-card__action" aria-label={m.inventory_adjust_aria({ name: item.name + (item.variant ? ` (${item.variant})` : '') })}>
+									<Button href="/org/{slug}/inventory?adjust={item.id}#stock-change" variant="outline" size="sm" class="inventory-item__action" aria-label={m.inventory_adjust_aria({ name: item.name + (item.variant ? ` (${item.variant})` : '') })}>
 										{m.inventory_adjust_stock()}
 									</Button>
 								{/if}
@@ -71,17 +71,17 @@
 								<ul class="inventory-holdings" aria-label={m.inventory_holdings_label()}>
 									{#each item.levels as level (level.locationId)}
 										<li>
-											<span>{level.locationName}</span>
+											<span class="inventory-holdings__location">{level.locationName}</span>
 											<strong>{level.qty === 1 ? m.inventory_units_one({ qty: level.qty }) : m.inventory_units_other({ qty: level.qty })}</strong>
 										</li>
 									{/each}
 								</ul>
 							{:else}
-								<p class="muted inventory-card__empty">{m.inventory_no_stock()}</p>
+								<p class="muted inventory-item__empty">{m.inventory_no_stock()}</p>
 							{/if}
-						</article>
+						</li>
 					{/each}
-				</div>
+				</ul>
 			{/if}
 		</section>
 
@@ -104,16 +104,16 @@
 								<strong>{location.name}</strong>
 								{#if location.archivedAt !== null}<span class="badge badge--muted">{m.inventory_archived()}</span>{/if}
 								{#if data.can.updateStock && location.archivedAt === null}
-									<details>
+									<details class="fold location-edit">
 										<summary aria-label={m.inventory_edit_location_for({ name: location.name })}>{m.inventory_edit_location()}</summary>
 										<form method="POST" action="?/saveLocation" class="form" use:submit>
 											<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 											<input type="hidden" name="id" value={location.id} />
 											<div class="field">
 												<Label for="location-name-{location.id}">{m.inventory_field_name()}</Label>
-												<Input class="" id="location-name-{location.id}" name="name" value={location.name} maxlength={100} required />
+												<Input id="location-name-{location.id}" name="name" value={location.name} maxlength={100} required />
 											</div>
-											<div class="form-actions"><Button class="" type="submit" variant="outline"><Icon name="check" size={14} />{m.inventory_save_location()}</Button></div>
+											<div class="form-actions"><Button type="submit" variant="outline" size="sm"><Icon name="check" size={14} />{m.inventory_save_location()}</Button></div>
 										</form>
 									</details>
 								{/if}
@@ -123,13 +123,13 @@
 									<form method="POST" action="?/restoreLocation" use:submit>
 										<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 										<input type="hidden" name="id" value={location.id} />
-										<Button class="" type="submit" variant="outline" size="sm" aria-label={m.inventory_restore_for({ name: location.name })}>{m.inventory_restore()}</Button>
+										<Button type="submit" variant="outline" size="sm" aria-label={m.inventory_restore_for({ name: location.name })}>{m.inventory_restore()}</Button>
 									</form>
 								{:else}
 									<form method="POST" action="?/archiveLocation" use:submit={{ confirm: m.inventory_archive_confirm({ name: location.name }), confirmLabel: m.inventory_archive() }}>
 										<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 										<input type="hidden" name="id" value={location.id} />
-										<Button class="" type="submit" variant="destructive" size="sm" aria-label={m.inventory_archive_for({ name: location.name })}>{m.inventory_archive()}</Button>
+										<Button type="submit" variant="destructive" size="sm" aria-label={m.inventory_archive_for({ name: location.name })}>{m.inventory_archive()}</Button>
 									</form>
 								{/if}
 							{/if}
@@ -169,15 +169,15 @@
 								</div>
 								<div class="field">
 									<Label for="stock-quantity">{m.inventory_field_quantity()}</Label>
-									<Input class="" id="stock-quantity" name="quantity" type="number" min="1" step="1" required />
+									<Input id="stock-quantity" name="quantity" type="number" min="1" step="1" required />
 								</div>
 							</div>
 							<div class="field">
 								<Label for="stock-reason">{m.inventory_field_reason()} <span class="req" aria-hidden="true">*</span></Label>
-								<Input class="" id="stock-reason" name="reason" required />
+								<Input id="stock-reason" name="reason" required />
 							</div>
 							<div class="form-actions">
-								<Button class="" type="submit" variant="default"><Icon name="check" size={16} />{m.inventory_record()}</Button>
+								<Button type="submit" variant="default"><Icon name="check" size={16} />{m.inventory_record()}</Button>
 							</div>
 						</form>
 					</div>
@@ -192,15 +192,15 @@
 								<div class="form-grid">
 									<div class="field">
 										<Label for="item-name">{m.inventory_field_name()} <span class="req" aria-hidden="true">*</span></Label>
-										<Input class="" id="item-name" name="name" maxlength={100} required />
+										<Input id="item-name" name="name" maxlength={100} required />
 									</div>
 									<div class="field">
 										<Label for="item-variant">{m.inventory_field_variant()}</Label>
-										<Input class="" id="item-variant" name="variant" maxlength={100} placeholder={m.inventory_placeholder_variant()} />
+										<Input id="item-variant" name="variant" maxlength={100} placeholder={m.inventory_placeholder_variant()} />
 									</div>
 								</div>
 								<div class="form-actions">
-									<Button class="" type="submit" variant="outline"><Icon name="plus" size={16} />{m.inventory_add_item()}</Button>
+									<Button type="submit" variant="outline"><Icon name="plus" size={16} />{m.inventory_add_item()}</Button>
 								</div>
 							</form>
 						</div>
@@ -213,10 +213,10 @@
 								<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 								<div class="field">
 									<Label for="location-name">{m.inventory_field_name()} <span class="req" aria-hidden="true">*</span></Label>
-									<Input class="" id="location-name" name="name" maxlength={100} required placeholder={m.inventory_placeholder_location()} />
+									<Input id="location-name" name="name" maxlength={100} required placeholder={m.inventory_placeholder_location()} />
 								</div>
 								<div class="form-actions">
-									<Button class="" type="submit" variant="outline"><Icon name="plus" size={16} />{m.inventory_add_location()}</Button>
+									<Button type="submit" variant="outline"><Icon name="plus" size={16} />{m.inventory_add_location()}</Button>
 								</div>
 							</form>
 						</div>
@@ -230,20 +230,25 @@
 <style>
 	.inventory-head { flex-wrap: wrap; }
 	.inventory-head :global(.count) { margin-left: 0; }
-	.inventory-cards { display: grid; gap: 12px; padding: 12px; }
-	.inventory-card { border: 1px solid var(--border); border-radius: var(--radius-panel); padding: 16px; background: var(--surface); }
-	.inventory-card__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px 16px; }
-	.inventory-card__identity { min-width: 0; }
-	.inventory-card__title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
-	.inventory-card__name { font-weight: 650; }
-	.inventory-card__summary { color: var(--text-secondary); font-size: 13px; margin: 4px 0 0; font-variant-numeric: tabular-nums; }
-	.inventory-holdings { list-style: none; padding: 10px 0 0; margin: 12px 0 0; border-top: 1px solid var(--border); }
-	.inventory-holdings li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 13px; font-variant-numeric: tabular-nums; }
-	.inventory-card__empty { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--border); font-size: 13px; }
+	.inventory-list { list-style: none; margin: 0; padding: 0; }
+	.inventory-item { padding: 16px; border-top: 1px solid var(--border); }
+	.inventory-item:first-child { border-top: 0; }
+	.inventory-item__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px 16px; }
+	.inventory-item__identity { min-width: 0; }
+	.inventory-item__title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+	.inventory-item__name { font-weight: 600; text-decoration: none; }
+	.inventory-item__name:hover { text-decoration: underline; }
+	.inventory-item__summary { color: var(--text-secondary); font-size: 13px; margin: 4px 0 0; font-variant-numeric: tabular-nums; }
+	.inventory-holdings { list-style: none; display: grid; gap: 4px; padding: 12px 0 0; margin: 12px 0 0; border-top: 1px solid var(--border); }
+	.inventory-holdings li { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
+	.inventory-holdings__location { color: var(--text-secondary); }
+	.inventory-holdings strong { font-weight: 600; }
+	.inventory-item__empty { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--border); font-size: 13px; }
+	.location-edit { margin-top: 4px; }
+	.location-edit summary { font-size: 13px; }
 	@media (max-width: 640px) {
 		:global(.inventory-primary) { width: 100%; }
-		.inventory-card { padding: 14px; }
-		.inventory-card__top { flex-direction: column; }
-		:global(.inventory-card__action) { width: 100%; }
+		.inventory-item__top { flex-direction: column; gap: 12px; }
+		:global(.inventory-item__action) { width: 100%; }
 	}
 </style>

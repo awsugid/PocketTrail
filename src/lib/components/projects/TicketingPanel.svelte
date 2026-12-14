@@ -127,7 +127,7 @@
 			</div>
 		{/if}
 	</div>
-	<div class="panel__body stack">
+	<div class="panel__body stack tix-body">
 		{#if syncNotice}<Notice tone="success">{m.projects_ticketing_synced_notice({ paid: syncNotice.paid, outs: syncNotice.outs })}</Notice>{/if}
 		{#if syncWarning}<Notice tone="warning"><span data-auto-sync-warning>{m.projects_ticketing_auto_sync_warning({ reason: pretixErrorText(syncWarning) ?? m.projects_ticketing_auto_sync_failed_reason() })}</span></Notice>{/if}
 		{#if figuresNotice}<Notice tone="success">{m.projects_ticketing_figures_notice()}</Notice>{/if}
@@ -224,7 +224,7 @@
 				{/if}
 			{/if}
 			<p class="tix-links">
-				<Button type="button" variant="link" size="sm" onclick={() => (override = 'manual')} data-manual-link>{m.projects_tix_manual_link()}</Button>
+				<Button type="button" variant="link" size="sm" class="h-auto px-0" onclick={() => (override = 'manual')} data-manual-link>{m.projects_tix_manual_link()}</Button>
 				{#if linked}<Button type="button" variant="ghost" size="sm" onclick={() => {
 					override = null;
 					if (ticketing.changing || ticketing.chosenEvent) void goto('?', { replace: true, reset: false });
@@ -262,14 +262,15 @@
 </section>
 
 <style>
-	.tix-head-actions { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-	.tix-meta { display: flex; flex-direction: column; gap: 2px; }
+	.tix-body :global(.notice) { margin-bottom: 0; }
+	.tix-head-actions { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+	.tix-meta { display: flex; flex-direction: column; gap: 4px; }
 	.tix-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-	.tix-meta-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0; }
-	.tix-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap: 10px; margin: 0; }
-	.tix-stats > div { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-2); min-width: 0; }
+	.tix-meta-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0; }
+	.tix-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap: 12px; margin: 0; }
+	.tix-stats > div { padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-2); min-width: 0; }
 	.tix-stats dt { margin: 0; color: var(--text-secondary); font-size: 12px; }
-	.tix-stats dd { margin: 2px 0 0; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+	.tix-stats dd { margin: 4px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 	.tix-stats > div[data-tone='in'] dd { color: var(--success); }
 	.tix-stats > div[data-tone='out'] dd { color: var(--danger); }
 	.tix-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }

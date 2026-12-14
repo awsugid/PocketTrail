@@ -78,65 +78,67 @@
 		{/if}
 	</div>
 
-	<div class="panel__body stack">
-		{#if allocatedNotice}
-			<Notice tone="success">
-				{m.projects_pool_allocated_notice({ allocations: allocatedNotice.allocations, transactions: allocatedNotice.transactions })}
-			</Notice>
-		{/if}
+	{#if allocatedNotice || activePlans.length > 0}
+		<div class="panel__body stack pool-body">
+			{#if allocatedNotice}
+				<Notice tone="success">
+					{m.projects_pool_allocated_notice({ allocations: allocatedNotice.allocations, transactions: allocatedNotice.transactions })}
+				</Notice>
+			{/if}
 
-		{#if activePlans.length > 0}
-			<div class="reconcile-list" aria-label={m.projects_pool_reconcile_label()} data-reconcile-bars>
-				{#each activePlans as plan (plan.kind)}
-					{@const balanced = plan.canReconcileAll}
-					<div class="reconcile-row" class:reconcile-row--ready={balanced} data-reconcile-kind={plan.kind}>
-						<div class="reconcile-row__info">
-							<div class="reconcile-row__head">
-								<strong>{plan.kind === 'income' ? m.projects_kind_income() : m.projects_kind_expense()}</strong>
-								{#if balanced}
-									<span class="badge badge--approved">{m.projects_pool_balanced()}</span>
-								{:else if plan.gapMinor < 0}
-									<span class="badge badge--needs">{m.projects_pool_need_bank({ amount: fmtMoney(Math.abs(plan.gapMinor)) })}</span>
-								{:else}
-									<span class="badge badge--needs">{m.projects_pool_need_purposes({ amount: fmtMoney(plan.gapMinor) })}</span>
-								{/if}
+			{#if activePlans.length > 0}
+				<div class="reconcile-list" aria-label={m.projects_pool_reconcile_label()} data-reconcile-bars>
+					{#each activePlans as plan (plan.kind)}
+						{@const balanced = plan.canReconcileAll}
+						<div class="reconcile-row" class:reconcile-row--ready={balanced} data-reconcile-kind={plan.kind}>
+							<div class="reconcile-row__info">
+								<div class="reconcile-row__head">
+									<strong>{plan.kind === 'income' ? m.projects_kind_income() : m.projects_kind_expense()}</strong>
+									{#if balanced}
+										<span class="badge badge--approved">{m.projects_pool_balanced()}</span>
+									{:else if plan.gapMinor < 0}
+										<span class="badge badge--needs">{m.projects_pool_need_bank({ amount: fmtMoney(Math.abs(plan.gapMinor)) })}</span>
+									{:else}
+										<span class="badge badge--needs">{m.projects_pool_need_purposes({ amount: fmtMoney(plan.gapMinor) })}</span>
+									{/if}
+								</div>
+								<p class="hint reconcile-row__totals">
+									<span>{m.projects_pool_bank_remaining({ amount: fmtSigned(plan.kind, plan.poolRemainingMinor) })}</span>
+									<span aria-hidden="true">·</span>
+									<span>{m.projects_pool_purposes_remaining({ amount: fmtSigned(plan.kind, plan.purposeRemainingMinor) })}</span>
+								</p>
 							</div>
-							<p class="hint reconcile-row__totals">
-								<span>{m.projects_pool_bank_remaining({ amount: fmtSigned(plan.kind, plan.poolRemainingMinor) })}</span>
-								<span aria-hidden="true">·</span>
-								<span>{m.projects_pool_purposes_remaining({ amount: fmtSigned(plan.kind, plan.purposeRemainingMinor) })}</span>
-							</p>
+							{#if canPool}
+								<div class="reconcile-row__actions">
+									{#if plan.canReconcileAll}
+										<Button
+											type="button"
+											variant="default"
+											size="sm"
+											onclick={() => (previewTarget = { kind: plan.kind, mode: 'reconcile' })}
+											data-auto-allocate={plan.kind}
+										>
+											<Icon name="check" size={14} />{m.projects_pool_auto_button()}
+										</Button>
+									{:else if plan.canMatchExact}
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											onclick={() => (previewTarget = { kind: plan.kind, mode: 'exact' })}
+											data-match-exact={plan.kind}
+										>
+											<Icon name="check" size={14} />{m.projects_pool_exact_button({ count: plan.exactPlan.length })}
+										</Button>
+									{/if}
+								</div>
+							{/if}
 						</div>
-						{#if canPool}
-							<div class="reconcile-row__actions">
-								{#if plan.canReconcileAll}
-									<Button
-										type="button"
-										variant="default"
-										size="sm"
-										onclick={() => (previewTarget = { kind: plan.kind, mode: 'reconcile' })}
-										data-auto-allocate={plan.kind}
-									>
-										<Icon name="check" size={14} />{m.projects_pool_auto_button()}
-									</Button>
-								{:else if plan.canMatchExact}
-									<Button
-										type="button"
-										variant="outline"
-										size="sm"
-										onclick={() => (previewTarget = { kind: plan.kind, mode: 'exact' })}
-										data-match-exact={plan.kind}
-									>
-										<Icon name="check" size={14} />{m.projects_pool_exact_button({ count: plan.exactPlan.length })}
-									</Button>
-								{/if}
-							</div>
-						{/if}
-					</div>
-				{/each}
-			</div>
-		{/if}
-	</div>
+					{/each}
+				</div>
+			{/if}
+		</div>
+	{/if}
 
 	{#if pool.transactions.length > 0}
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable table needs keyboard access.) -->
@@ -274,15 +276,16 @@
 {/if}
 
 <style>
-	.reconcile-list { display: flex; flex-direction: column; gap: 10px; }
+	.pool-body :global(.notice) { margin-bottom: 0; }
+	.reconcile-list { display: flex; flex-direction: column; gap: 12px; }
 	.reconcile-row {
-		display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px;
-		padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-2);
+		display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
+		padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-2);
 	}
-	.reconcile-row--ready { border-color: var(--success); background: var(--surface); }
+	.reconcile-row--ready { border-left: 3px solid var(--success); background: var(--surface); }
 	.reconcile-row__info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 	.reconcile-row__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-	.reconcile-row__totals { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; font-variant-numeric: tabular-nums; }
+	.reconcile-row__totals { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; font-variant-numeric: tabular-nums; }
 	.reconcile-row__actions { display: flex; flex-wrap: wrap; gap: 8px; }
-	.preview-rows { max-height: 280px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-control); }
+	.preview-rows { min-width: 0; max-height: 280px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-control); }
 </style>
