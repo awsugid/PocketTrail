@@ -1723,7 +1723,7 @@
 	"member_row_withdraw_confirm_label": "Withdraw",
 	"member_row_restore": "Restore access",
 	"member_row_restore_aria": "Restore access for {name}",
-	"member_row_self_note": "Another manager must revoke your access.",
+	"member_row_self_note": "Another manager must revoke your access",
 	"org_settings_subtitle": "Make PocketTrail recognisably yours",
 	"org_settings_logo_heading": "Organization logo",
 	"org_settings_logo_lede": "Shown beside PocketTrail in the app header, organization switcher, invitations and member emails.",

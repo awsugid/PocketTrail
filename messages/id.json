@@ -1723,7 +1723,7 @@
 	"member_row_withdraw_confirm_label": "Tarik",
 	"member_row_restore": "Pulihkan akses",
 	"member_row_restore_aria": "Pulihkan akses {name}",
-	"member_row_self_note": "Pengelola lain yang harus nyabut aksesmu.",
+	"member_row_self_note": "Pengelola lain yang harus nyabut aksesmu",
 	"org_settings_subtitle": "Bikin PocketTrail kelihatan khas organisasi kamu",
 	"org_settings_logo_heading": "Logo organisasi",
 	"org_settings_logo_lede": "Tampil di samping PocketTrail di header aplikasi, pemilih organisasi, undangan, dan email anggota.",

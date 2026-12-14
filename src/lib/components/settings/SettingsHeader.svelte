@@ -46,18 +46,9 @@
 		margin-bottom: 12px;
 	}
 
-	.settings-header__nav :global(.tabs) {
-		overflow-y: hidden;
-		scrollbar-width: none;
-	}
-
-	.settings-header__nav :global(.tabs::-webkit-scrollbar) {
-		display: none;
-	}
-
 	.settings-header__nav :global(.tabs a) {
-		gap: 6px;
-		padding: 0 10px;
+		gap: 8px;
+		padding: 0 12px;
 		margin-bottom: 0;
 		font-size: 13px;
 	}
@@ -68,7 +59,7 @@
 		}
 
 		.settings-header--child .settings-header__head :global(.page-head) {
-			margin-bottom: 14px;
+			margin-bottom: 12px;
 		}
 	}
 </style>
