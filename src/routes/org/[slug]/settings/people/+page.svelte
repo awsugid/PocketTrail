@@ -21,13 +21,24 @@
 	const slug = $derived(data.shell.org.slug);
 
 	let filterQuery = $state('');
-	const activeCount = $derived(s.members.filter((member) => member.active && !member.invited).length);
-	const invitedCount = $derived(s.members.filter((member) => member.active && member.invited).length);
+	const peopleMembers = $derived(s.members.filter((member) => !member.invited));
+	const activeCount = $derived(peopleMembers.filter((member) => member.active).length);
+
+	const invitedRoleByEmail = $derived.by(() => {
+		const rolesById = new Map(s.roles.map((role) => [role.id, role.name]));
+		const map = new Map<string, string>();
+		for (const member of s.members) {
+			if (!member.invited) continue;
+			const roleName = rolesById.get(member.roleId);
+			if (roleName) map.set(member.email.toLowerCase(), roleName);
+		}
+		return map;
+	});
 
 	const filteredMembers = $derived.by(() => {
 		const q = filterQuery.trim().toLowerCase();
-		if (!q) return s.members;
-		return s.members.filter(
+		if (!q) return peopleMembers;
+		return peopleMembers.filter(
 			(member) =>
 				member.name.toLowerCase().includes(q) ||
 				member.email.toLowerCase().includes(q) ||
@@ -47,6 +58,14 @@
 	const mailLine = (status: string | null, attempts: number) => {
 		const label = status === null ? m.people_mail_status_none() : (mailStatuses[status]?.() ?? status);
 		return attempts === 1 ? m.people_mail_line_one({ status: label, count: 1 }) : m.people_mail_line_other({ status: label, count: attempts });
+	};
+	const disabledMailErrors = new Set([
+		'Email delivery is disabled in this environment.',
+		'Email delivery is disabled (EMAIL_DELIVERY_ENABLED).'
+	]);
+	const displayMailError = (errorText: string | null) => {
+		if (!errorText) return null;
+		return disabledMailErrors.has(errorText) ? m.people_mail_disabled() : errorText;
 	};
 </script>
 
@@ -104,7 +123,7 @@
 				<div class="people-bar__title">
 					<h2 id="members-heading">{m.settings_nav_people()}</h2>
 					<span class="count-pill">
-						{invitedCount > 0 ? m.people_count_active_invited({ active: activeCount, invited: invitedCount }) : m.people_count_active({ count: activeCount })}
+						{m.people_count_active({ count: activeCount })}
 					</span>
 				</div>
 				<div class="people-bar__search">
@@ -173,12 +192,18 @@
 				{#if s.invitations.length > 0}
 					<ul class="rows">
 						{#each s.invitations as invitation (invitation.id)}
+							{@const invitedRole = invitedRoleByEmail.get(invitation.email.toLowerCase())}
+							{@const mailError = displayMailError(invitation.mail_error)}
 							<li class="invite-row">
 								<div class="rows__main">
-									<strong>{invitation.email}</strong>
+									<div class="invite-row__title">
+										<strong>{invitation.email}</strong>
+										<span class="badge badge--muted">{m.member_row_invited()}</span>
+										{#if invitedRole}<span class="badge badge--info">{invitedRole}</span>{/if}
+									</div>
 									<span class="rows__sub">
 										{mailLine(invitation.mail_status, invitation.mail_attempts ?? 0)}
-										{#if invitation.mail_error} · {invitation.mail_error}{/if}
+										{#if mailError} · {mailError}{/if}
 									</span>
 								</div>
 								<div class="rows__actions invite-row__actions">
@@ -335,6 +360,13 @@
 		margin: 2px 0 0;
 		color: var(--text-secondary);
 		font-size: 13px;
+	}
+
+	.invite-row__title {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 6px;
 	}
 
 	.invite-select :global([data-slot='select-trigger']),

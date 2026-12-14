@@ -46,6 +46,22 @@
 		margin-bottom: 12px;
 	}
 
+	.settings-header__nav :global(.tabs) {
+		overflow-y: hidden;
+		scrollbar-width: none;
+	}
+
+	.settings-header__nav :global(.tabs::-webkit-scrollbar) {
+		display: none;
+	}
+
+	.settings-header__nav :global(.tabs a) {
+		gap: 6px;
+		padding: 0 10px;
+		margin-bottom: 0;
+		font-size: 13px;
+	}
+
 	@media (max-width: 720px) {
 		.settings-header--child .settings-header__nav {
 			order: -1;

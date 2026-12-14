@@ -60,7 +60,22 @@ function opaqueHex(seg: string | undefined): boolean {
 }
 
 const TXN_VERBS = ['details', 'submit', 'approve', 'request-changes', 'comments', 'documents', 'suppress', 'unsuppress'];
-const SETTINGS_HEADS = ['organization', 'mappings', 'pockets', 'members', 'roles', 'notifications', 'role-templates', 'invitations', 'income-role'];
+const SETTINGS_HEADS = [
+	'organization',
+	'mappings',
+	'routing',
+	'pockets',
+	'members',
+	'people',
+	'roles',
+	'notifications',
+	'email-history',
+	'role-templates',
+	'invitations',
+	'income-role',
+	'ticketing',
+	'ai-clients'
+];
 
 /** The bounded set of org route shapes after the slug segment. Every dynamic
  * resource id must be numeric; the slug itself is redacted by the caller. */
@@ -69,15 +84,23 @@ function knownOrgShape(rest: string[]): boolean {
 	// reads total without changing semantics.
 	const at = (i: number) => rest[i] ?? '';
 	if (rest.length === 1 && rest[0] === 'transactions') return true;
-	if (rest.length === 2 && rest[0] === 'transactions' && numeric(at(1))) return true;
+	if (rest.length === 2 && rest[0] === 'transactions' && (at(1) === 'new' || numeric(at(1)))) return true;
 	if (rest.length === 3 && rest[0] === 'transactions' && numeric(at(1)) && TXN_VERBS.includes(at(2))) return true;
 	if (rest.length === 2 && rest[0] === 'documents' && numeric(at(1))) return true;
 	if (rest.length === 1 && rest[0] === 'imports') return true;
 	if (rest.length === 2 && rest[0] === 'imports' && numeric(at(1))) return true;
 	if (rest.length === 3 && rest[0] === 'imports' && numeric(at(1)) && at(2) === 'confirm') return true;
 	if (rest.length === 1 && rest[0] === 'inventory') return true;
-	if (rest.length === 2 && rest[0] === 'inventory' && ['items', 'locations', 'stock'].includes(at(1))) return true;
+	if (rest.length === 2 && rest[0] === 'inventory' && (['items', 'locations', 'stock'].includes(at(1)) || numeric(at(1)))) return true;
 	if (rest.length === 3 && rest[0] === 'inventory' && at(1) === 'items' && numeric(at(2))) return true;
+	if (rest.length === 1 && rest[0] === 'projects') return true;
+	if (rest.length === 2 && rest[0] === 'projects' && numeric(at(1))) return true;
+	if (rest.length === 1 && rest[0] === 'purposes') return true;
+	if (rest.length === 2 && rest[0] === 'purposes' && numeric(at(1))) return true;
+	if (rest.length === 1 && rest[0] === 'reimburse') return true;
+	if (rest.length === 1 && rest[0] === 'actions') return true;
+	if (rest.length === 2 && rest[0] === 'actions' && numeric(at(1))) return true;
+	if (rest.length === 1 && rest[0] === 'approval') return true;
 	if (rest.length === 1 && rest[0] === 'settings') return true;
 	if (rest.length === 2 && at(0) === 'settings' && SETTINGS_HEADS.includes(at(1))) return true;
 	if (rest.length === 4 && at(0) === 'settings' && at(1) === 'mappings' && numeric(at(2)) && at(3) === 'delete') return true;
@@ -136,7 +159,9 @@ export function actionLabel(action: string): string {
 		case 'invitation.revoked': return 'Invitation revoked';
 		case 'invitation.accepted': return 'Invitation accepted';
 		case 'mapping.created': return 'Actor mapping added';
+		case 'mapping.applied': return 'Actor mapping applied';
 		case 'mapping.deleted': return 'Actor mapping deleted';
+		case 'income.role_changed': return 'Income explanation role changed';
 		case 'member.added': return 'Member added';
 		case 'member.removed': return 'Member removed';
 		case 'member.restored': return 'Member restored';
@@ -149,6 +174,19 @@ export function actionLabel(action: string): string {
 		case 'role.created': return 'Role created';
 		case 'role.updated': return 'Role updated';
 		case 'pocket.created': return 'Pocket added';
+		case 'project.created': return 'Project created';
+		case 'project.updated': return 'Project updated';
+		case 'project.deleted': return 'Project deleted';
+		case 'project.purpose_moved': return 'Project purpose updated';
+		case 'project.purpose_added': return 'Purpose added to project';
+		case 'project.purpose_removed': return 'Purpose removed from project';
+		case 'project.ticket_synced': return 'Tickets synced from Pretix';
+		case 'project.ticket_figures_set': return 'Ticket figures updated';
+		case 'purpose.created': return 'Purpose created';
+		case 'ticketing.saved': return 'Ticketing connection saved';
+		case 'ticketing.updated': return 'Ticketing connection updated';
+		case 'ticketing.token_set': return 'Ticketing token saved';
+		case 'ticketing.removed': return 'Ticketing connection removed';
 		case 'item.added': return 'Inventory item added';
 		case 'item.updated': return 'Inventory item updated';
 		case 'item.archived': return 'Inventory item archived';
@@ -160,13 +198,28 @@ export function actionLabel(action: string): string {
 		case 'stock.changed': return 'Stock changed';
 		case 'transaction.commented': return 'Comment posted';
 		case 'transaction.details_updated': return 'Transaction details saved';
+		case 'transaction.allocations_updated': return 'Purpose allocations saved';
+		case 'transaction.income_notes_updated': return 'Income notes saved';
 		case 'transaction.evidence_attached': return 'Document attached';
 		case 'transaction.submitted': return 'Submitted for review';
 		case 'transaction.approved': return 'Transaction approved';
+		case 'transaction.approved_through_claims': return 'Approved through reimbursement claims';
 		case 'transaction.changes_requested': return 'Changes requested';
 		case 'transaction.notifications_suppressed': return 'Transaction notifications suppressed';
 		case 'transaction.notifications_resumed': return 'Transaction notifications resumed';
 		case 'transaction.created': return 'Transaction recorded manually';
+		case 'action.explained': return 'Action explained';
+		case 'approval.historical_exemption': return 'Historical approval exemption recorded';
+		case 'approval.exemption_revoked': return 'Historical approval exemption removed';
+		case 'claim.submit': return 'Reimbursement claim submitted';
+		case 'claim.resubmit': return 'Reimbursement claim resubmitted';
+		case 'claim.withdraw': return 'Reimbursement claim withdrawn';
+		case 'claim.approve': return 'Reimbursement claim approved';
+		case 'claim.request_changes': return 'Reimbursement claim changes requested';
+		case 'claim.decline': return 'Reimbursement claim declined';
+		case 'claim.reject': return 'Reimbursement claim rejected';
+		case 'claim.paid': return 'Reimbursement claim paid';
+		case 'claim.payout_refresh': return 'Reimbursement payout updated';
 		case 'platform.admin': return 'Platform access changed';
 		case 'platform.template': return 'Role template saved';
 		default: return action;
@@ -175,11 +228,33 @@ export function actionLabel(action: string): string {
 
 const digitsOnly = (s: string) => /^[0-9]+$/.test(s);
 
+const TARGET_KINDS = [
+	'transaction',
+	'import_batch',
+	'document',
+	'membership',
+	'organization',
+	'org',
+	'item',
+	'location',
+	'delta',
+	'role',
+	'mapping',
+	'pocket',
+	'project',
+	'purpose',
+	'organizer',
+	'claim',
+	'session'
+];
+const TARGET_SPLIT = new RegExp(` (?=(?:${TARGET_KINDS.join('|')}):)`);
+
 /** Organizer-facing description of a normalized audit target. Handler-written
- * targets are "kind:identifier" pieces joined by spaces. */
+ * targets are "kind:identifier" pieces joined by spaces; entity names may
+ * contain spaces and are preserved intact. */
 export function targetLabel(target: string): string {
 	if (!target.startsWith('/') && target.includes(':')) {
-		const parts = target.split(' ').map((piece) => {
+		const parts = target.split(TARGET_SPLIT).map((piece) => {
 			const index = piece.indexOf(':');
 			if (index < 0) return piece;
 			const kind = piece.slice(0, index);
@@ -190,12 +265,17 @@ export function targetLabel(target: string): string {
 				case 'document': return `Document #${rest}`;
 				case 'membership': return `Member ${digitsOnly(rest) ? `#${rest}` : `@${rest}`}`;
 				case 'organization': return `Organization /${rest}`;
+				case 'org': return `Organization ${digitsOnly(rest) ? `#${rest}` : `/${rest}`}`;
 				case 'item': return `Item ${rest.replaceAll(':', ' · ')}`;
 				case 'location': return `Location ${rest}`;
 				case 'delta': return `change ${rest}`;
 				case 'role': return `Role ${digitsOnly(rest) ? `#${rest}` : rest}`;
 				case 'mapping': return `Actor mapping ${rest}`;
 				case 'pocket': return `Pocket ${rest}`;
+				case 'project': return `Project ${digitsOnly(rest) ? `#${rest}` : rest}`;
+				case 'purpose': return `Purpose ${digitsOnly(rest) ? `#${rest}` : rest}`;
+				case 'organizer': return `Organizer ${rest}`;
+				case 'claim': return `Claim ${digitsOnly(rest) ? `#${rest}` : rest}`;
 				case 'session': return 'Session';
 				default: return piece;
 			}
@@ -225,7 +305,23 @@ export function targetLabel(target: string): string {
 		if (at(1) === 'items' && rest.length === 3) return `Inventory item ${id(at(2))}`;
 		if (at(1) === 'locations') return 'Inventory locations';
 		if (at(1) === 'stock') return 'Stock levels';
+		if (rest.length === 2 && digitsOnly(at(1))) return `Inventory item ${id(at(1))}`;
 	}
+	if (rest[0] === 'projects') {
+		if (rest.length === 1) return 'Projects';
+		if (rest.length === 2) return `Project ${id(at(1))}`;
+	}
+	if (rest[0] === 'purposes') {
+		if (rest.length === 1) return 'Purposes';
+		if (rest.length === 2) return `Purpose ${id(at(1))}`;
+		if (rest.length === 4 && at(2) === 'exemptions') return `Purpose ${id(at(1))} · exemption ${id(at(3))}`;
+	}
+	if (rest[0] === 'reimburse' && rest.length === 1) return 'Reimbursements';
+	if (rest[0] === 'actions') {
+		if (rest.length === 1) return 'My work';
+		if (rest.length >= 2) return `Action ${id(at(1))}`;
+	}
+	if (rest[0] === 'approval' && rest.length === 1) return 'Approvals';
 	if (rest[0] === 'settings') {
 		if (rest.length === 1) return 'Settings';
 		if (at(1) === 'roles' && rest.length === 2) return 'Roles';
@@ -233,14 +329,19 @@ export function targetLabel(target: string): string {
 		if (at(1) === 'role-templates') return 'Role templates';
 		if (at(1) === 'members' && rest.length === 2) return 'Members';
 		if (at(1) === 'members' && rest.length === 4) return `Member ${id(at(2))} · ${at(3)}`;
+		if (at(1) === 'people' && rest.length === 2) return 'People';
 		if (at(1) === 'mappings' && rest.length === 2) return 'Actor mappings';
 		if (at(1) === 'mappings' && rest.length === 4) return `Actor mapping ${id(at(2))} · delete`;
+		if (at(1) === 'routing' && rest.length === 2) return 'Routing';
 		if (at(1) === 'organization' && rest.length === 2) return 'Organization logo';
 		if (at(1) === 'pockets' && rest.length === 2) return 'Pockets';
 		if (at(1) === 'notifications') return 'Notification settings';
+		if (at(1) === 'email-history' && rest.length === 2) return 'Email history';
 		if (at(1) === 'invitations' && rest.length === 2) return 'Invitations';
 		if (at(1) === 'invitations' && rest.length === 4) return `Invitation · ${at(3)}`;
 		if (at(1) === 'income-role') return 'Income explanation role';
+		if (at(1) === 'ticketing' && rest.length === 2) return 'Ticketing';
+		if (at(1) === 'ai-clients' && rest.length === 2) return 'AI clients';
 	}
 	if (rest[0] === 'notifications' && at(1) === 'digest') return 'Weekly digest';
 	if ((rest[0] === 'login' && rest.length === 2) || (rest[0] === 'logout' && rest.length === 1) || (rest[0] === 'session' && rest.length === 1)) return 'Session';
@@ -313,7 +414,7 @@ export function successOwned(target: string): boolean {
 	if (['/orgs', '/invitations/accept', '/platform/users/admin', '/platform/role-templates'].includes(target)) return true;
 	const seg = target.split('/');
 	if (seg[1] !== 'org') return false;
-	return ['transactions', 'imports', 'inventory', 'settings'].includes(seg[3] ?? '');
+	return ['transactions', 'imports', 'inventory', 'projects', 'settings'].includes(seg[3] ?? '');
 }
 
 /** 1-based page number from a raw query value (u32-bounded, like Rust). */

@@ -13,8 +13,9 @@ export const load: PageServerLoad = async (event) => {
 	const ctx = await requireMember(event, event.params.slug, 'ViewTransactions');
 	const canEmailHistory = ctx.can('ViewEmailHistory');
 	const canAiClients = ctx.can('DocumentTransactions');
+	const canProjects = ctx.can('ManageProjects');
 
-	const [shell, settings, emailCounts, aiClientCount, showAiCallout] = await Promise.all([
+	const [shell, settings, emailCounts, aiClientCount, ticketingConnection, showAiCallout] = await Promise.all([
 		shellContext(ctx),
 		settingsPageData(ctx, event.url),
 		canEmailHistory
@@ -37,6 +38,13 @@ export const load: PageServerLoad = async (event) => {
 					[ctx.org.id, ctx.user.id, nowMs()]
 				)
 			: Promise.resolve(null),
+		canProjects
+			? qOne<{ organizer_slug: string }>(
+					ctx.db,
+					'SELECT organizer_slug FROM org_ticketing_connections WHERE org_id = ?1',
+					[ctx.org.id]
+				)
+			: Promise.resolve(null),
 		showMcpBanner(ctx.db, ctx.user.id, canAiClients)
 	]);
 
@@ -49,6 +57,7 @@ export const load: PageServerLoad = async (event) => {
 			failed: emailCounts?.failed ?? 0
 		},
 		aiClientsCount: aiClientCount?.total ?? 0,
+		ticketingConnected: ticketingConnection !== null,
 		showAiCallout
 	};
 };

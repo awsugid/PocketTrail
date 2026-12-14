@@ -124,6 +124,19 @@
 					show: s.can.emailHistory
 				},
 				{
+					key: 'ticketing',
+					href: `${base}/ticketing`,
+					title: m.settings_nav_ticketing(),
+					detail: m.ticketing_subtitle(),
+					icon: 'plug',
+					pills: [
+						data.ticketingConnected
+							? { text: m.settings_hub_pill_ticketing_connected(), tone: 'approved' as const }
+							: { text: m.settings_hub_pill_ticketing_disconnected(), tone: 'muted' as const }
+					],
+					show: s.can.projects
+				},
+				{
 					key: 'ai-clients',
 					href: `${base}/ai-clients`,
 					title: m.settings_nav_ai_clients(),

@@ -87,7 +87,7 @@ export async function deliverMail(
 				args.invitationId,
 				tokenHash,
 				'pending',
-				'Email delivery is disabled (EMAIL_DELIVERY_ENABLED).',
+				'Email delivery is disabled in this environment.',
 				null
 			)) === 0;
 		return {
