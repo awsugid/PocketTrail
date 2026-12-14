@@ -50,6 +50,10 @@
 	});
 	const hasExpected = $derived(project.purposes.some((l) => l.expectedMinor !== null));
 	const errorText = $derived(form && 'error' in form && form.error ? (pretixErrorText('pretixKind' in form ? (form.pretixKind as string | null) : null) ?? form.error) : null);
+	const fmtSignedKind = (kind: string, minor: number) =>
+		minor === 0 ? fmtMoney(0) : kind === 'income' ? `+${fmtMoney(minor)}` : `-${fmtMoney(minor)}`;
+	const kindClass = (kind: string, minor: number) =>
+		minor === 0 ? '' : kind === 'income' ? 'amount--in' : 'amount--out';
 	const cards = $derived([
 		{ key: 'in', label: m.projects_money_in(), value: fmtMoney(project.moneyInMinor), tone: 'income' },
 		{ key: 'out', label: m.projects_money_out(), value: fmtMoney(project.moneyOutMinor), tone: '' },
@@ -109,15 +113,22 @@
 								<tr>
 									<td data-label={m.projects_col_purpose()} class="row-identity"><a href="/org/{slug}/purposes/{line.purposeId}">{line.name}</a></td>
 									<td data-label={m.projects_col_kind()}>{line.kind === 'income' ? m.projects_kind_income() : m.projects_kind_expense()}</td>
-									{#if hasExpected}<td data-label={m.projects_col_expected()} class="cell--num" data-expected>{line.expectedMinor === null ? '—' : fmtMoney(line.expectedMinor)}</td>{/if}
-									<td data-label={m.projects_col_recorded()} class="cell--num">{fmtMoney(line.recordedMinor)}</td>
+									{#if hasExpected}<td data-label={m.projects_col_expected()} class="cell--num {line.expectedMinor === null ? '' : kindClass(line.kind, line.expectedMinor)}" data-expected>{line.expectedMinor === null ? '—' : fmtSignedKind(line.kind, line.expectedMinor)}</td>{/if}
+									<td data-label={m.projects_col_recorded()} class="cell--num {kindClass(line.kind, line.recordedMinor)}">{fmtSignedKind(line.kind, line.recordedMinor)}</td>
 									{#if hasExpected}
 										<td data-label={m.projects_col_difference()} class="cell--num" data-difference class:diff-pending={unallocated} class:diff-off={mismatched}>
 											{#if line.differenceMinor === null}
 												—
+											{:else if unallocated}
+												<span>{fmtMoney(Math.abs(line.differenceMinor))}</span>
+												<span class="cell__sub">{m.projects_diff_unallocated()}</span>
+											{:else if line.differenceMinor === 0}
+												<span>{fmtMoney(0)}</span>
+												<span class="cell__sub">{m.projects_diff_matched()}</span>
+											{:else if line.differenceMinor < 0}
+												<span>{m.projects_diff_short({ amount: fmtMoney(Math.abs(line.differenceMinor)) })}</span>
 											{:else}
-												<span>{fmtMoney(line.differenceMinor)}</span>
-												{#if unallocated}<span class="cell__sub">{m.projects_diff_unallocated()}</span>{/if}
+												<span>{m.projects_diff_over({ amount: fmtMoney(line.differenceMinor) })}</span>
 											{/if}
 										</td>
 									{/if}

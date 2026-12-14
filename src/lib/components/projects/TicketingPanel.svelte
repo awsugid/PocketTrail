@@ -80,14 +80,20 @@
 	const listName = $derived(project.pretixCheckinListId === null ? null : (ticketing.checkinLists.find((l) => l.id === project.pretixCheckinListId)?.name ?? `#${project.pretixCheckinListId}`));
 	const datesDiffer = $derived(event !== null && (event.startDate !== project.startDate || event.endDate !== project.endDate));
 	const forfeitedMinor = $derived(collectedMinor !== null && refundMinor !== null ? collectedMinor - refundMinor : null);
-	const money = (minor: number | null) => (minor === null ? '—' : fmtMoney(minor));
+	const moneySigned = (minor: number | null, dir: 'in' | 'out' | 'net') => {
+		if (minor === null) return '—';
+		if (minor === 0) return fmtMoney(0);
+		if (dir === 'in') return `+${fmtMoney(Math.abs(minor))}`;
+		if (dir === 'out') return `-${fmtMoney(Math.abs(minor))}`;
+		return minor > 0 ? `+${fmtMoney(minor)}` : fmtMoney(minor);
+	};
 	const stats = $derived([
-		...(project.pretixEventSlug ? [{ key: 'paid', label: m.projects_tix_stat_paid(), value: project.ticketsSold === null ? '—' : String(project.ticketsSold) }, { key: 'outs', label: m.projects_tix_stat_outs(), value: project.checkOuts === null ? '—' : String(project.checkOuts) }] : [
-			{ key: 'paid', label: m.projects_ticketing_tickets_sold(), value: project.ticketsSold === null ? '—' : String(project.ticketsSold) }, { key: 'outs', label: m.projects_ticketing_check_outs(), value: project.checkOuts === null ? '—' : String(project.checkOuts) }
+		...(project.pretixEventSlug ? [{ key: 'paid', label: m.projects_tix_stat_paid(), value: project.ticketsSold === null ? '—' : String(project.ticketsSold), tone: '' }, { key: 'outs', label: m.projects_tix_stat_outs(), value: project.checkOuts === null ? '—' : String(project.checkOuts), tone: '' }] : [
+			{ key: 'paid', label: m.projects_ticketing_tickets_sold(), value: project.ticketsSold === null ? '—' : String(project.ticketsSold), tone: '' }, { key: 'outs', label: m.projects_ticketing_check_outs(), value: project.checkOuts === null ? '—' : String(project.checkOuts), tone: '' }
 		]),
-		{ key: 'collected', label: m.projects_tix_stat_collected(), value: money(collectedMinor) },
-		{ key: 'refund', label: m.projects_tix_stat_refund(), value: money(refundMinor) },
-		{ key: 'forfeited', label: m.projects_tix_stat_forfeited(), value: money(forfeitedMinor) }
+		{ key: 'collected', label: m.projects_tix_stat_collected(), value: moneySigned(collectedMinor, 'in'), tone: collectedMinor ? 'in' : '' },
+		{ key: 'refund', label: m.projects_tix_stat_refund(), value: moneySigned(refundMinor, 'out'), tone: refundMinor ? 'out' : '' },
+		{ key: 'forfeited', label: m.projects_tix_stat_forfeited(), value: moneySigned(forfeitedMinor, 'net'), tone: forfeitedMinor ? (forfeitedMinor > 0 ? 'in' : 'out') : '' }
 	]);
 	const pickable = $derived(ticketing.events.filter((e) => e.currency.toUpperCase() === 'IDR' && (e.linkedProject === null || e.linkedProject.id === project.id)));
 	const pickError = $derived(ticketing.eventsFailure ? pretixErrorText(ticketing.eventsFailure) : null);
@@ -97,7 +103,7 @@
 
 {#snippet statGrid()}
 	<dl class="tix-stats" data-ticket-figures>
-		{#each stats as stat (stat.key)}<div data-stat={stat.key}><dt>{stat.label}</dt><dd>{stat.value}</dd></div>{/each}
+		{#each stats as stat (stat.key)}<div data-stat={stat.key} data-tone={stat.tone || undefined}><dt>{stat.label}</dt><dd>{stat.value}</dd></div>{/each}
 	</dl>
 {/snippet}
 
@@ -126,7 +132,9 @@
 				<div>
 					<strong data-event-name>{event?.name ?? project.pretixEventSlug}</strong>
 					{#if event && !event.live}<span class="badge badge--muted">{m.projects_event_draft()}</span>{/if}
-					<p class="hint">{event ? datesLabel(event.startDate, event.endDate) : project.pretixEventSlug}{#if datesDiffer} · <span data-dates-differ>{m.projects_tix_dates_differ()}</span>{/if}</p>
+					{#if event || project.startDate || project.endDate}
+						<p class="hint">{event ? datesLabel(event.startDate, event.endDate) : datesLabel(project.startDate, project.endDate)}{#if datesDiffer} · <span data-dates-differ>{m.projects_tix_dates_differ()}</span>{/if}</p>
+					{/if}
 				</div>
 				<Button type="button" variant="ghost" size="sm" onclick={() => void goto('?change=1', { replace: true, reset: false })} data-change-event>{m.projects_tix_change_event()}</Button>
 			</div>
@@ -150,9 +158,9 @@
 			{/if}
 			{@render statGrid()}
 			<div class="form-actions">
-				<form method="POST" action="?/sync" use:submit>
+				<form method="POST" action="?/sync" class="max-sm:w-full" use:submit>
 					<input type="hidden" name="csrf_token" value={csrfToken} />
-					<Button type="submit" variant="default" disabled={project.pretixCheckinListId === null}><Icon name="refresh" size={16} />{m.projects_ticketing_sync()}</Button>
+					<Button type="submit" variant="default" class="min-w-44 max-sm:w-full" disabled={project.pretixCheckinListId === null}><Icon name="refresh" size={16} />{m.projects_ticketing_sync()}</Button>
 				</form>
 				<p class="hint" data-synced-at>{project.syncedAt ? m.projects_ticketing_last_synced({ at: fmtMoment(project.syncedAt) }) : m.projects_ticketing_never_synced()}</p>
 			</div>
@@ -210,9 +218,9 @@
 					<div class="field"><Label for="check-outs">{m.projects_ticketing_check_outs()}</Label><Input id="check-outs" name="check_outs" type="number" min="0" bind:value={outs} /></div>
 				</div>
 				<dl class="tix-stats" data-manual-preview aria-live="polite">
-					<div><dt>{m.projects_tix_stat_collected()}</dt><dd data-preview="collected">{preview ? fmtMoney(preview.collected) : '—'}</dd></div>
-					<div><dt>{m.projects_tix_stat_refund()}</dt><dd data-preview="refund">{preview ? fmtMoney(preview.refund) : '—'}</dd></div>
-					<div><dt>{m.projects_tix_stat_forfeited()}</dt><dd data-preview="forfeited">{preview ? fmtMoney(preview.forfeited) : '—'}</dd></div>
+					<div data-tone={preview && preview.collected > 0 ? 'in' : undefined}><dt>{m.projects_tix_stat_collected()}</dt><dd data-preview="collected">{preview ? moneySigned(preview.collected, 'in') : '—'}</dd></div>
+					<div data-tone={preview && preview.refund > 0 ? 'out' : undefined}><dt>{m.projects_tix_stat_refund()}</dt><dd data-preview="refund">{preview ? moneySigned(preview.refund, 'out') : '—'}</dd></div>
+					<div data-tone={preview && preview.forfeited !== 0 ? (preview.forfeited > 0 ? 'in' : 'out') : undefined}><dt>{m.projects_tix_stat_forfeited()}</dt><dd data-preview="forfeited">{preview ? moneySigned(preview.forfeited, 'net') : '—'}</dd></div>
 				</dl>
 				<p class="hint">{m.projects_tix_preview_hint()}</p>
 				<div class="form-actions">
@@ -235,6 +243,8 @@
 	.tix-stats > div { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-2); min-width: 0; }
 	.tix-stats dt { margin: 0; color: var(--text-secondary); font-size: 12px; }
 	.tix-stats dd { margin: 2px 0 0; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+	.tix-stats > div[data-tone='in'] dd { color: var(--success); }
+	.tix-stats > div[data-tone='out'] dd { color: var(--danger); }
 	.tix-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
 	.form-actions { align-items: center; }
 	.form-actions .hint { margin: 0; }

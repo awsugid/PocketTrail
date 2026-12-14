@@ -12,7 +12,7 @@
 {:else}
 <span hidden {@attach onFormReset(() => value = initial)}></span>
 <Select.Root type="single" {name} {items} {required} {disabled} bind:value onValueChange={onchange}>
- <Select.Trigger {id} data-field={name} class={auto ? 'w-auto' : 'w-full'} aria-required={required || undefined}>{selected?.label ?? placeholder}</Select.Trigger>
+ <Select.Trigger {id} data-field={name} class={auto ? 'w-auto' : 'w-full'} aria-required={required || undefined}><span class="truncate text-left">{selected?.label ?? placeholder}</span></Select.Trigger>
  <Select.Content>{#each items as item (item.value)}<Select.Item value={item.value} label={item.label}>{item.label}</Select.Item>{/each}</Select.Content>
 </Select.Root>
 

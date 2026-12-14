@@ -97,10 +97,10 @@
 									{#if hasQuickSync}
 										<td class="cell--action">
 											{#if project.pretixEventSlug !== null && project.pretixCheckinListId !== null}
-												<form method="POST" action="?/sync" use:submit>
+												<form method="POST" action="?/sync" class="max-sm:w-full" use:submit>
 													<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 													<input type="hidden" name="project_id" value={project.id} />
-													<Button type="submit" variant="outline" size="sm" aria-label={m.projects_quick_sync_aria({ name: project.name })} data-quick-sync={project.id}>
+													<Button type="submit" variant="outline" class="min-w-28 max-sm:w-full" aria-label={m.projects_quick_sync_aria({ name: project.name })} data-quick-sync={project.id}>
 														<Icon name="refresh" size={14} />{m.projects_quick_sync()}
 													</Button>
 												</form>

@@ -19,7 +19,7 @@
 	data-slot="select-trigger"
 	data-size={size}
 	class={cn(
-		"data-placeholder:text-muted-foreground gap-1.5 rounded-(--radius-control) border border-input bg-surface py-[7px] pr-2 pl-2.5 text-sm text-foreground shadow-[0_1px_1px_rgb(24_24_27/.04)] hover:border-muted-foreground focus-visible:border-ring aria-invalid:border-destructive disabled:bg-surface-2 disabled:text-muted-foreground disabled:opacity-100 transition-colors select-none data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:flex *:data-[slot=select-value]:gap-1.5 [&_svg:not([class*='size-'])]:size-4 flex w-fit items-center justify-between whitespace-nowrap outline-none disabled:cursor-not-allowed *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center [&_svg]:pointer-events-none [&_svg]:shrink-0",
+		"data-placeholder:text-muted-foreground gap-1.5 rounded-(--radius-control) border border-input bg-surface py-[7px] pr-2 pl-2.5 text-sm text-foreground shadow-[0_1px_1px_rgb(24_24_27/.04)] hover:border-muted-foreground focus-visible:border-ring aria-invalid:border-destructive disabled:bg-surface-2 disabled:text-muted-foreground disabled:opacity-100 transition-colors select-none data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:flex *:data-[slot=select-value]:gap-1.5 [&_svg:not([class*='size-'])]:size-4 flex w-fit min-w-0 max-w-full overflow-hidden items-center justify-between whitespace-nowrap outline-none disabled:cursor-not-allowed *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center [&_svg]:pointer-events-none [&_svg]:shrink-0",
 		className
 	)}
 	{...restProps}
