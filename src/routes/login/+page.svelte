@@ -66,7 +66,7 @@
 
 	{#if data.devLoginEnabled}
 		<section class="dev-fixtures" aria-labelledby="fixtures-heading">
-			<p class="eyebrow" id="fixtures-heading"><Icon name="user" size={14} />{m.login_fixtures_eyebrow()}</p>
+			<p class="eyebrow" id="fixtures-heading"><Icon name="user" size={16} />{m.login_fixtures_eyebrow()}</p>
 			<ul class="rows">
 				{#each data.users as user (user.id)}
 					<li>
@@ -86,5 +86,5 @@
 
 	<hr class="auth-rule" />
 	<TrustPoints class="auth-mobile-only" />
-	<p class="auth-aside"><Icon name="lock" size={14} />{m.login_new_here()}</p>
+	<p class="auth-aside"><Icon name="lock" size={16} />{m.login_new_here()}</p>
 </AuthFrame>

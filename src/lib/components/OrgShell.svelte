@@ -92,13 +92,13 @@
 			inert={narrow && !navOpen}
 			data-open={navOpen ? 'true' : undefined}
 		>
-			{#each nav.filter((item) => item.key === 'actions'
-				? access.actions ?? access.finance
-				: item.key === 'inventory' ? access.inventory
-				: item.key === 'imports' ? (access.imports ?? access.finance)
-				: item.key === 'settings' ? (access.settings ?? access.finance) : access.finance) as item (item.key)}
-				{#if item.key === 'settings'}<span class="sidebar__section">{m.nav_section_organization()}</span>{/if}
-				<Tooltip.Provider>
+			<Tooltip.Provider>
+				{#each nav.filter((item) => item.key === 'actions'
+					? access.actions ?? access.finance
+					: item.key === 'inventory' ? access.inventory
+					: item.key === 'imports' ? (access.imports ?? access.finance)
+					: item.key === 'settings' ? (access.settings ?? access.finance) : access.finance) as item (item.key)}
+					{#if item.key === 'settings'}<span class="sidebar__section">{m.nav_section_organization()}</span>{/if}
 					<Tooltip.Root>
 						<Tooltip.Trigger>
 							{#snippet child({ props })}
@@ -107,19 +107,49 @@
 									href="/org/{org.slug}/{item.path}"
 									aria-current={active === item.key ? 'page' : undefined}
 								>
-					<Icon name={item.icon} /><span class="sidebar__label">{item.label}</span>{#if item.key === 'actions' && page.data.myWorkCount}<span class="count">{page.data.myWorkCount}</span>{/if}
-				</a>{/snippet}</Tooltip.Trigger><Tooltip.Content>{item.label}</Tooltip.Content></Tooltip.Root></Tooltip.Provider>
-			{/each}
-			<span class="sidebar__section">{m.nav_section_claims()}</span>
-			<a href="/reimburse" aria-current={page.url.pathname.startsWith('/reimburse') && !page.url.pathname.startsWith('/reimburse/masuk') ? 'page' : undefined}><Icon name="receipt" /><span class="sidebar__label">{m.nav_claims()}</span></a>
-			{#if claimNav?.reviewer}
-				<a href="/reimburse/masuk" aria-current={page.url.pathname.startsWith('/reimburse/masuk') ? 'page' : undefined}>
-					<Icon name="inbox" /><span class="sidebar__label">{m.nav_claims_inbox()}</span>{#if claimNav.poolCount}<span class="count" aria-label={m.nav_claims_waiting({ count: claimNav.poolCount })}>{claimNav.poolCount}</span>{/if}
-				</a>
-			{/if}
-			{#if access.finance}
-				<a href="/org/{org.slug}/reimburse" aria-current={page.url.pathname.startsWith(`/org/${org.slug}/reimburse`) ? 'page' : undefined}><Icon name="receipt" /><span class="sidebar__label">{m.nav_claims_org()}</span></a>
-			{/if}
+									<Icon name={item.icon} size={16} /><span class="sidebar__label">{item.label}</span>{#if item.key === 'actions' && page.data.myWorkCount}<span class="count">{page.data.myWorkCount}</span>{/if}
+								</a>
+							{/snippet}
+						</Tooltip.Trigger>
+						<Tooltip.Content>{item.label}</Tooltip.Content>
+					</Tooltip.Root>
+				{/each}
+				<span class="sidebar__section">{m.nav_section_claims()}</span>
+				<Tooltip.Root>
+					<Tooltip.Trigger>
+						{#snippet child({ props })}
+							<a {...props} href="/reimburse" aria-current={page.url.pathname.startsWith('/reimburse') && !page.url.pathname.startsWith('/reimburse/masuk') ? 'page' : undefined}>
+								<Icon name="receipt" size={16} /><span class="sidebar__label">{m.nav_claims()}</span>
+							</a>
+						{/snippet}
+					</Tooltip.Trigger>
+					<Tooltip.Content>{m.nav_claims()}</Tooltip.Content>
+				</Tooltip.Root>
+				{#if claimNav?.reviewer}
+					<Tooltip.Root>
+						<Tooltip.Trigger>
+							{#snippet child({ props })}
+								<a {...props} href="/reimburse/masuk" aria-current={page.url.pathname.startsWith('/reimburse/masuk') ? 'page' : undefined}>
+									<Icon name="inbox" size={16} /><span class="sidebar__label">{m.nav_claims_inbox()}</span>{#if claimNav.poolCount}<span class="count" aria-label={m.nav_claims_waiting({ count: claimNav.poolCount })}>{claimNav.poolCount}</span>{/if}
+								</a>
+							{/snippet}
+						</Tooltip.Trigger>
+						<Tooltip.Content>{m.nav_claims_inbox()}</Tooltip.Content>
+					</Tooltip.Root>
+				{/if}
+				{#if access.finance}
+					<Tooltip.Root>
+						<Tooltip.Trigger>
+							{#snippet child({ props })}
+								<a {...props} href="/org/{org.slug}/reimburse" aria-current={page.url.pathname.startsWith(`/org/${org.slug}/reimburse`) ? 'page' : undefined}>
+									<Icon name="receipt" size={16} /><span class="sidebar__label">{m.nav_claims_org()}</span>
+								</a>
+							{/snippet}
+						</Tooltip.Trigger>
+						<Tooltip.Content>{m.nav_claims_org()}</Tooltip.Content>
+					</Tooltip.Root>
+				{/if}
+			</Tooltip.Provider>
 			<div class="sidebar__org" role="group" aria-label={m.nav_current_org({ name: org.name })}>
 				<OrgAvatar name={org.name} logoUrl={org.logoUrl} size={36} />
 				<span class="sidebar__org-text">
@@ -164,10 +194,10 @@
 	.sidebar__org {
 		display: flex;
 		align-items: center;
-		gap: 10px;
+		gap: 12px;
 		margin-top: auto;
-		padding: 10px;
-		border-radius: var(--radius-control);
+		padding: 8px;
+		border-radius: var(--radius-panel);
 		background: var(--nav-hover);
 		color: var(--nav-text);
 	}
@@ -188,7 +218,7 @@
 		line-clamp: 2;
 		color: var(--primary-foreground);
 		font-size: 13px;
-		font-weight: 650;
+		font-weight: 600;
 		overflow-wrap: anywhere;
 	}
 

@@ -5,6 +5,7 @@
 	import AccountShell from '#lib/components/AccountShell.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
+	import OrgAvatar from '#lib/components/OrgAvatar.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
 	import ClaimRow from '#lib/components/claims/ClaimRow.svelte';
 	import { fmtMoment, fmtMoney } from '#lib/fmt.ts';
@@ -92,7 +93,7 @@
 					{#each data.organizations as org (org.slug)}
 						<li>
 							<a href="/org/{org.slug}">
-								<Icon name="org" class="lead" /><strong>{org.name}</strong>
+								<OrgAvatar name={org.name} logoUrl={org.logoUrl} size={28} /><strong>{org.name}</strong>
 								<Icon name="chevron" size={16} class="tail" />
 							</a>
 						</li>

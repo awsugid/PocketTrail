@@ -52,7 +52,7 @@
 		border-radius: max(5px, calc(var(--org-avatar-size) * 0.22));
 		overflow: hidden;
 		font-size: calc(var(--org-avatar-size) * 0.4);
-		font-weight: 700;
+		font-weight: 600;
 		letter-spacing: 0.01em;
 		line-height: 1;
 		user-select: none;
@@ -65,8 +65,8 @@
 
 	/* A logo keeps its own colours: a white tile with a hairline suits transparent PNG/SVG on the dark sidebar too. */
 	.org-avatar--logo {
-		background: #fff;
-		box-shadow: inset 0 0 0 1px rgb(24 24 27 / 0.1);
+		background: var(--surface);
+		box-shadow: inset 0 0 0 1px rgb(24 24 27 / 0.08);
 	}
 
 	.org-avatar img {
