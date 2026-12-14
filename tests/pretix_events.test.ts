@@ -36,12 +36,20 @@ const EVENTS = [
 ];
 const LISTS: Record<string, { id: number; name: string }[]> = { solo: [{ id: 5, name: 'Gate A' }], old: [{ id: 1, name: 'A' }, { id: 2, name: 'B' }] };
 
-function fakeFetch(opts: { fail?: number } = {}, seen: string[] = []): typeof fetch {
+function fakeFetch(opts: { fail?: number; failSync?: number } = {}, seen: string[] = []): typeof fetch {
 	return (async (input: RequestInfo | URL, init?: RequestInit) => {
 		const url = new URL(String(input));
 		seen.push(`${url.pathname}?${url.searchParams}`);
 		expect((init?.headers as Record<string, string>).Authorization).toBe(`Token ${TOKEN}`);
 		if (opts.fail) return new Response('no', { status: opts.fail });
+		if (url.pathname.endsWith('/orderpositions/')) {
+			if (opts.failSync) return new Response('no', { status: opts.failSync });
+			return new Response(JSON.stringify({ count: 2, next: null, results: [{ id: 10, price: '100000.00' }, { id: 11, price: '100000.00' }] }), { status: 200 });
+		}
+		if (url.pathname.endsWith('/checkins/')) {
+			if (opts.failSync) return new Response('no', { status: opts.failSync });
+			return new Response(JSON.stringify({ count: 1, next: null, results: [{ position: 10, auto_checked_in: false }] }), { status: 200 });
+		}
 		const one = /\/events\/([^/]+)\/(checkinlists\/)?$/.exec(url.pathname);
 		if (one) {
 			if (one[2]) return new Response(JSON.stringify({ count: 0, next: null, results: LISTS[one[1]!] ?? [] }), { status: 200 });
@@ -105,16 +113,26 @@ describe('Pretix events listing', () => {
 });
 
 describe('one-click project from an event', () => {
-	it('uses the name and dates, links the event and picks the only check-in list', async () => {
+	it('uses the name and dates, links the event, picks the only check-in list and auto-syncs', async () => {
 		const w = await connected();
-		const id = await createProjectFromEvent(w.ctx, 'solo', fakeFetch());
-		expect(await projectDetail(w.ctx, id)).toMatchObject({ name: 'Solo Fest', startDate: '2026-08-02', endDate: '2026-08-02', pretixEventSlug: 'solo', pretixCheckinListId: 5 });
+		const { projectId: id, synced, syncFailureKind } = await createProjectFromEvent(w.ctx, 'solo', fakeFetch());
+		expect(syncFailureKind).toBeNull();
+		expect(synced).toMatchObject({ collectedMinor: 20_000_000, refundOwedMinor: 10_000_000, paidTicketCount: 2, checkOutCount: 1 });
+		expect(await projectDetail(w.ctx, id)).toMatchObject({ name: 'Solo Fest', startDate: '2026-08-02', endDate: '2026-08-02', pretixEventSlug: 'solo', pretixCheckinListId: 5, ticketsSold: 2, checkOuts: 1 });
+	});
+	it('still creates the project best-effort when auto-sync fails', async () => {
+		const w = await connected();
+		const { projectId: id, synced, syncFailureKind } = await createProjectFromEvent(w.ctx, 'solo', fakeFetch({ failSync: 500 }));
+		expect(synced).toBeNull();
+		expect(syncFailureKind).toBe('bad_response');
+		expect(await projectDetail(w.ctx, id)).toMatchObject({ name: 'Solo Fest', pretixEventSlug: 'solo', pretixCheckinListId: 5, syncedAt: null });
 	});
 	it('leaves the list for the detail page when there are several or none', async () => {
 		const w = await connected();
-		const several = await createProjectFromEvent(w.ctx, 'old', fakeFetch());
+		const { projectId: several, synced: severalSynced } = await createProjectFromEvent(w.ctx, 'old', fakeFetch());
+		expect(severalSynced).toBeNull();
 		expect(await projectDetail(w.ctx, several)).toMatchObject({ pretixEventSlug: 'old', pretixCheckinListId: null });
-		const draft = await createProjectFromEvent(w.ctx, 'draft', fakeFetch());
+		const { projectId: draft } = await createProjectFromEvent(w.ctx, 'draft', fakeFetch());
 		expect(await projectDetail(w.ctx, draft)).toMatchObject({ name: 'Kemah Draf', startDate: '2027-01-10', endDate: null, pretixCheckinListId: null });
 	});
 	it('refuses non-IDR events, linked events and missing events', async () => {
@@ -127,20 +145,26 @@ describe('one-click project from an event', () => {
 	it('avoids a name clash with an existing project', async () => {
 		const w = await connected();
 		await createProject(w.ctx, { name: 'solo fest' });
-		const id = await createProjectFromEvent(w.ctx, 'solo', fakeFetch());
+		const { projectId: id } = await createProjectFromEvent(w.ctx, 'solo', fakeFetch());
 		expect((await projectDetail(w.ctx, id)).name).toBe('Solo Fest (solo)');
 	});
 });
 
 describe('linking and connection test', () => {
-	it('links a project to an event, keeping its dates, and blocks an event used elsewhere', async () => {
+	it('links a project to an event, auto-syncs when a list is picked, and blocks an event used elsewhere', async () => {
 		const w = await connected();
 		const a = await createProject(w.ctx, { name: 'A', startDate: '2026-01-01', feePerTicketMinor: 100, ticketsSold: 3 });
-		await linkProjectToEvent(w.ctx, a, 'solo', 5, fakeFetch());
-		expect(await projectDetail(w.ctx, a)).toMatchObject({ startDate: '2026-01-01', pretixEventSlug: 'solo', pretixCheckinListId: 5, feePerTicketMinor: null, ticketsSold: null });
+		const outcome = await linkProjectToEvent(w.ctx, a, 'solo', 5, fakeFetch());
+		expect(outcome.syncFailureKind).toBeNull();
+		expect(outcome.synced).toMatchObject({ collectedMinor: 20_000_000, refundOwedMinor: 10_000_000, paidTicketCount: 2, checkOutCount: 1 });
+		expect(await projectDetail(w.ctx, a)).toMatchObject({ startDate: '2026-01-01', pretixEventSlug: 'solo', pretixCheckinListId: 5, feePerTicketMinor: null, ticketsSold: 2, checkOuts: 1 });
 		const b = await createProject(w.ctx, { name: 'B' });
 		await expect(linkProjectToEvent(w.ctx, b, 'solo', 5, fakeFetch())).rejects.toSatisfy((e) => isHttpError(e) && e.status === 400);
 		await expect(linkProjectToEvent(w.ctx, b, 'usd', null, fakeFetch())).rejects.toMatchObject({ body: { pretixKind: 'currency' } });
+		const failOutcome = await linkProjectToEvent(w.ctx, b, 'old', 1, fakeFetch({ failSync: 500 }));
+		expect(failOutcome.synced).toBeNull();
+		expect(failOutcome.syncFailureKind).toBe('bad_response');
+		expect(await projectDetail(w.ctx, b)).toMatchObject({ pretixEventSlug: 'old', pretixCheckinListId: 1, syncedAt: null });
 	});
 	it('tests the connection with the organizer and event count, or a translated kind', async () => {
 		const w = await connected();

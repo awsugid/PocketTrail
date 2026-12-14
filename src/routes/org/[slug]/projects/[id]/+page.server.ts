@@ -1,6 +1,9 @@
 import { isHttpError, redirect } from '@sveltejs/kit';
 import { requireOrg, actionForm, numericPathId, txnShell } from '#lib/server/txns.ts';
-import { applyManualTicketFigures, deleteProject, linkProjectToEvent, listCheckinLists, listPretixEvents, projectDetail, setPurposeProject, syncProjectFromPretix, updateProject } from '#lib/server/projects.ts';
+import {
+	applyManualTicketFigures, createProjectPurpose, deleteProject, linkProjectToEvent, listCheckinLists, listPretixEvents,
+	projectDetail, setPurposeProject, syncProjectFromPretix, ticketingConnection, updateProject
+} from '#lib/server/projects.ts';
 import { parseRupiah } from '#lib/fmt.ts';
 import { purposesWithoutProject } from '#lib/server/projects/links.ts';
 import { projectFailure, softFail } from '#lib/server/projects/web.ts';
@@ -9,7 +12,9 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async (event) => {
 	const ctx = await requireOrg(event, event.params.slug, 'ViewTransactions');
 	const project = await projectDetail(ctx, numericPathId(event.params.id));
-	const ticketing = await ticketingState(ctx, project, event.url.searchParams.get('event'));
+	const chosenEvent = event.url.searchParams.get('event');
+	const changing = event.url.searchParams.get('change') === '1';
+	const ticketing = await ticketingState(ctx, project, chosenEvent, changing);
 	const line = (role: 'collected' | 'refund') => {
 		const found = project.purposes.find((p) => p.ticketRole === role && p.expectedMinor !== null);
 		return found ? { purposeId: found.purposeId, expectedMinor: found.expectedMinor, recordedMinor: found.recordedMinor, differenceMinor: found.differenceMinor } : null;
@@ -20,30 +25,52 @@ export const load: PageServerLoad = async (event) => {
 		ticketing,
 		commitmentCheck: { collected: line('collected'), refund: line('refund') },
 		syncResult: event.url.searchParams.get('synced') === '1' ? { paidTicketCount: Number(event.url.searchParams.get('paid') ?? 0), checkOutCount: Number(event.url.searchParams.get('outs') ?? 0) } : null,
+		syncWarning: event.url.searchParams.get('sync_warn'),
 		figuresApplied: event.url.searchParams.get('figures') === '1',
 		availablePurposes: project.can.manage ? await purposesWithoutProject(ctx) : [],
+		canCreatePurpose: project.can.manage && ctx.can('ManagePurposes'),
 		moved: event.url.searchParams.get('moved'),
 		skipped: event.url.searchParams.get('skipped'),
 		saved: event.url.searchParams.get('saved') === '1'
 	};
 };
 
-/** Pretix events (for the picker and the linked event's name) and check-in lists; ManageProjects only.
- * Every call is bounded and never throws: a Pretix problem only disables the picker. */
-async function ticketingState(ctx: Awaited<ReturnType<typeof requireOrg>>, project: { pretixEventSlug: string | null }, chosenEvent: string | null) {
-	const none = { connected: false, events: [] as Awaited<ReturnType<typeof listPretixEvents>>['events'], eventsFailure: null as string | null, chosenEvent: null as string | null, checkinLists: [] as { id: number; name: string }[], checkinListsFailed: false };
+/** Pretix events and check-in lists; ManageProjects only.
+ * Only hits Pretix when opening the picker (`change=1` or `?event=...`), when no event is linked yet,
+ * or directly for check-in lists when an event is linked without a check-in list. Never blocks summary load. */
+async function ticketingState(
+	ctx: Awaited<ReturnType<typeof requireOrg>>,
+	project: { pretixEventSlug: string | null; pretixCheckinListId: number | null },
+	chosenEvent: string | null,
+	changing: boolean
+) {
+	const none = { connected: false, events: [] as Awaited<ReturnType<typeof listPretixEvents>>['events'], eventsFailure: null as string | null, chosenEvent: null as string | null, changing: false, checkinLists: [] as { id: number; name: string }[], checkinListsFailed: false };
 	if (!ctx.can('ManageProjects')) return none;
-	const pretix = await listPretixEvents(ctx);
-	if (!pretix.connected) return none;
-	const listFor = chosenEvent ?? project.pretixEventSlug;
+	if (!(await ticketingConnection(ctx))) return none;
+	const needEvents = !project.pretixEventSlug || changing || chosenEvent !== null;
+	const pretix = needEvents ? await listPretixEvents(ctx) : null;
+	if (pretix && !pretix.connected) return none;
+	const listFor = chosenEvent ?? (project.pretixEventSlug && (project.pretixCheckinListId === null || changing) ? project.pretixEventSlug : null);
 	let checkinLists: { id: number; name: string }[] = [];
 	let checkinListsFailed = false;
-	if (listFor && !pretix.failure) {
-		const lists = await listCheckinLists(ctx, listFor);
-		if (lists === null) checkinListsFailed = true;
-		else checkinLists = lists;
+	if (listFor) {
+		if (pretix?.failure) {
+			checkinListsFailed = true;
+		} else {
+			const lists = await listCheckinLists(ctx, listFor);
+			if (lists === null) checkinListsFailed = true;
+			else checkinLists = lists;
+		}
 	}
-	return { connected: true, events: pretix.events, eventsFailure: pretix.failure as string | null, chosenEvent, checkinLists, checkinListsFailed };
+	return {
+		connected: true,
+		events: pretix?.events ?? [],
+		eventsFailure: (pretix?.failure as string | null) ?? null,
+		chosenEvent,
+		changing,
+		checkinLists,
+		checkinListsFailed
+	};
 }
 
 const text = (form: FormData, key: string) => {
@@ -68,15 +95,23 @@ export const actions: Actions = {
 		if (result) return result;
 		redirect(303, `/org/${ctx.org.slug}/projects/${id}?saved=1`);
 	},
-	// Links the project to a Pretix event and one of its check-in lists (also used to change only the list).
+	// Links the project to a Pretix event and one of its check-in lists (also used to change only the list), syncing best-effort when a list is picked.
 	linkEvent: async (event) => {
 		const ctx = await requireOrg(event, event.params.slug);
 		const form = await actionForm(event, ctx.session);
 		const id = numericPathId(event.params.id);
 		const list = text(form, 'pretix_checkin_list_id').trim();
-		const result = await softFail(() => linkProjectToEvent(ctx, id, text(form, 'event_slug').trim(), list === '' ? null : Number(list)));
-		if (result) return result;
-		redirect(303, `/org/${ctx.org.slug}/projects/${id}?saved=1`);
+		const outcome = await softFail(() => linkProjectToEvent(ctx, id, text(form, 'event_slug').trim(), list === '' ? null : Number(list)));
+		if (outcome && !('synced' in outcome)) return outcome;
+		const params = new URLSearchParams({ saved: '1' });
+		if (outcome?.synced) {
+			params.set('synced', '1');
+			params.set('paid', String(outcome.synced.paidTicketCount));
+			params.set('outs', String(outcome.synced.checkOutCount));
+		} else if (outcome && outcome.syncFailureKind !== null) {
+			params.set('sync_warn', outcome.syncFailureKind);
+		}
+		redirect(303, `/org/${ctx.org.slug}/projects/${id}?${params.toString()}`);
 	},
 	// Manual figures: saves the fee, tickets and check-outs, then recalculates the expected amounts.
 	manual: async (event) => {
@@ -115,6 +150,14 @@ export const actions: Actions = {
 		await actionForm(event, ctx.session);
 		await deleteProject(ctx, numericPathId(event.params.id));
 		redirect(303, `/org/${ctx.org.slug}/projects`);
+	},
+	createPurpose: async (event) => {
+		const ctx = await requireOrg(event, event.params.slug);
+		const form = await actionForm(event, ctx.session);
+		const id = numericPathId(event.params.id);
+		const created = await softFail(() => createProjectPurpose(ctx, id, { name: text(form, 'name'), kind: text(form, 'kind') }));
+		if (typeof created !== 'number') return created;
+		redirect(303, `/org/${ctx.org.slug}/projects/${id}`);
 	},
 	addPurpose: async (event) => {
 		const ctx = await requireOrg(event, event.params.slug);

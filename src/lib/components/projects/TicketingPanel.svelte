@@ -22,13 +22,14 @@
 			pretixEventSlug: string | null; pretixCheckinListId: number | null; feePerTicketMinor: number | null; ticketsSold: number | null; checkOuts: number | null;
 			can: { manage: boolean };
 		};
-		ticketing: { connected: boolean; events: PickerEvent[]; eventsFailure: string | null; chosenEvent: string | null; checkinLists: { id: number; name: string }[]; checkinListsFailed: boolean };
+		ticketing: { connected: boolean; events: PickerEvent[]; eventsFailure: string | null; chosenEvent: string | null; changing?: boolean; checkinLists: { id: number; name: string }[]; checkinListsFailed: boolean };
 		collectedMinor: number | null;
 		refundMinor: number | null;
 		syncNotice: { paid: number; outs: number } | null;
+		syncWarning?: string | null;
 		figuresNotice: boolean;
 	}
-	let { csrfToken, slug, project, ticketing, collectedMinor, refundMinor, syncNotice, figuresNotice }: Props = $props();
+	let { csrfToken, slug, project, ticketing, collectedMinor, refundMinor, syncNotice, syncWarning = null, figuresNotice }: Props = $props();
 
 	const manage = $derived(project.can.manage);
 	const linked = $derived(project.pretixEventSlug !== null);
@@ -42,7 +43,7 @@
 	const mode = $derived.by((): 'view' | 'summary' | 'pick' | 'manual' => {
 		if (!manage) return 'view';
 		if (override) return override;
-		if (ticketing.chosenEvent) return 'pick';
+		if (ticketing.chosenEvent || ticketing.changing) return 'pick';
 		if (linked) return 'summary';
 		return hasManual ? 'manual' : 'pick';
 	});
@@ -50,9 +51,10 @@
 	let pickedSlug = $state('');
 	let listId = $state('');
 	$effect.pre(() => {
-		pickedSlug = ticketing.chosenEvent ?? '';
+		pickedSlug = ticketing.chosenEvent ?? project.pretixEventSlug ?? '';
 		const lists = ticketing.checkinLists;
-		const sameEvent = !ticketing.chosenEvent || ticketing.chosenEvent === project.pretixEventSlug;
+		const activeSlug = ticketing.chosenEvent ?? (ticketing.changing ? project.pretixEventSlug : null);
+		const sameEvent = !activeSlug || activeSlug === project.pretixEventSlug;
 		listId = lists.length === 1 ? String(lists[0]!.id) : sameEvent && project.pretixCheckinListId !== null ? String(project.pretixCheckinListId) : '';
 	});
 
@@ -89,6 +91,7 @@
 	]);
 	const pickable = $derived(ticketing.events.filter((e) => e.currency.toUpperCase() === 'IDR' && (e.linkedProject === null || e.linkedProject.id === project.id)));
 	const pickError = $derived(ticketing.eventsFailure ? pretixErrorText(ticketing.eventsFailure) : null);
+	const activeEventSlug = $derived(ticketing.chosenEvent ?? (ticketing.changing && linked ? project.pretixEventSlug : null));
 	const choose = (value: string) => goto(`?event=${encodeURIComponent(value)}`, { replace: true, reset: false });
 </script>
 
@@ -102,6 +105,7 @@
 	<div class="panel__head"><Icon name="receipt" size={16} /><h2 id="ticketing-heading">{m.projects_ticketing_heading()}</h2></div>
 	<div class="panel__body stack">
 		{#if syncNotice}<Notice tone="success">{m.projects_ticketing_synced_notice({ paid: syncNotice.paid, outs: syncNotice.outs })}</Notice>{/if}
+		{#if syncWarning}<Notice tone="warning"><span data-auto-sync-warning>{m.projects_ticketing_auto_sync_warning({ reason: pretixErrorText(syncWarning) ?? m.projects_ticketing_auto_sync_failed_reason() })}</span></Notice>{/if}
 		{#if figuresNotice}<Notice tone="success">{m.projects_ticketing_figures_notice()}</Notice>{/if}
 
 		{#if mode === 'view'}
@@ -124,7 +128,7 @@
 					{#if event && !event.live}<span class="badge badge--muted">{m.projects_event_draft()}</span>{/if}
 					<p class="hint">{event ? datesLabel(event.startDate, event.endDate) : project.pretixEventSlug}{#if datesDiffer} · <span data-dates-differ>{m.projects_tix_dates_differ()}</span>{/if}</p>
 				</div>
-				<Button type="button" variant="ghost" size="sm" onclick={() => (override = 'pick')} data-change-event>{m.projects_tix_change_event()}</Button>
+				<Button type="button" variant="ghost" size="sm" onclick={() => void goto('?change=1', { replace: true, reset: false })} data-change-event>{m.projects_tix_change_event()}</Button>
 			</div>
 			{#if ticketing.eventsFailure}<Notice tone="warning">{m.projects_events_failed()} {pickError}</Notice>{/if}
 			{#if project.pretixCheckinListId !== null}
@@ -170,10 +174,10 @@
 					</div>
 					<noscript><Button type="submit" variant="outline">{m.projects_tix_pick_submit()}</Button></noscript>
 				</form>
-				{#if ticketing.chosenEvent}
+				{#if activeEventSlug}
 					<form method="POST" action="?/linkEvent" class="form" use:submit>
 						<input type="hidden" name="csrf_token" value={csrfToken} />
-						<input type="hidden" name="event_slug" value={ticketing.chosenEvent} />
+						<input type="hidden" name="event_slug" value={activeEventSlug} />
 						<div class="field">
 							<Label for="link-list">{m.projects_ticketing_checkin_list()}</Label>
 							{#if ticketing.checkinLists.length > 0}
@@ -188,12 +192,18 @@
 			{/if}
 			<p class="tix-links">
 				<Button type="button" variant="link" size="sm" onclick={() => (override = 'manual')} data-manual-link>{m.projects_tix_manual_link()}</Button>
-				{#if linked}<Button type="button" variant="ghost" size="sm" onclick={() => (override = null)}>{m.projects_cancel()}</Button>{/if}
+				{#if linked}<Button type="button" variant="ghost" size="sm" onclick={() => {
+					override = null;
+					if (ticketing.changing || ticketing.chosenEvent) void goto('?', { replace: true, reset: false });
+				}}>{m.projects_cancel()}</Button>{/if}
 			</p>
 
 		{:else}
-			<form method="POST" action="?/manual" class="form" use:submit use:unsavedGuard data-manual-form>
+			<form method="POST" action="?/manual" class="form" use:submit={linked ? { confirm: m.projects_tix_manual_unlink_confirm(), confirmLabel: m.projects_tix_manual_unlink_confirm_label() } : {}} use:unsavedGuard data-manual-form>
 				<input type="hidden" name="csrf_token" value={csrfToken} />
+				{#if linked}
+					<Notice tone="warning"><span data-manual-unlink-warning>{m.projects_tix_manual_unlink_warning()}</span></Notice>
+				{/if}
 				<div class="form-grid">
 					<div class="field field--wide"><Label for="ticket-fee">{m.projects_ticketing_fee()}</Label><MoneyInput id="ticket-fee" name="fee_per_ticket" bind:value={fee} /></div>
 					<div class="field"><Label for="tickets-sold">{m.projects_ticketing_tickets_sold()}</Label><Input id="tickets-sold" name="tickets_sold" type="number" min="0" bind:value={tickets} /></div>
@@ -208,6 +218,7 @@
 				<div class="form-actions">
 					<Button type="submit" variant="default"><Icon name="check" size={16} />{m.projects_tix_manual_save()}</Button>
 					{#if ticketing.connected}<Button type="button" variant="ghost" onclick={() => (override = 'pick')}>{m.projects_tix_pick_link()}</Button>{/if}
+					{#if linked}<Button type="button" variant="ghost" onclick={() => (override = null)}>{m.projects_cancel()}</Button>{/if}
 				</div>
 			</form>
 			<p class="hint" data-synced-at>{project.syncedAt ? m.projects_ticketing_last_synced({ at: fmtMoment(project.syncedAt) }) : m.projects_ticketing_never_synced()}</p>

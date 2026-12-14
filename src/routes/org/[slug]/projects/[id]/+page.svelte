@@ -24,12 +24,24 @@
 	const project = $derived(data.project);
 	const slug = $derived(data.shell.org.slug);
 	let addPurposeId = $state('');
+	let newPurposeKind = $state('expense');
+	let purposeDialogOpen = $state(false);
+	let purposeTab = $state<'create' | 'attach'>('create');
 	let editOpen = $state(false);
-	// A saved change (new updatedAt) closes the edit dialog.
+	const purposeSignature = $derived(project.purposes.map((p) => p.purposeId).join(','));
+	// A saved change closes the dialogs.
 	$effect.pre(() => {
 		void project.updatedAt;
 		editOpen = false;
 	});
+	$effect.pre(() => {
+		void purposeSignature;
+		purposeDialogOpen = false;
+	});
+	function openPurposeDialog(tab: 'create' | 'attach' = data.canCreatePurpose ? 'create' : 'attach') {
+		purposeTab = tab;
+		purposeDialogOpen = true;
+	}
 	let startDate = $state('');
 	let endDate = $state('');
 	$effect.pre(() => {
@@ -73,7 +85,15 @@
 		</dl>
 
 		<section class="panel" aria-labelledby="breakdown-heading">
-			<div class="panel__head"><Icon name="ledger" size={16} /><h2 id="breakdown-heading">{m.projects_breakdown_heading()}</h2></div>
+			<div class="panel__head">
+				<Icon name="ledger" size={16} />
+				<h2 id="breakdown-heading">{m.projects_breakdown_heading()}</h2>
+				{#if project.can.manage}
+					<Button type="button" variant="default" size="sm" class="ml-auto" onclick={() => openPurposeDialog()} data-open-add-purpose>
+						<Icon name="plus" size={14} />{m.projects_add_purpose_button()}
+					</Button>
+				{/if}
+			</div>
 			{#if project.purposes.length > 0}
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable table needs keyboard access.) -->
 				<div class="table-scroll" tabindex="0" role="region" aria-label={m.projects_breakdown_heading()}>
@@ -84,18 +104,29 @@
 						</tr></thead>
 						<tbody>
 							{#each project.purposes as line (line.purposeId)}
+								{@const unallocated = line.differenceMinor !== null && line.differenceMinor !== 0 && line.recordedMinor === 0}
+								{@const mismatched = line.differenceMinor !== null && line.differenceMinor !== 0 && line.recordedMinor !== 0}
 								<tr>
 									<td data-label={m.projects_col_purpose()} class="row-identity"><a href="/org/{slug}/purposes/{line.purposeId}">{line.name}</a></td>
 									<td data-label={m.projects_col_kind()}>{line.kind === 'income' ? m.projects_kind_income() : m.projects_kind_expense()}</td>
 									{#if hasExpected}<td data-label={m.projects_col_expected()} class="cell--num" data-expected>{line.expectedMinor === null ? '—' : fmtMoney(line.expectedMinor)}</td>{/if}
 									<td data-label={m.projects_col_recorded()} class="cell--num">{fmtMoney(line.recordedMinor)}</td>
-									{#if hasExpected}<td data-label={m.projects_col_difference()} class="cell--num" data-difference class:diff-off={line.differenceMinor !== null && line.differenceMinor !== 0}>{line.differenceMinor === null ? '—' : fmtMoney(line.differenceMinor)}</td>{/if}
+									{#if hasExpected}
+										<td data-label={m.projects_col_difference()} class="cell--num" data-difference class:diff-pending={unallocated} class:diff-off={mismatched}>
+											{#if line.differenceMinor === null}
+												—
+											{:else}
+												<span>{fmtMoney(line.differenceMinor)}</span>
+												{#if unallocated}<span class="cell__sub">{m.projects_diff_unallocated()}</span>{/if}
+											{/if}
+										</td>
+									{/if}
 									{#if project.can.manage}
 										<td class="cell--action">
 											<form method="POST" action="?/removePurpose" use:submit={{ confirm: m.projects_remove_confirm_text({ name: line.name }), confirmLabel: m.projects_remove() }}>
 												<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 												<input type="hidden" name="purpose_id" value={line.purposeId} />
-												<Button type="submit" variant="destructive" size="sm" aria-label={m.projects_remove_aria({ name: line.name })}>{m.projects_remove()}</Button>
+												<Button type="submit" variant="ghost" size="sm" aria-label={m.projects_remove_aria({ name: line.name })}>{m.projects_remove()}</Button>
 											</form>
 										</td>
 									{/if}
@@ -105,7 +136,13 @@
 					</table>
 				</div>
 			{:else}
-				<Empty icon="ledger" title={m.projects_breakdown_empty()} />
+				<Empty icon="ledger" title={m.projects_breakdown_empty()}>
+					{#if project.can.manage}
+						<Button type="button" variant="default" size="sm" onclick={() => openPurposeDialog()} data-empty-add-purpose>
+							<Icon name="plus" size={14} />{m.projects_add_purpose_button()}
+						</Button>
+					{/if}
+				</Empty>
 			{/if}
 		</section>
 
@@ -117,29 +154,71 @@
 				collectedMinor={data.commitmentCheck.collected?.expectedMinor ?? null}
 				refundMinor={data.commitmentCheck.refund?.expectedMinor ?? null}
 				syncNotice={data.syncResult ? { paid: data.syncResult.paidTicketCount, outs: data.syncResult.checkOutCount } : null}
+				syncWarning={data.syncWarning}
 				figuresNotice={data.figuresApplied}
 			/>
-
-		{#if project.can.manage}
-			<section class="panel" aria-labelledby="add-purpose-heading">
-				<div class="panel__head"><Icon name="plus" size={16} /><h2 id="add-purpose-heading">{m.projects_add_heading()}</h2></div>
-				<div class="panel__body">
-					{#if data.availablePurposes.length === 0}
-						<Empty inline icon="folder" title={m.projects_add_none()} />
-					{:else}
-						<form method="POST" action="?/addPurpose" class="form form--inline" use:submit>
-							<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
-							<div class="field"><Label for="add-purpose">{m.projects_col_purpose()}</Label>
-								<Select id="add-purpose" name="purpose_id" required placeholder={m.projects_add_choose()} items={data.availablePurposes.map((p) => ({ value: String(p.id), label: `${p.name} (${p.kind === 'income' ? m.projects_kind_income() : m.projects_kind_expense()})` }))} bind:value={addPurposeId} /></div>
-							<Button type="submit" variant="default"><Icon name="plus" size={16} />{m.projects_add_submit()}</Button>
-						</form>
-					{/if}
-				</div>
-			</section>
-
-		{/if}
 	</div>
 	{#if project.can.manage}
+		<Dialog.Root bind:open={purposeDialogOpen}>
+			<Dialog.Content class="sm:max-w-lg" data-purpose-dialog>
+				<Dialog.Header>
+					<Dialog.Title>{m.projects_purpose_dialog_title()}</Dialog.Title>
+					<Dialog.Description>{m.projects_purpose_dialog_hint()}</Dialog.Description>
+				</Dialog.Header>
+				{#if data.canCreatePurpose}
+					<div class="dialog-tabs" role="tablist" aria-label={m.projects_purpose_dialog_title()}>
+						<Button type="button" role="tab" aria-selected={purposeTab === 'create'} variant={purposeTab === 'create' ? 'default' : 'ghost'} size="sm" onclick={() => (purposeTab = 'create')} data-purpose-tab="create">
+							{m.projects_purpose_tab_create()}
+						</Button>
+						<Button type="button" role="tab" aria-selected={purposeTab === 'attach'} variant={purposeTab === 'attach' ? 'default' : 'ghost'} size="sm" onclick={() => (purposeTab = 'attach')} data-purpose-tab="attach">
+							{m.projects_purpose_tab_attach()}
+						</Button>
+					</div>
+				{/if}
+
+				{#if purposeTab === 'create' && data.canCreatePurpose}
+					<form method="POST" action="?/createPurpose" class="form" use:submit data-create-purpose-form>
+						<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
+						<div class="form-grid">
+							<div class="field field--wide">
+								<Label for="project-purpose-name">{m.purposes_field_name()}</Label>
+								<Input id="project-purpose-name" name="name" required maxlength={300} placeholder={m.purposes_placeholder_name()} />
+							</div>
+							<div class="field field--wide">
+								<Label for="project-purpose-kind">{m.purposes_field_kind()}</Label>
+								<Select id="project-purpose-kind" name="kind" required items={[{ value: 'expense', label: m.projects_kind_expense() }, { value: 'income', label: m.projects_kind_income() }]} bind:value={newPurposeKind} />
+							</div>
+						</div>
+						<div class="form-actions">
+							<Button type="submit" variant="default"><Icon name="plus" size={16} />{m.projects_create_purpose_submit()}</Button>
+							<Button type="button" variant="ghost" onclick={() => (purposeDialogOpen = false)}>{m.projects_cancel()}</Button>
+						</div>
+					</form>
+				{:else if data.availablePurposes.length === 0}
+					<div class="stack">
+						<Empty inline icon="folder" title={m.projects_add_none()}>
+							<Button href="/org/{slug}/purposes" variant="outline" size="sm">{m.projects_add_manage_link()}</Button>
+						</Empty>
+						<div class="form-actions">
+							<Button type="button" variant="ghost" onclick={() => (purposeDialogOpen = false)}>{m.projects_cancel()}</Button>
+						</div>
+					</div>
+				{:else}
+					<form method="POST" action="?/addPurpose" class="form" use:submit data-attach-purpose-form>
+						<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
+						<div class="field">
+							<Label for="add-purpose">{m.projects_col_purpose()}</Label>
+							<Select id="add-purpose" name="purpose_id" required placeholder={m.projects_add_choose()} items={data.availablePurposes.map((p) => ({ value: String(p.id), label: `${p.name} (${p.kind === 'income' ? m.projects_kind_income() : m.projects_kind_expense()})` }))} bind:value={addPurposeId} />
+						</div>
+						<div class="form-actions">
+							<Button type="submit" variant="default"><Icon name="plus" size={16} />{m.projects_add_submit()}</Button>
+							<Button type="button" variant="ghost" onclick={() => (purposeDialogOpen = false)}>{m.projects_cancel()}</Button>
+						</div>
+					</form>
+				{/if}
+			</Dialog.Content>
+		</Dialog.Root>
+
 		<Dialog.Root bind:open={editOpen}>
 			<Dialog.Content class="sm:max-w-xl" data-edit-project>
 				<Dialog.Header>
@@ -171,6 +250,8 @@
 	.stat-cards dd { margin: 4px 0 0; font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 	.stat-cards [data-tone='income'] dd { color: var(--success); }
 	.stat-cards [data-tone='negative'] dd { color: var(--danger); }
+	.diff-pending { color: var(--warning-text); background: var(--warning-bg); }
 	.diff-off { color: var(--danger); font-weight: 600; background: var(--danger-bg); }
 	.cell--action { text-align: right; vertical-align: middle; }
+	.dialog-tabs { display: flex; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
 </style>

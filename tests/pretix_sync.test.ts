@@ -83,6 +83,8 @@ describe('syncProjectFromPretix', () => {
 			{ name: 'Refund commitment fee · Conf', kind: 'expense', expected_minor: 10_000_000, expected_source: 'pretix', project_id: w.id }
 		]);
 		expect(w.sqlite.prepare('SELECT synced_at FROM projects').get()).not.toEqual({ synced_at: null });
+		const responsibles = w.sqlite.prepare('SELECT purpose_id, membership_id FROM purpose_responsibles ORDER BY purpose_id').all();
+		expect(responsibles).toEqual([{ purpose_id: 1, membership_id: 1 }, { purpose_id: 2, membership_id: 1 }]);
 	});
 
 	it('re-sync overwrites and does not duplicate; renamed purposes are still found', async () => {

@@ -253,8 +253,8 @@ describe('project tools (multi-organization connection)', () => {
 		const { client } = await setup(), c = await client('all');
 		const listed = await callValid(c, 'list_projects');
 		expect(listed.data.entries).toEqual([
-			{ org: { id: 1, slug: 'alpha', name: 'Alpha' }, id: 1, name: 'Retreat', startDate: '2026-02-01', endDate: '2026-02-03', moneyInMinor: 20000, moneyOutMinor: 10000, netMinor: 10000, purposeCount: 2 },
-			{ org: { id: 2, slug: 'beta', name: 'Beta' }, id: 2, name: 'Beta project', startDate: null, endDate: null, moneyInMinor: 0, moneyOutMinor: 0, netMinor: 0, purposeCount: 0 }
+			{ org: { id: 1, slug: 'alpha', name: 'Alpha' }, id: 1, name: 'Retreat', startDate: '2026-02-01', endDate: '2026-02-03', moneyInMinor: 20000, moneyOutMinor: 10000, netMinor: 10000, purposeCount: 2, pretixEventSlug: null, pretixCheckinListId: null, syncedAt: null, ticketsSold: 10, expectedCollectedMinor: null, expectedRefundMinor: null },
+			{ org: { id: 2, slug: 'beta', name: 'Beta' }, id: 2, name: 'Beta project', startDate: null, endDate: null, moneyInMinor: 0, moneyOutMinor: 0, netMinor: 0, purposeCount: 0, pretixEventSlug: null, pretixCheckinListId: null, syncedAt: null, ticketsSold: null, expectedCollectedMinor: null, expectedRefundMinor: null }
 		]);
 		expect(listed.data.organizations.map((o: any) => [o.org.slug, o.total, o.canManage])).toEqual([['alpha', 1, true], ['beta', 1, false]]);
 		const narrowed = await callValid(c, 'list_projects', { org: 'beta' });

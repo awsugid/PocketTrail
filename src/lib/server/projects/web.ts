@@ -22,7 +22,10 @@ const exact: Record<string, () => Mapped> = {
 	'Do not put credentials in the base URL.': () => ({ message: m.ticketing_error_base_url_credentials(), field: 'base_url' }),
 	'Enter the Pretix organizer slug (letters, digits, dash, underscore).': () => ({ message: m.ticketing_error_organizer(), field: 'organizer_slug' }),
 	'The Pretix API token looks too long.': () => ({ message: m.ticketing_error_token_long(), field: 'token' }),
-	'Enter the fee per ticket in rupiah, for example 100000.': () => ({ message: m.projects_error_fee_format(), field: 'fee_per_ticket' })
+	'Enter the fee per ticket in rupiah, for example 100000.': () => ({ message: m.projects_error_fee_format(), field: 'fee_per_ticket' }),
+	'Supply a purpose name of up to 300 characters.': () => ({ message: m.purposes_err_name(), field: 'name' }),
+	'Choose whether the purpose records income or expense.': () => ({ message: m.purposes_err_kind(), field: 'kind' }),
+	'Project not found.': () => ({ message: m.projects_error_not_found() })
 };
 
 const fieldOfLabel: Record<string, string> = { 'Start date': 'start_date', 'End date': 'end_date', 'Fee per ticket': 'fee_per_ticket', 'Tickets sold': 'tickets_sold', 'Check-outs': 'check_outs' };
@@ -42,6 +45,8 @@ export function translateProjectError(message: string, kind: string | null = nul
 	if (hit) return { message: m.projects_error_event_linked({ name: hit[1]! }) };
 	hit = /^A (income|expense) purpose named “(.+)” already exists outside this project/.exec(message);
 	if (hit) return { message: m.projects_error_purpose_clash({ kind: hit[1] === 'income' ? m.projects_kind_income() : m.projects_kind_expense(), name: hit[2]! }) };
+	hit = /^A (income|expense) purpose with this name already exists\.$/.exec(message);
+	if (hit) return { message: hit[1] === 'income' ? m.purposes_err_exists_income() : m.purposes_err_exists_expense(), field: 'name' };
 	return null;
 }
 
@@ -51,11 +56,20 @@ export function projectFailure(status: number, message: string, kind: string | n
 	return fail(status, { error: mapped.message, pretixKind: kind, message: mapped.message, field: mapped.field });
 }
 
-export async function softFail<T>(run: () => Promise<T>) {
+/** Page-level failure without `message` so `use:submit` delegates to the page's top Notice instead of stuffing text inside a compact row form. */
+export function pageProjectFailure(status: number, message: string, kind: string | null = null) {
+	const mapped = translateProjectError(message, kind) ?? { message };
+	return fail(status, { error: mapped.message, pretixKind: kind });
+}
+
+async function runSoftFail<T, F>(run: () => Promise<T>, build: (status: number, message: string, kind: string | null) => F): Promise<T | F> {
 	try {
 		return await run();
 	} catch (cause) {
-		if (isHttpError(cause) && (cause.status === 400 || cause.status === 502)) return projectFailure(cause.status, cause.body.message, cause.body.pretixKind ?? null);
+		if (isHttpError(cause) && (cause.status === 400 || cause.status === 502)) return build(cause.status, cause.body.message, cause.body.pretixKind ?? null);
 		throw cause;
 	}
 }
+
+export const softFail = <T>(run: () => Promise<T>) => runSoftFail(run, projectFailure);
+export const softFailPage = <T>(run: () => Promise<T>) => runSoftFail(run, pageProjectFailure);
