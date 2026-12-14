@@ -212,6 +212,9 @@
 		{#snippet meta()}
 			<span class="badge badge--{tone}"><Icon name={statusIcons[tone] ?? 'info'} size={12} />{statusText(txn.status)}</span>
 			{#if txn.suppressed}<span class="badge badge--muted"><Icon name="bell" size={12} />{m.txn_suppressed()}</span>{/if}
+			{#each data.projectPools as pool (pool.projectId)}
+				<a class="badge badge--info" href="/org/{slug}/projects/{pool.projectId}"><Icon name="folder" size={12} />{m.txn_in_project_pool({ name: pool.projectName })}</a>
+			{/each}
 			<span>{fmtDateTime(txn.date, txn.time)}</span>
 			<span>{txn.transactionType || m.txn_movement()}</span>
 			<span>{txn.pocketName}</span>

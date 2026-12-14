@@ -23,6 +23,8 @@ const exact: Record<string, () => Mapped> = {
 	'Enter the Pretix organizer slug (letters, digits, dash, underscore).': () => ({ message: m.ticketing_error_organizer(), field: 'organizer_slug' }),
 	'The Pretix API token looks too long.': () => ({ message: m.ticketing_error_token_long(), field: 'token' }),
 	'Enter the fee per ticket in rupiah, for example 100000.': () => ({ message: m.projects_error_fee_format(), field: 'fee_per_ticket' }),
+	'Expected amount must be a positive IDR figure.': () => ({ message: m.projects_error_amount_invalid(), field: 'expected_amount' }),
+	'Amount must be a positive IDR figure.': () => ({ message: m.projects_error_amount_invalid(), field: 'amount' }),
 	'Supply a purpose name of up to 300 characters.': () => ({ message: m.purposes_err_name(), field: 'name' }),
 	'Choose whether the purpose records income or expense.': () => ({ message: m.purposes_err_kind(), field: 'kind' }),
 	'Project not found.': () => ({ message: m.projects_error_not_found() })

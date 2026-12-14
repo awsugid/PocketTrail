@@ -26,3 +26,12 @@ Events and other community work (merchandise, a website rebuild) span many bank 
 - Moving a purpose between projects moves its allocations' contribution with it; every change is audited.
 - On-site cash is handled by allocating the cash withdrawal to project purposes, with no cash pocket.
 - Reconciliation is visible: expected versus recorded, per purpose, per project.
+
+## Amendment — Project transaction pool & auto-allocation (migration 0034)
+
+Organizers often fund an event through several pooled transfers or cash withdrawals (e.g. advances to committee leads) that cover many receipts (food, venue, refunds, swag), making manual per-transaction slicing tedious.
+
+- **Manual expected amounts on any purpose:** Organizers can enter an optional expected amount (`expected_minor`, `expected_source = 'manual'`) when creating or editing any project purpose, alongside Pretix-synced ticket amounts.
+- **Project transaction pool (`project_transactions`):** Organizers with `ManageProjects` + `DocumentTransactions` can link unallocated bank transactions (full remaining amount or a partial slice) into a project pool without immediately splitting each transaction per purpose.
+- **Reconciliation & auto-allocation:** The project page compares `Sum(unallocated pool transactions)` against `Sum(remaining expected purposes)` per direction (income / expense). When balanced (or for unambiguous 1:1 exact-amount matches), **Auto-allocate** previews and commits standard `allocations` rows inside a CAS-guarded batch (exact 1:1 matches first, then deterministic distribution for pooled transfers).
+- **Invariants preserved:** Totals still count only committed `allocations` (never unallocated pool links or expected amounts), and whole-expense approval ([ADR 0001](0001-whole-expense-approval.md)) and separation of duties ([ADR 0002](0002-separation-of-duties.md)) remain completely unchanged.

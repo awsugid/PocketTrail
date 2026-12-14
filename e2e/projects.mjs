@@ -263,7 +263,10 @@ await suite.run(() => withWorker(async () => {
 				create: await post('/projects?/create', { name: 'Hacked' }),
 				createPurpose: await post(`/projects/${id}?/createPurpose`, { name: 'Hacked', kind: 'expense' }),
 				sync: await post('/projects?/sync', { project_id: id }),
-				setProject: await post('/purposes/2?/project', { project_id: id })
+				setProject: await post('/purposes/2?/project', { project_id: id }),
+				setExpected: await post(`/projects/${id}?/setExpected`, { purpose_id: '1', expected_amount: '1000' }),
+				linkTxn: await post(`/projects/${id}?/linkTransaction`, { transaction_id: '3' }),
+				autoAlloc: await post(`/projects/${id}?/autoAllocate`, { kind: 'expense', mode: 'reconcile' })
 			};
 		}, { csrf, base: `/org/demo-jakarta`, id: projectId });
 		suite.check('read-only member cannot write projects even with a valid form post', Object.values(statuses).every((s) => s === 403), JSON.stringify(statuses));
@@ -285,6 +288,44 @@ await suite.run(() => withWorker(async () => {
 		await projectsBox.click();
 		await projectsBox.click();
 		suite.check('unticking Manage projects leaves Manage purposes as it was', !(await projectsBox.isChecked()) && await purposesBox.isChecked());
+
+		// ---- project pool: create purposes with amounts, link pooled bank txn, preview & auto-allocate
+		await alice.goto(`${ORG}/projects`);
+		await alice.locator('[data-open-create-project]').click();
+		await alice.locator('#project-name').fill('Pool Uji');
+		await alice.getByRole('button', { name: 'Buat proyek', exact: true }).last().click();
+		await alice.waitForURL(/\/projects\/\d+$/);
+		const poolProjectUrl = alice.url();
+
+		await alice.locator('[data-open-add-purpose]').click();
+		await alice.locator('#project-purpose-name').fill('Konsumsi Pool');
+		await alice.locator('#project-purpose-amount').fill('30000');
+		await alice.getByRole('button', { name: 'Buat & masukkan', exact: true }).click();
+		await alice.locator('[data-breakdown-table]').getByRole('link', { name: 'Konsumsi Pool' }).waitFor();
+
+		await alice.locator('[data-open-add-purpose]').click();
+		await alice.locator('#project-purpose-name').fill('Spanduk Pool');
+		await alice.locator('#project-purpose-amount').fill('40000');
+		await alice.getByRole('button', { name: 'Buat & masukkan', exact: true }).click();
+		await alice.locator('[data-breakdown-table]').getByRole('link', { name: 'Spanduk Pool' }).waitFor();
+
+		const breakdownAmounts = await alice.locator('[data-breakdown-table]').innerText();
+		suite.check('creating purposes inside a project stores their manual expected amounts', /-Rp\s?30\.000/.test(breakdownAmounts) && /-Rp\s?40\.000/.test(breakdownAmounts), breakdownAmounts);
+
+		await alice.locator('[data-open-link-txn]').click();
+		await alice.locator('#pool-txn-select').click();
+		await alice.getByRole('option', { name: /70\.000/ }).first().click();
+		await alice.getByRole('button', { name: 'Masukkan ke pool proyek', exact: true }).click();
+		await alice.locator('[data-auto-allocate="expense"]').waitFor();
+		suite.check('linking a matching bank transaction balances the pool and enables Auto-allocate', await alice.locator('[data-reconcile-kind="expense"]').getByText('Cocok — siap dialokasikan otomatis').isVisible());
+
+		await alice.locator('[data-auto-allocate="expense"]').click();
+		const previewItems = await alice.locator('[data-auto-allocate-preview]').innerText();
+		suite.check('auto-allocate preview lists both planned purpose allocations', previewItems.includes('Konsumsi Pool') && previewItems.includes('Spanduk Pool'), previewItems);
+		await alice.locator('[data-confirm-auto-allocate]').click();
+		await alice.waitForURL(/\?allocated=2&allocated_txns=1$/);
+		suite.check('auto-allocating commits allocations and updates project totals', /Uang keluar\s*\n?\s*Rp\s?70\.000/.test(await alice.locator('[data-project-stats]').innerText()) && await alice.locator('[data-pool-table]').getByText('Teralokasi').isVisible());
+		await alice.goto(poolProjectUrl);
 
 		// ---- delete (detaches purposes)
 		await alice.goto(`${ORG}/projects/${projectId}`);

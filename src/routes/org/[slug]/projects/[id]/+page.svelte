@@ -12,9 +12,11 @@
 	import OrgShell from '#lib/components/OrgShell.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
 	import Select from '#lib/components/ui/FormSelect.svelte';
+	import MoneyInput from '#lib/components/ui/MoneyInput.svelte';
+	import ProjectPoolPanel from '#lib/components/projects/ProjectPoolPanel.svelte';
 	import TicketingPanel from '#lib/components/projects/TicketingPanel.svelte';
 	import { datesLabel, pretixErrorText } from '#lib/components/projects/helpers.ts';
-	import { fmtMoney } from '#lib/fmt.ts';
+	import { fmtMoney, rupiahInput } from '#lib/fmt.ts';
 	import { submit } from '#lib/forms.ts';
 	import { stack } from '#lib/table.ts';
 	import * as m from '#lib/paraglide/messages.js';
@@ -25,10 +27,12 @@
 	const slug = $derived(data.shell.org.slug);
 	let addPurposeId = $state('');
 	let newPurposeKind = $state('expense');
+	let newPurposeAmount = $state('');
 	let purposeDialogOpen = $state(false);
 	let purposeTab = $state<'create' | 'attach'>('create');
 	let editOpen = $state(false);
-	const purposeSignature = $derived(project.purposes.map((p) => p.purposeId).join(','));
+	let editAmountTarget = $state<{ purposeId: number; name: string; value: string } | null>(null);
+	const purposeSignature = $derived(project.purposes.map((p) => `${p.purposeId}:${p.expectedMinor ?? ''}`).join(','));
 	// A saved change closes the dialogs.
 	$effect.pre(() => {
 		void project.updatedAt;
@@ -37,9 +41,11 @@
 	$effect.pre(() => {
 		void purposeSignature;
 		purposeDialogOpen = false;
+		editAmountTarget = null;
 	});
 	function openPurposeDialog(tab: 'create' | 'attach' = data.canCreatePurpose ? 'create' : 'attach') {
 		purposeTab = tab;
+		newPurposeAmount = '';
 		purposeDialogOpen = true;
 	}
 	let startDate = $state('');
@@ -80,6 +86,7 @@
 	<div class="stack">
 		{#if errorText}<Notice tone="danger">{errorText}</Notice>{/if}
 		{#if data.saved}<Notice tone="success">{m.projects_saved()}</Notice>{/if}
+		{#if data.amountSaved}<Notice tone="success">{m.projects_purpose_amount_saved()}</Notice>{/if}
 		{#if data.moved !== null}<Notice tone="success">{m.projects_moved_notice({ moved: Number(data.moved), skipped: Number(data.skipped ?? 0) })}</Notice>{/if}
 
 		{#if project.notes}<MarkdownView source={project.notes} />{/if}
@@ -134,11 +141,23 @@
 									{/if}
 									{#if project.can.manage}
 										<td class="cell--action">
-											<form method="POST" action="?/removePurpose" use:submit={{ confirm: m.projects_remove_confirm_text({ name: line.name }), confirmLabel: m.projects_remove() }}>
-												<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
-												<input type="hidden" name="purpose_id" value={line.purposeId} />
-												<Button type="submit" variant="ghost" size="sm" aria-label={m.projects_remove_aria({ name: line.name })}>{m.projects_remove()}</Button>
-											</form>
+											<div class="row-actions">
+												<Button
+													type="button"
+													variant="ghost"
+													size="sm"
+													aria-label={m.projects_purpose_amount_edit_aria({ name: line.name })}
+													onclick={() => (editAmountTarget = { purposeId: line.purposeId, name: line.name, value: line.expectedMinor === null ? '' : rupiahInput(line.expectedMinor) })}
+													data-edit-expected={line.purposeId}
+												>
+													<Icon name="pencil" size={14} />{m.projects_purpose_amount_edit()}
+												</Button>
+												<form method="POST" action="?/removePurpose" use:submit={{ confirm: m.projects_remove_confirm_text({ name: line.name }), confirmLabel: m.projects_remove() }}>
+													<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
+													<input type="hidden" name="purpose_id" value={line.purposeId} />
+													<Button type="submit" variant="ghost" size="sm" aria-label={m.projects_remove_aria({ name: line.name })}>{m.projects_remove()}</Button>
+												</form>
+											</div>
 										</td>
 									{/if}
 								</tr>
@@ -156,6 +175,15 @@
 				</Empty>
 			{/if}
 		</section>
+
+		<ProjectPoolPanel
+			csrfToken={data.shell.csrfToken}
+			{slug}
+			pool={data.pool}
+			linkableTxns={data.linkableTxns}
+			canPool={data.canPool}
+			allocatedNotice={data.allocatedNotice}
+		/>
 
 		<TicketingPanel
 				csrfToken={data.shell.csrfToken}
@@ -199,6 +227,11 @@
 								<Label for="project-purpose-kind">{m.purposes_field_kind()}</Label>
 								<Select id="project-purpose-kind" name="kind" required items={[{ value: 'expense', label: m.projects_kind_expense() }, { value: 'income', label: m.projects_kind_income() }]} bind:value={newPurposeKind} />
 							</div>
+							<div class="field field--wide">
+								<Label for="project-purpose-amount">{m.projects_purpose_amount_label()}</Label>
+								<MoneyInput id="project-purpose-amount" name="expected_amount" bind:value={newPurposeAmount} />
+								<p class="hint">{m.projects_purpose_amount_hint()}</p>
+							</div>
 						</div>
 						<div class="form-actions">
 							<Button type="submit" variant="default"><Icon name="plus" size={16} />{m.projects_create_purpose_submit()}</Button>
@@ -224,6 +257,30 @@
 						<div class="form-actions">
 							<Button type="submit" variant="default"><Icon name="plus" size={16} />{m.projects_add_submit()}</Button>
 							<Button type="button" variant="ghost" onclick={() => (purposeDialogOpen = false)}>{m.projects_cancel()}</Button>
+						</div>
+					</form>
+				{/if}
+			</Dialog.Content>
+		</Dialog.Root>
+
+		<Dialog.Root open={editAmountTarget !== null} onOpenChange={(open) => { if (!open) editAmountTarget = null; }}>
+			<Dialog.Content class="sm:max-w-md" data-edit-amount-dialog>
+				{#if editAmountTarget}
+					<Dialog.Header>
+						<Dialog.Title>{m.projects_purpose_amount_dialog_title()}</Dialog.Title>
+						<Dialog.Description>{editAmountTarget.name}</Dialog.Description>
+					</Dialog.Header>
+					<form method="POST" action="?/setExpected" class="form" use:submit>
+						<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
+						<input type="hidden" name="purpose_id" value={editAmountTarget.purposeId} />
+						<div class="field">
+							<Label for="edit-expected-amount">{m.projects_purpose_amount_label()}</Label>
+							<MoneyInput id="edit-expected-amount" name="expected_amount" bind:value={editAmountTarget.value} />
+							<p class="hint">{m.projects_purpose_amount_dialog_hint()}</p>
+						</div>
+						<div class="form-actions">
+							<Button type="submit" variant="default"><Icon name="check" size={16} />{m.projects_purpose_amount_save()}</Button>
+							<Button type="button" variant="ghost" onclick={() => (editAmountTarget = null)}>{m.projects_cancel()}</Button>
 						</div>
 					</form>
 				{/if}
@@ -263,6 +320,7 @@
 	.stat-cards [data-tone='negative'] dd { color: var(--danger); }
 	.diff-pending { color: var(--warning-text); background: var(--warning-bg); }
 	.diff-off { color: var(--danger); font-weight: 600; background: var(--danger-bg); }
+	.row-actions { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; }
 	.cell--action { text-align: right; vertical-align: middle; }
 	.dialog-tabs { display: flex; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
 </style>

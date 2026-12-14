@@ -5,6 +5,7 @@ import { committedBy } from '../audit';
 import { randomHex } from '../tokens';
 import type { TxnCtx } from '../txns';
 import type { PurposeKind } from '#lib/purposes.ts';
+import { parseRupiah } from '#lib/fmt.ts';
 import { markdownToPlain } from '#lib/markdown.ts';
 import type { D1PreparedStatement } from '#lib/d1.ts';
 import { commitPurposeMutation, createPurposeRow, purposeAuditStatement } from './mutation';
@@ -30,6 +31,13 @@ export async function createPurpose(ctx: TxnCtx, form: FormData): Promise<never>
 			throw error(400, 'Choose a project of this organization.');
 		}
 	}
+	const rawExpected = formStr(form, 'expected_amount').trim();
+	let expectedMinor: number | null = null;
+	if (rawExpected !== '') {
+		const parsed = parseRupiah(rawExpected);
+		if (parsed === null || parsed <= 0) throw error(400, 'Expected amount must be a positive IDR figure.');
+		expectedMinor = parsed;
+	}
 	const mine = me(ctx);
 	const createdId = await createPurposeRow(ctx.db, ctx.org.id, name, kind as PurposeKind, mine.id, projectId);
 	if (createdId === null) throw error(400, `A ${kind} purpose with this name already exists.`);
@@ -37,11 +45,19 @@ export async function createPurpose(ctx: TxnCtx, form: FormData): Promise<never>
 	// action never leaves an unaudited record behind.
 	try {
 		const now = nowMs();
-		const statements: D1PreparedStatement[] = [
+		const statements: D1PreparedStatement[] = [];
+		if (expectedMinor !== null) {
+			statements.push(
+				ctx.db
+					.prepare('UPDATE purposes SET expected_minor = ?1, expected_source = ?2, expected_at = ?3 WHERE id = ?4 AND org_id = ?5')
+					.bind(expectedMinor, 'manual', now, createdId, ctx.org.id)
+			);
+		}
+		statements.push(
 			ctx.db
 				.prepare('INSERT INTO purpose_audit (org_id,purpose_id,actor_membership_id,action,previous_status,new_status,details,created_at) VALUES (?1,?2,?3,?4,NULL,?5,?6,?7)')
-				.bind(ctx.org.id, createdId, mine.id, 'created', 'pending', '{}', now)
-		];
+				.bind(ctx.org.id, createdId, mine.id, 'created', 'pending', JSON.stringify(expectedMinor !== null ? { expectedMinor } : {}), now)
+		);
 		if (projectId !== null) {
 			statements.push(
 				ctx.db

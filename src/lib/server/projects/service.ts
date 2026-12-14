@@ -245,27 +245,59 @@ export async function deleteProject(ctx: TxnCtx, id: number): Promise<void> {
 }
 
 /** Creates a new purpose directly inside a project and assigns the acting member as responsible. */
-export async function createProjectPurpose(ctx: TxnCtx, projectId: number, input: { name: string; kind: string }): Promise<number> {
+export async function createProjectPurpose(ctx: TxnCtx, projectId: number, input: { name: string; kind: string; expectedMinor?: number | null }): Promise<number> {
 	requirePermission(ctx, 'ManagePurposes');
 	requirePermission(ctx, 'ManageProjects');
 	if (!(await projectRow(ctx.db, ctx.org.id, projectId))) throw error(404, 'Project not found.');
 	const name = (input.name ?? '').trim();
 	if (name === '' || byteLen(name) > 300) throw error(400, 'Supply a purpose name of up to 300 characters.');
 	if (input.kind !== 'income' && input.kind !== 'expense') throw error(400, 'Choose whether the purpose records income or expense.');
+	const expectedMinor = input.expectedMinor ?? null;
+	if (expectedMinor !== null && (!Number.isSafeInteger(expectedMinor) || expectedMinor <= 0)) {
+		throw error(400, 'Expected amount must be a positive IDR figure.');
+	}
 	const mine = me(ctx);
 	const createdId = await createPurposeRow(ctx.db, ctx.org.id, name, input.kind, mine.id);
 	if (createdId === null) throw error(400, `A ${input.kind} purpose with this name already exists.`);
 	const now = nowMs();
 	await ctx.db.batch([
-		ctx.db.prepare('UPDATE purposes SET project_id = ?1 WHERE id = ?2 AND org_id = ?3').bind(projectId, createdId, ctx.org.id),
+		ctx.db
+			.prepare('UPDATE purposes SET project_id = ?1, expected_minor = ?2, expected_source = ?3, expected_at = ?4 WHERE id = ?5 AND org_id = ?6')
+			.bind(projectId, expectedMinor, expectedMinor === null ? null : 'manual', expectedMinor === null ? null : now, createdId, ctx.org.id),
 		ctx.db.prepare('INSERT OR IGNORE INTO purpose_responsibles (purpose_id,membership_id,since) VALUES (?1,?2,?3)').bind(createdId, mine.id, now),
 		ctx.db.prepare('INSERT OR IGNORE INTO purpose_responsible_history (purpose_id,membership_id,since) VALUES (?1,?2,?3)').bind(createdId, mine.id, now),
 		ctx.db
 			.prepare('INSERT INTO purpose_audit (org_id,purpose_id,actor_membership_id,action,previous_status,new_status,details,created_at) VALUES (?1,?2,?3,?4,NULL,?5,?6,?7)')
-			.bind(ctx.org.id, createdId, mine.id, 'created', 'pending', JSON.stringify({ projectId }), now),
+			.bind(ctx.org.id, createdId, mine.id, 'created', 'pending', JSON.stringify({ projectId, ...(expectedMinor !== null ? { expectedMinor } : {}) }), now),
 		committedBy(ctx, 'project.purpose_moved', `purpose:${createdId}`)
 	]);
 	return createdId;
+}
+
+/** Sets or clears the manual expected amount on a purpose belonging to a project. */
+export async function updateProjectPurposeExpected(ctx: TxnCtx, projectId: number, purposeId: number, expectedMinor: number | null): Promise<void> {
+	requirePermission(ctx, 'ManageProjects');
+	if (expectedMinor !== null && (!Number.isSafeInteger(expectedMinor) || expectedMinor <= 0)) {
+		throw error(400, 'Expected amount must be a positive IDR figure.');
+	}
+	const purpose = await qOne<{ id: number; expected_minor: number | null }>(
+		ctx.db,
+		'SELECT id, expected_minor FROM purposes WHERE id = ?1 AND org_id = ?2 AND project_id = ?3',
+		[purposeId, ctx.org.id, projectId]
+	);
+	if (!purpose) throw error(404, 'Purpose not found in this project.');
+	if (purpose.expected_minor === expectedMinor) return;
+	const now = nowMs();
+	const mine = me(ctx);
+	await ctx.db.batch([
+		ctx.db
+			.prepare('UPDATE purposes SET expected_minor = ?1, expected_source = ?2, expected_at = ?3, updated_at = ?4 WHERE id = ?5 AND org_id = ?6')
+			.bind(expectedMinor, expectedMinor === null ? null : 'manual', expectedMinor === null ? null : now, now, purposeId, ctx.org.id),
+		ctx.db
+			.prepare('INSERT INTO purpose_audit (org_id,purpose_id,actor_membership_id,action,previous_status,new_status,details,created_at) VALUES (?1,?2,?3,?4,NULL,NULL,?5,?6)')
+			.bind(ctx.org.id, purposeId, mine.id, 'expected_updated', JSON.stringify({ before: purpose.expected_minor, after: expectedMinor }), now),
+		committedBy(ctx, 'purpose.expected_updated', `purpose:${purposeId}`)
+	]);
 }
 
 /** Moves a purpose into a project, or out with `projectId = null`. Both must belong to this organization. */

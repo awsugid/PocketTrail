@@ -9,6 +9,7 @@
 	import OrgShell from '#lib/components/OrgShell.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
 	import Select from '#lib/components/ui/FormSelect.svelte';
+	import MoneyInput from '#lib/components/ui/MoneyInput.svelte';
 	import FilterBar from '#lib/components/list/FilterBar.svelte';
 	import SummaryStrip from '#lib/components/list/SummaryStrip.svelte';
 	import OwnerChip from '#lib/components/list/OwnerChip.svelte';
@@ -55,6 +56,11 @@
 		<div class="field">
 			<Label for="purpose-kind-{mode}">{m.purposes_field_kind()}</Label>
 			<Select id="purpose-kind-{mode}" name="kind" items={[{ value: 'expense', label: m.projects_kind_expense() }, { value: 'income', label: m.projects_kind_income() }]} bind:value={kind} required />
+		</div>
+		<div class="field">
+			<Label for="purpose-amount-{mode}">{m.projects_purpose_amount_label()}</Label>
+			<MoneyInput id="purpose-amount-{mode}" name="expected_amount" />
+			<p class="hint">{m.projects_purpose_amount_hint()}</p>
 		</div>
 		{#if data.canManageProjects && data.projectOptions.length > 0}
 			<div class="field">

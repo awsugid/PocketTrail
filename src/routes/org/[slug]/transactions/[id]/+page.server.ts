@@ -2,6 +2,7 @@ import { actionForm, approveExpense, requestExpenseChanges, addComment, requireO
 import { qAll } from '#lib/server/db.ts';
 import { flashMessage, localized } from './errors';
 import { projectRefs, projectsOfPurposes } from '#lib/server/projects/links.ts';
+import { transactionProjectPools } from '#lib/server/projects/reconcile.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 // Per-entry authorization: the row is looked up by (id, org_id) together, so a
@@ -22,6 +23,7 @@ export const load: PageServerLoad = async (event) => {
 	const purposeResponsibleIds: Record<number, number[]> = {};
 	for (const row of responsibleRows) (purposeResponsibleIds[row.purpose_id] ??= []).push(row.membership_id);
 	const projectOfPurpose = await projectsOfPurposes(ctx, purposeIds);
+	const projectPools = await transactionProjectPools(ctx, txn.id);
 	const canManageProjects = ctx.can('ManageProjects');
 	const projects = canManageProjects ? await projectRefs(ctx) : [];
 	return {
@@ -29,6 +31,7 @@ export const load: PageServerLoad = async (event) => {
 		txn,
 		review: txn.review,
 		projectOfPurpose,
+		projectPools,
 		projects,
 		purposeResponsibleIds,
 		canManageMembers: ctx.can('ManageMembers'),

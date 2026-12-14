@@ -1,8 +1,10 @@
 import { isHttpError, redirect } from '@sveltejs/kit';
 import { requireOrg, actionForm, numericPathId, txnShell } from '#lib/server/txns.ts';
 import {
-	applyManualTicketFigures, createProjectPurpose, deleteProject, linkProjectToEvent, listCheckinLists, listPretixEvents,
-	projectDetail, setPurposeProject, syncProjectFromPretix, ticketingConnection, updateProject
+	applyManualTicketFigures, applyProjectAutoAllocation, createProjectPurpose, deleteProject, linkProjectToEvent,
+	linkProjectTransaction, listCheckinLists, listLinkableTransactions, listPretixEvents, projectDetail,
+	projectPoolSummary, setPurposeProject, syncProjectFromPretix, ticketingConnection, unlinkProjectTransaction,
+	updateProject, updateProjectPurposeExpected
 } from '#lib/server/projects.ts';
 import { parseRupiah } from '#lib/fmt.ts';
 import { purposesWithoutProject } from '#lib/server/projects/links.ts';
@@ -19,10 +21,19 @@ export const load: PageServerLoad = async (event) => {
 		const found = project.purposes.find((p) => p.ticketRole === role && p.expectedMinor !== null);
 		return found ? { purposeId: found.purposeId, expectedMinor: found.expectedMinor, recordedMinor: found.recordedMinor, differenceMinor: found.differenceMinor } : null;
 	};
+	const canPool = project.can.manage && ctx.can('DocumentTransactions');
+	const pool = await projectPoolSummary(ctx, project.id);
+	const linkableTxns = canPool ? await listLinkableTransactions(ctx, project.id) : [];
+	const allocatedParam = event.url.searchParams.get('allocated');
 	return {
 		shell: await txnShell(ctx),
 		project,
 		ticketing,
+		pool,
+		linkableTxns,
+		canPool,
+		allocatedNotice: allocatedParam ? { allocations: Number(allocatedParam), transactions: Number(event.url.searchParams.get('allocated_txns') ?? 0) } : null,
+		amountSaved: event.url.searchParams.get('amount_saved') === '1',
 		commitmentCheck: { collected: line('collected'), refund: line('refund') },
 		syncResult: event.url.searchParams.get('synced') === '1' ? { paidTicketCount: Number(event.url.searchParams.get('paid') ?? 0), checkOutCount: Number(event.url.searchParams.get('outs') ?? 0) } : null,
 		syncWarning: event.url.searchParams.get('sync_warn'),
@@ -155,9 +166,60 @@ export const actions: Actions = {
 		const ctx = await requireOrg(event, event.params.slug);
 		const form = await actionForm(event, ctx.session);
 		const id = numericPathId(event.params.id);
-		const created = await softFail(() => createProjectPurpose(ctx, id, { name: text(form, 'name'), kind: text(form, 'kind') }));
+		const rawAmount = text(form, 'expected_amount').trim();
+		const expectedMinor = rawAmount === '' ? null : parseRupiah(rawAmount);
+		if (rawAmount !== '' && (expectedMinor === null || expectedMinor <= 0)) {
+			return projectFailure(400, 'Expected amount must be a positive IDR figure.');
+		}
+		const created = await softFail(() => createProjectPurpose(ctx, id, { name: text(form, 'name'), kind: text(form, 'kind'), expectedMinor }));
 		if (typeof created !== 'number') return created;
 		redirect(303, `/org/${ctx.org.slug}/projects/${id}`);
+	},
+	setExpected: async (event) => {
+		const ctx = await requireOrg(event, event.params.slug);
+		const form = await actionForm(event, ctx.session);
+		const id = numericPathId(event.params.id);
+		const purposeId = Number(text(form, 'purpose_id'));
+		const rawAmount = text(form, 'expected_amount').trim();
+		const expectedMinor = rawAmount === '' ? null : parseRupiah(rawAmount);
+		if (rawAmount !== '' && (expectedMinor === null || expectedMinor <= 0)) {
+			return projectFailure(400, 'Expected amount must be a positive IDR figure.');
+		}
+		const result = await softFail(() => updateProjectPurposeExpected(ctx, id, purposeId, expectedMinor));
+		if (result) return result;
+		redirect(303, `/org/${ctx.org.slug}/projects/${id}?amount_saved=1`);
+	},
+	linkTransaction: async (event) => {
+		const ctx = await requireOrg(event, event.params.slug);
+		const form = await actionForm(event, ctx.session);
+		const id = numericPathId(event.params.id);
+		const txnId = Number(text(form, 'transaction_id'));
+		const rawAmount = text(form, 'amount').trim();
+		const amountMinor = rawAmount === '' ? null : parseRupiah(rawAmount);
+		if (rawAmount !== '' && (amountMinor === null || amountMinor <= 0)) {
+			return projectFailure(400, 'Amount must be a positive IDR figure.');
+		}
+		const result = await softFail(() => linkProjectTransaction(ctx, id, txnId, amountMinor));
+		if (result) return result;
+		redirect(303, `/org/${ctx.org.slug}/projects/${id}`);
+	},
+	unlinkTransaction: async (event) => {
+		const ctx = await requireOrg(event, event.params.slug);
+		const form = await actionForm(event, ctx.session);
+		const id = numericPathId(event.params.id);
+		const result = await softFail(() => unlinkProjectTransaction(ctx, id, Number(text(form, 'transaction_id'))));
+		if (result) return result;
+		redirect(303, `/org/${ctx.org.slug}/projects/${id}`);
+	},
+	autoAllocate: async (event) => {
+		const ctx = await requireOrg(event, event.params.slug);
+		const form = await actionForm(event, ctx.session);
+		const id = numericPathId(event.params.id);
+		const kind = text(form, 'kind') === 'income' ? 'income' : 'expense';
+		const mode = text(form, 'mode') === 'exact' ? 'exact' : 'reconcile';
+		const outcome = await softFail(() => applyProjectAutoAllocation(ctx, id, kind, mode));
+		if (outcome && !('allocationsCreated' in outcome)) return outcome;
+		redirect(303, `/org/${ctx.org.slug}/projects/${id}?allocated=${outcome?.allocationsCreated ?? 0}&allocated_txns=${outcome?.transactionsUpdated ?? 0}`);
 	},
 	addPurpose: async (event) => {
 		const ctx = await requireOrg(event, event.params.slug);

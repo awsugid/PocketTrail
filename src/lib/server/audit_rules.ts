@@ -182,7 +182,11 @@ export function actionLabel(action: string): string {
 		case 'project.purpose_removed': return 'Purpose removed from project';
 		case 'project.ticket_synced': return 'Tickets synced from Pretix';
 		case 'project.ticket_figures_set': return 'Ticket figures updated';
+		case 'project.txn_linked': return 'Transaction linked to project';
+		case 'project.txn_unlinked': return 'Transaction unlinked from project';
+		case 'project.auto_allocated': return 'Project pool auto-allocated';
 		case 'purpose.created': return 'Purpose created';
+		case 'purpose.expected_updated': return 'Purpose amount updated';
 		case 'ticketing.saved': return 'Ticketing connection saved';
 		case 'ticketing.updated': return 'Ticketing connection updated';
 		case 'ticketing.token_set': return 'Ticketing token saved';
