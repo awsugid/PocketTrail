@@ -54,11 +54,8 @@
 	{/if}
 </AccountShell>
 
-<style>
+	<style>
 	.claim-list__lede {
 		margin: 0;
-	}
-	.panel :global(.claim-empty__cta) {
-		margin-top: 8px;
 	}
 </style>

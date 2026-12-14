@@ -4,7 +4,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import OrgShell from '#lib/components/OrgShell.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
-	import ClaimStatusChip from '#lib/components/claims/ClaimStatusChip.svelte';
+	import ClaimRow from '#lib/components/claims/ClaimRow.svelte';
 	import { fmtDate, fmtMoment, fmtMoney } from '#lib/fmt.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { PageData } from './$types';
@@ -66,29 +66,14 @@
 		{:else}
 			<ul class="rows rows--link queue">
 				{#each data.claims as claim (claim.id)}
-					<li class="queue-row">
-						<a href="/reimburse/{claim.id}">
-							<span class="queue-row__thumb" aria-hidden="true">
-								{#if claim.receipt && claim.receipt.contentType.startsWith('image/')}
-									<img src={claim.receipt.url} alt="" loading="lazy" onerror={(event) => ((event.currentTarget as HTMLImageElement).hidden = true)} />
-								{/if}
-								<Icon name="receipt" size={20} />
-							</span>
-							<span class="rows__main">
-								<strong class="queue-row__title">{claim.description}</strong>
-								<span class="rows__sub queue-row__who"><span class="queue-row__name">{claim.claimant.name}</span> <span class="queue-row__email">{claim.claimant.email}</span></span>
-								<span class="rows__sub">
-									{when(claim)}{#if claim.eventNote} · {claim.eventNote}{/if}
-									{#if claim.possibleDuplicate}<span class="queue-row__dupe"> · {m.claim_duplicate_short()}</span>{/if}
-								</span>
-							</span>
-							<span class="queue-row__end">
-								<span class="queue-row__amount">{fmtMoney(claim.amountMinor)}</span>
-								<ClaimStatusChip status={claim.status} />
-							</span>
-							<Icon name="chevron" size={16} class="tail" />
-						</a>
-					</li>
+					<ClaimRow
+						class="queue-row"
+						claim={{ ...claim, orgName: null }}
+						href="/reimburse/{claim.id}"
+						who={claim.claimant.name}
+						whoEmail={claim.claimant.email}
+						sub={[when(claim), claim.eventNote].filter(Boolean).join(' · ')}
+					/>
 				{/each}
 			</ul>
 		{/if}
@@ -100,65 +85,13 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 8px;
-		margin: 0 0 12px;
-		padding: 6px 12px;
+		margin: 0 0 16px;
+		padding: 8px 12px;
+		border: 1px solid color-mix(in srgb, var(--info-text) 22%, transparent);
 		border-radius: var(--radius-control);
 		background: var(--info-bg);
 		color: var(--info-text);
-		font-weight: 550;
-	}
-	.queue-row__thumb {
-		position: relative;
-		display: grid;
-		flex: none;
-		place-items: center;
-		width: 44px;
-		height: 44px;
-		overflow: hidden;
-		border-radius: var(--radius-control);
-		background: var(--surface-2);
-		color: var(--text-secondary);
-	}
-	.queue-row__thumb img {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
-	}
-	.queue-row__title {
-		display: block;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.queue-row__who {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0 6px;
-		min-width: 0;
-	}
-	.queue-row__name {
-		color: var(--text);
-		font-weight: 550;
-	}
-	.queue-row__email {
-		overflow-wrap: anywhere;
-	}
-	.queue-row__dupe {
-		color: var(--warning-text);
-		font-weight: 600;
-	}
-	.queue-row__end {
-		display: flex;
-		flex: none;
-		flex-direction: column;
-		align-items: flex-end;
-		gap: 4px;
-	}
-	.queue-row__amount {
+		font-weight: 500;
 		font-variant-numeric: tabular-nums;
-		font-weight: 600;
-		white-space: nowrap;
 	}
 </style>

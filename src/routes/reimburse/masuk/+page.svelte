@@ -190,7 +190,7 @@
 <style>
 	.pool-lede {
 		max-width: 72ch;
-		margin: -4px 0 16px;
+		margin: 0 0 16px;
 		color: var(--text-secondary);
 	}
 	.pool-notice :global(.notice > div) {
@@ -260,7 +260,7 @@
 	:global(.pool-dialog) {
 		max-height: calc(100dvh - 2rem);
 		overflow-y: auto;
-		gap: 14px !important;
+		gap: 16px !important;
 		padding: 20px !important;
 		background: var(--surface) !important;
 	}
@@ -270,19 +270,19 @@
 		}
 	}
 	:global(.pool-dialog__title) {
-		font-size: 17px !important;
-		font-weight: 650;
+		font-size: 18px !important;
+		font-weight: 600;
 		letter-spacing: -0.015em;
 	}
 	:global(.pool-dialog__summary) {
 		display: flex;
 		flex-direction: column;
-		gap: 2px;
-		margin-top: 2px;
+		gap: 4px;
+		margin-top: 4px;
 	}
 	.pool-dialog__what {
 		color: var(--text);
-		font-weight: 550;
+		font-weight: 500;
 		overflow-wrap: anywhere;
 	}
 	.pool-dialog__meta {

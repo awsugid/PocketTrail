@@ -19,6 +19,6 @@
 
 <style>
 	.claim-dupe p {
-		margin: 2px 0 0;
+		margin: 4px 0 0;
 	}
 </style>

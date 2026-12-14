@@ -201,7 +201,7 @@
 					{#if data.transferProofs.length}
 						<h3 class="claim-detail__sub">{m.claim_detail_transfer_proof()}</h3>
 						<ul class="claim-files">
-							{#each data.transferProofs as file (file.id)}<li><a href={file.url} target="_blank" rel="noopener"><Icon name="file" size={14} />{file.filename}</a></li>{/each}
+							{#each data.transferProofs as file (file.id)}<li><a href={file.url} target="_blank" rel="noopener"><Icon name="file" size={16} />{file.filename}</a></li>{/each}
 						</ul>
 					{/if}
 				</div>
@@ -292,21 +292,27 @@
 	.claim-detail {
 		max-width: 880px;
 	}
+	.claim-detail :global(.facts--rows) {
+		margin: 0;
+	}
+	.claim-detail :global(.facts--rows) > :global(:nth-last-child(-n + 2)) {
+		border-bottom: 0;
+	}
 	.claim-status__text {
 		margin: 0;
 		font-size: 15px;
-		font-weight: 550;
+		font-weight: 500;
 	}
 	.claim-status--changes_requested {
-		border-color: var(--attention-text);
+		border-left: 3px solid var(--attention-text);
 	}
 	.claim-status__note {
 		display: flex;
 		flex-direction: column;
-		gap: 2px;
-		margin: 10px 0 0;
+		gap: 4px;
+		margin: 12px 0 0;
 		padding: 8px 12px;
-		border-left: 3px solid var(--border-strong);
+		border-left: 2px solid var(--border-strong);
 		background: var(--surface-2);
 		border-radius: 0 var(--radius-control) var(--radius-control) 0;
 		white-space: pre-wrap;
@@ -336,12 +342,16 @@
 		border: 1px solid var(--border);
 		border-radius: var(--radius-control);
 		background: var(--surface-2);
+		transition: border-color 120ms var(--ease);
+	}
+	.claim-receipt:hover img {
+		border-color: var(--border-strong);
 	}
 	.claim-receipt__file,
 	.claim-files a {
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
+		gap: 8px;
 		overflow-wrap: anywhere;
 	}
 	.claim-receipt__file {
@@ -354,7 +364,7 @@
 		list-style: none;
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
+		gap: 8px;
 	}
 	.claim-detail__sub {
 		margin: 16px 0 0;
@@ -363,7 +373,7 @@
 	.claim-thread {
 		display: flex;
 		flex-direction: column;
-		gap: 14px;
+		gap: 16px;
 	}
 	.claim-thread__form {
 		max-width: none;
@@ -372,13 +382,13 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 10px 16px;
+		gap: 12px 16px;
 	}
 	.claim-withdraw__text {
 		flex: 1 1 240px;
 	}
 	.claim-withdraw__text p {
-		margin: 2px 0 0;
+		margin: 4px 0 0;
 	}
 	.claim-withdraw__form .form-error {
 		flex-basis: 100%;

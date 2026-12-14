@@ -161,7 +161,7 @@
 						<p class="owner-status__payout"><Icon name="bank" size={16} /><span>{data.payout.bankName} · <span class="mono owner-status__number">{data.payout.accountNumber}</span> · {m.claim_payout_holder_line({ name: data.payout.accountHolder })}</span></p>
 					{/if}
 					{#if data.changedPayout}
-						<p class="owner-status__changed"><Icon name="alert" size={14} /><a href="#payout-heading">{m.claim_owner_payout_changed_jump()}</a></p>
+						<p class="owner-status__changed"><Icon name="alert" size={16} /><a href="#payout-heading">{m.claim_owner_payout_changed_jump()}</a></p>
 					{/if}
 					{#if data.claim.expiresInDays !== null && data.claim.status === 'changes_requested'}
 						<p class="hint">{m.claim_owner_changes_days_left({ count: data.claim.expiresInDays })}</p>
@@ -225,7 +225,7 @@
 					{#if data.transferProofs.length}
 						<h3 class="owner__sub">{m.claim_detail_transfer_proof()}</h3>
 						<ul class="owner-files">
-							{#each data.transferProofs as file (file.id)}<li><a class="owner-file" href={file.url} target="_blank" rel="noopener"><Icon name="file" size={14} />{file.filename}</a> <span class="hint">{fmtMoment(file.createdAt)}</span></li>{/each}
+							{#each data.transferProofs as file (file.id)}<li><a class="owner-file" href={file.url} target="_blank" rel="noopener"><Icon name="file" size={16} />{file.filename}</a> <span class="hint">{fmtMoment(file.createdAt)}</span></li>{/each}
 						</ul>
 					{/if}
 				</div>
@@ -361,28 +361,28 @@
 		border-bottom: 0;
 	}
 	.owner-amount {
-		font-weight: 650;
+		font-weight: 600;
 		font-variant-numeric: tabular-nums;
 	}
 	.owner__sub {
-		margin: 4px 0 8px;
+		margin: 0 0 8px;
 		font-size: 14px;
 	}
 	.owner-status__text {
 		margin: 0;
 		font-size: 15px;
-		font-weight: 550;
+		font-weight: 500;
 	}
 	.owner-status--waiting {
-		border-color: var(--attention-text);
+		border-left: 3px solid var(--attention-text);
 	}
 	.owner-status__note {
 		display: flex;
 		flex-direction: column;
-		gap: 2px;
+		gap: 4px;
 		margin: 0;
 		padding: 8px 12px;
-		border-left: 3px solid var(--border-strong);
+		border-left: 2px solid var(--border-strong);
 		background: var(--surface-2);
 		border-radius: 0 var(--radius-control) var(--radius-control) 0;
 		white-space: pre-wrap;
@@ -406,7 +406,7 @@
 	.owner-status__changed {
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: 8px;
 		margin: 0;
 		color: var(--warning-text);
 		font-weight: 600;
@@ -433,7 +433,7 @@
 		margin-top: 12px;
 	}
 	.owner-related {
-		margin: -8px 0 0;
+		margin: 0;
 	}
 	.owner-receipt {
 		display: flex;
@@ -449,17 +449,21 @@
 		border: 1px solid var(--border);
 		border-radius: var(--radius-control);
 		background: var(--surface-2);
+		transition: border-color 120ms var(--ease);
+	}
+	.owner-receipt:hover img {
+		border-color: var(--border-strong);
 	}
 	.owner-file {
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
+		gap: 8px;
 		overflow-wrap: anywhere;
 	}
 	.owner-files {
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
+		gap: 8px;
 		margin: 8px 0 0;
 		padding: 0;
 		list-style: none;
@@ -467,7 +471,7 @@
 	.owner-thread {
 		display: flex;
 		flex-direction: column;
-		gap: 14px;
+		gap: 16px;
 	}
 	.owner-thread__form {
 		max-width: none;
@@ -487,7 +491,7 @@
 		border-radius: 50%;
 		background: var(--neutral-bg);
 		color: var(--text-secondary);
-		font-weight: 650;
+		font-weight: 600;
 	}
 	.owner-person__avatar img {
 		width: 100%;
@@ -513,7 +517,8 @@
 		flex-direction: column;
 		gap: 8px;
 		padding: 12px;
-		border: 1px solid var(--warning-text);
+		border: 1px solid color-mix(in srgb, var(--warning-text) 28%, transparent);
+		border-left: 3px solid var(--warning-text);
 		border-radius: var(--radius-control);
 		background: var(--warning-bg);
 		color: var(--text);
@@ -524,11 +529,11 @@
 	.owner-changed__title {
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: 8px;
 		color: var(--warning-text);
 	}
 	.owner-changed__new {
-		padding: 8px 10px;
+		padding: 8px 12px;
 		border-radius: var(--radius-control);
 		background: var(--surface);
 	}

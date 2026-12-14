@@ -189,7 +189,7 @@
 	.claim-form__section {
 		display: flex;
 		flex-direction: column;
-		gap: 14px;
+		gap: 16px;
 	}
 	.claim-form__submit {
 		display: flex;
@@ -206,8 +206,8 @@
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 6px;
-		padding-block: 28px;
+		gap: 8px;
+		padding-block: 32px;
 		text-align: center;
 	}
 	.claim-success__body :global(.notice) {
@@ -218,21 +218,22 @@
 		place-items: center;
 		width: 56px;
 		height: 56px;
-		margin-bottom: 6px;
+		margin-bottom: 8px;
 		border-radius: 50%;
 		background: var(--success-bg);
 		color: var(--success);
 	}
 	.claim-success__amount {
 		margin: 0;
-		font-size: 26px;
-		font-weight: 650;
+		font-size: 28px;
+		font-weight: 600;
+		line-height: 1.15;
 		font-variant-numeric: tabular-nums;
 		letter-spacing: -0.02em;
 	}
 	.claim-success__what {
 		margin: 0;
-		font-weight: 550;
+		font-weight: 500;
 		overflow-wrap: anywhere;
 	}
 	.claim-success__actions {
@@ -241,7 +242,7 @@
 		gap: 8px;
 		width: 100%;
 		max-width: 320px;
-		margin-top: 12px;
+		margin-top: 16px;
 	}
 	@media (min-width: 720px) {
 		.claim-form__submit :global(.claim-form__send) {
