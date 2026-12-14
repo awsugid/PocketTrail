@@ -145,7 +145,7 @@ export async function checks(ctx) {
         const linker = await googleSignInOf('linker@example.test', 'journey-sub-linker');
         const linkPage = await linker.get(`/invitations/accept?token=${token}`);
         const linkHtml = await linkPage.text();
-        check('the emailed link opens for the matching signed-in invitee', linkPage.status === 200 && linkHtml.includes('Join'), `${linkPage.status}`);
+        check('the emailed link opens for the matching signed-in invitee', linkPage.status === 200 && /Join|Gabung ke/.test(linkHtml), `${linkPage.status}`);
         const linkerCsrf = extractCsrf(linkHtml) ?? '';
 
         const acceptedLink = await linker.postForm('/invitations/accept?/accept', {

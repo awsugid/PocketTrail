@@ -33,10 +33,10 @@ export async function checks(ctx) {
 	check('the import page renders for an importer', importsIndex.status === 200, String(importsIndex.status));
 	check(
 		'the preview form and stepper are present',
-		/Import a Jago statement/.test(indexHtml) &&
+		/Import a Jago statement|Pilih PDF mutasi/.test(indexHtml) &&
 			/Choose PDF|Pilih PDF/.test(indexHtml) &&
 			/Preview transactions|Pratinjau transaksi/.test(indexHtml) &&
-			/Nothing is added until you confirm/.test(indexHtml)
+			/Nothing is added until you confirm|Belum ada yang ditambahkan sampai kamu konfirmasi/i.test(indexHtml)
 	);
 	const rowsBeforeImport = ledgerRows(await (await alice.get('/org/demo-jakarta/transactions')).text());
 
@@ -77,16 +77,16 @@ export async function checks(ctx) {
 		const preview = await alice.get(batchPath);
 		const previewHtml = await preview.text();
 		check('the batch preview renders', preview.status === 200, String(preview.status));
-		check('the batch is shown as a preview, not a result', previewHtml.includes('Review transactions') && previewHtml.includes('Will import'));
-		check('new rows are planned for import', (previewHtml.split('Will import').length - 1) === 2, 'plan badges');
-		check('the import count is confirmed before importing', /Import 2 new transactions/.test(previewHtml));
+		check('the batch is shown as a preview, not a result', /Review transactions|Cek transaksi/.test(previewHtml) && /Will import|Akan diimpor/.test(previewHtml));
+		check('new rows are planned for import', (previewHtml.match(/Will import|Akan diimpor/g)?.length ?? 0) === 2, 'plan badges');
+		check('the import count is confirmed before importing', /Import 2 new transactions|Impor 2 transaksi baru/.test(previewHtml));
 
 		const confirm = await alice.postForm(`${batchPath}?/confirm`, { csrf_token: csrf });
 		check('confirmation is accepted', confirm.status === 303, String(confirm.status));
 		const afterCommit = await (await alice.get(batchPath)).text();
 		check(
 			'the batch reports two imported rows',
-			/2 imported/.test(afterCommit.replace(/\s+/g, ' ')),
+			/2 imported|2 diimpor/.test(afterCommit.replace(/\s+/g, ' ')),
 			afterCommit.slice(0, 0)
 		);
 
@@ -108,7 +108,7 @@ export async function checks(ctx) {
 		const restageHtml = await (await alice.get(restagePath)).text();
 		check(
 			'a repeated import is fully skipped',
-			!restageHtml.includes('Will import') && (restageHtml.split('Skip (unchanged)').length - 1) === 2,
+			!/Will import|Akan diimpor/.test(restageHtml) && (restageHtml.match(/Skip \(unchanged\)|Dilewati \(nggak berubah\)/g)?.length ?? 0) === 2,
 			'skip badges'
 		);
 		await alice.postForm(`${restagePath}?/confirm`, { csrf_token: csrf });
@@ -141,7 +141,7 @@ export async function checks(ctx) {
 	);
 	const conflictPath = conflictStage.headers.get('location') ?? '';
 	const conflictHtml = await (await alice.get(conflictPath)).text();
-	check('a changed bank field is a conflict', conflictHtml.includes('Conflict'), 'no conflict badge');
+	check('a changed bank field is a conflict', /Conflict|Bentrok/.test(conflictHtml), 'no conflict badge');
 	check('the conflict explains the retained record', /Bank fields differ/.test(conflictHtml));
 	await alice.postForm(`${conflictPath}?/confirm`, { csrf_token: csrf });
 	const retainedLedger = await (await alice.get('/org/demo-jakarta/transactions')).text();
@@ -172,10 +172,10 @@ export async function checks(ctx) {
 	);
 	const missingPath = missingStage.headers.get('location') ?? '';
 	const missingHtml = await (await alice.get(missingPath)).text();
-	check('a missing bank ID is flagged for review', missingHtml.includes('Needs review'));
+	check('a missing bank ID is flagged for review', /Needs review|Perlu dicek/.test(missingHtml));
 	check(
 		'the missing ID blocks confirmation',
-		/Resolve before confirming/.test(missingHtml) && !/Import 0 new transactions/.test(missingHtml),
+		/Resolve before confirming|Beresin dulu sebelum konfirmasi/.test(missingHtml) && !/Import 0 new transactions|Impor 0 transaksi baru/.test(missingHtml),
 		'confirm still offered'
 	);
 	const blocked = await alice.postForm(`${missingPath}?/confirm`, { csrf_token: csrf });

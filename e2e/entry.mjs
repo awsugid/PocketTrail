@@ -104,7 +104,7 @@ await suite.run(() => withWorker(async () => {
 			assert.match(await row.innerText(), /Perlu revisi/);
 			assert.equal(await panel.getByText('Reimburse masuk').count(), 0);
 			assert.equal(await page.getByText("You're not in an organization yet").count(), 0);
-			assert.match(await page.locator('.work-lede').innerText(), /1 item is waiting/);
+			assert.match(await page.locator('.work-lede').innerText(), /1 item is waiting|Yang nunggu kamu di semua organisasi: 1/);
 			await shot(page, 'work-claimant-390');
 			await context.close();
 		});
@@ -116,7 +116,7 @@ await suite.run(() => withWorker(async () => {
 			assert.equal(response.headers.get('location'), '/org/demo-jakarta');
 			const { context, page } = await newPage(browser, 'alice', 1440);
 			await page.goto(`${ORIGIN}/orgs`);
-			await page.getByRole('heading', { name: 'Organizations' }).waitFor();
+			await page.getByRole('heading', { name: /^(Organizations|Organisasi)$/, level: 1 }).waitFor();
 			assert.equal(await page.locator('#landing-claim-new').count(), 0);
 			assert.equal(await page.getByRole('heading', { name: /^Halo/ }).count(), 0);
 			// The shell offers the pool, with the count of claims waiting (Carol's pooled claim).

@@ -147,9 +147,9 @@ await withWorker(async () => {
 				const { context, page } = await fresh({ uid: 'g:ui-rina' });
 				await page.goto(`${ORIGIN}/invitations/accept?token=${INVITE_TOKEN}`);
 				const text = await bodyText(page);
-				check(`a wrong-account invitation names the signed-in email at ${width}px`, text.includes("You're signed in as rina@example.test") && text.includes('This invitation is for newmember@example.test'));
+				check(`a wrong-account invitation names the signed-in email at ${width}px`, /You're signed in as rina@example\.test|Kamu masuk sebagai rina@example\.test/.test(text) && /This invitation is for newmember@example\.test|Undangan ini buat newmember@example\.test/.test(text));
 				await shot(page, 'invite-wrong-account');
-				await page.getByRole('button', { name: 'Switch account' }).click();
+				await page.getByRole('button', { name: /^(Switch account|Ganti akun)$/ }).click();
 				await page.waitForURL((url) => url.pathname === '/invitations/accept' && !url.search);
 				await page.locator('.gis-stub').waitFor({ timeout: 10_000 });
 				check(`switching account keeps the invitation open at ${width}px`, (await bodyText(page)).includes('Jakarta — synthetic demo'), page.url());
@@ -167,10 +167,10 @@ await withWorker(async () => {
 				const { context, page } = await fresh();
 				const invalid = await page.goto(`${ORIGIN}/invitations/accept?token=not-a-real-token`);
 				const text = await bodyText(page);
-				check(`an invalid invitation explains itself, not "Page not found", at ${width}px`, invalid?.status() === 404 && text.includes('This invitation link no longer works') && !text.includes('Page not found'));
+				check(`an invalid invitation explains itself, not "Page not found", at ${width}px`, invalid?.status() === 404 && /This invitation link no longer works|Link undangan ini udah nggak berlaku/.test(text) && !/Page not found|Halamannya nggak ketemu/.test(text));
 				await shot(page, 'invite-invalid');
 				const missing = await page.goto(`${ORIGIN}/no-such-page`);
-				check(`an unknown page renders the branded 404 at ${width}px`, missing?.status() === 404 && (await bodyText(page)).includes('Page not found'));
+				check(`an unknown page renders the branded 404 at ${width}px`, missing?.status() === 404 && /Page not found|Halamannya nggak ketemu/.test(await bodyText(page)));
 				await brandVisible(page, '404');
 				await shot(page, 'error-404');
 				await context.close();
@@ -183,10 +183,10 @@ await withWorker(async () => {
 				await page.goto(consent.href);
 				await brandVisible(page, 'consent');
 				const text = await bodyText(page);
-				check(`consent says it covers every organization, now and in future, at ${width}px`, text.includes('Covers every organization you belong to, now and in future') && text.includes('It will be able to') && text.includes("It won't be able to"));
+				check(`consent says it covers every organization, now and in future, at ${width}px`, /Covers every organization you belong to, now and in future|Berlaku buat semua organisasi yang kamu ikuti, sekarang dan nanti/.test(text) && /It will be able to|Aplikasi ini bisa/.test(text) && /It won't be able to|Aplikasi ini nggak bisa/.test(text));
 				check(`consent's main landmark is the skip-link target at ${width}px`, (await page.locator('main#main').count()) === 1);
-				const allow = await page.getByRole('button', { name: 'Allow access' }).boundingBox();
-				const cancel = await page.getByRole('button', { name: 'Cancel' }).boundingBox();
+				const allow = await page.getByRole('button', { name: /^(Allow access|Izinkan akses)$/ }).boundingBox();
+				const cancel = await page.getByRole('button', { name: /^(Cancel|Batal)$/ }).boundingBox();
 				check(
 					width < 768 ? `consent decision buttons are full width and Allow comes first at ${width}px` : `consent puts Allow to the right of Cancel at ${width}px`,
 					width < 768 ? allow.width >= width - 48 && allow.y < cancel.y : allow.x > cancel.x,
@@ -205,18 +205,18 @@ await withWorker(async () => {
 				await page.waitForLoadState('networkidle');
 				const lang = () => page.evaluate(() => document.documentElement.lang);
 				check(`the profile page defaults to Indonesian at ${width}px`, (await lang()) === 'id' && (await page.getByRole('heading', { name: 'Profil', level: 1 }).count()) === 1);
-				check(`the profile page uses the app shell and offers both languages at ${width}px`, (await page.locator('.topbar').count()) === 1 && (await page.locator('input[name=language]').count()) === 2 && (await page.getByLabel('Bahasa Indonesia').isChecked()));
+				check(`the profile page uses the app shell and offers both languages at ${width}px`, (await page.locator('.topbar').count()) === 1 && (await page.getByRole('radio').count()) === 2 && (await page.getByRole('radio', { name: 'Bahasa Indonesia' }).isChecked()));
 				await shot(page, 'profile');
-				await page.getByLabel('English').check();
+				await page.getByRole('radio', { name: 'English' }).click();
 				await page.getByRole('button', { name: 'Simpan bahasa' }).click();
 				await page.waitForURL((url) => url.pathname === '/account' && url.searchParams.get('saved') === '1');
-				check(`saving English reloads the profile in English at ${width}px`, (await lang()) === 'en' && (await page.getByLabel('English').isChecked()) && (await page.getByText('Language saved.').count()) === 1);
+				check(`saving English reloads the profile in English at ${width}px`, (await lang()) === 'en' && (await page.getByRole('radio', { name: 'English' }).isChecked()) && (await page.getByText('Language saved.').count()) === 1);
 				await page.goto(`${ORIGIN}/orgs`);
 				check(`English sticks on other pages at ${width}px`, (await lang()) === 'en');
 				await page.goto(`${ORIGIN}/account`);
 				// Wait for hydration: a radio checked before it can be reset to the saved value.
 				await page.waitForLoadState('networkidle');
-				await page.getByLabel('Bahasa Indonesia').check();
+				await page.getByRole('radio', { name: 'Bahasa Indonesia' }).click();
 				await page.getByRole('button', { name: 'Save language' }).click();
 				await page.waitForURL((url) => url.searchParams.get('saved') === '1');
 				await page.waitForLoadState('networkidle');
@@ -225,8 +225,8 @@ await withWorker(async () => {
 				await page.goto(`${ORIGIN}/account`);
 				// Hydration again: a switch toggled before it can be reset by the first client render.
 				await page.waitForLoadState('networkidle');
-				const switches = page.locator('#notifications input[role=switch]');
-				check(`the profile offers six notification switches, all on by default at ${width}px`, (await switches.count()) === 6 && (await switches.evaluateAll((nodes) => nodes.every((node) => node.checked))));
+				const switches = page.locator('#notifications [role=switch]');
+				check(`the profile offers six notification switches, all on by default at ${width}px`, (await switches.count()) === 6 && (await switches.evaluateAll((nodes) => nodes.every((node) => node.getAttribute('aria-checked') === 'true'))));
 				await shot(page, 'profile-notifications');
 				await page.getByLabel('Rangkuman mingguan').uncheck();
 				await Promise.all([
@@ -241,7 +241,7 @@ await withWorker(async () => {
 					page.getByRole('button', { name: 'Simpan notifikasi' }).click()
 				]);
 				await page.waitForLoadState('networkidle');
-				check(`turning the digest back on restores all six switches at ${width}px`, (await switches.evaluateAll((nodes) => nodes.every((node) => node.checked))));
+				check(`turning the digest back on restores all six switches at ${width}px`, (await switches.evaluateAll((nodes) => nodes.every((node) => node.getAttribute('aria-checked') === 'true'))));
 				await context.close();
 			}
 		}
@@ -262,7 +262,7 @@ await withWorker(async () => {
 			const fallback = await preAuthPage.locator('.gis-fallback').allInnerTexts();
 			check(
 				`a blocked Google script shows the fallback message at ${width}px`,
-				fallback.some((text) => text.includes("Google sign-in couldn't load") && text.includes('Your browser or a content blocker stopped accounts.google.com')),
+				fallback.some((text) => /Google sign-in couldn't load|Login Google nggak bisa dimuat/.test(text) && text.includes('accounts.google.com')),
 				JSON.stringify(fallback)
 			);
 			const widths = await overflow(preAuthPage);
@@ -278,7 +278,7 @@ await withWorker(async () => {
 			const noscriptText = await noJsLoginPage.locator('noscript').first().innerText();
 			check(
 				'the no-JavaScript login page explains the Google fallback',
-				noscriptText.includes('Your browser or a content blocker stopped accounts.google.com'),
+				noscriptText.includes('accounts.google.com'),
 				noscriptText
 			);
 			await noJsLogin.close();
@@ -359,7 +359,7 @@ await withWorker(async () => {
 		}));
 		check('mobile ledger fits its wrapper', !mobileTable.scrolls);
 		check('mobile ledger stacks its rows', !mobileTable.native);
-		const expand = page.getByRole('button', { name: /^Allocations for/ }).first();
+		const expand = page.getByRole('button', { name: /^(?:Allocations for|Alokasi untuk)/ }).first();
 		await expand.click();
 		check('ledger allocations expand accessibly', await expand.getAttribute('aria-expanded') === 'true');
 		check('ledger expansion shows allocations or unassigned state', await page.locator('.allocation-list').isVisible());
@@ -384,17 +384,17 @@ await withWorker(async () => {
 		check('the skip link is the first tab stop', focusOrder[0].includes('Langsung ke konten'), focusOrder[0]);
 		check(
 			'keyboard reaches status filter toggles',
-			focusOrder.some((entry) => entry.includes('nav=Status filter')),
+			focusOrder.some((entry) => entry.includes('nav=Status filter') || entry.includes('nav=Filter status')),
 			focusOrder.join(' | ')
 		);
 		check(
 			'focused controls show a visible outline',
-			focusOrder.filter((entry) => entry.includes('nav=Status filter') || entry.startsWith('a[Skip')).every((entry) => entry.includes('outline=solid')),
+			focusOrder.filter((entry) => entry.includes('nav=Status filter') || entry.includes('nav=Filter status') || entry.startsWith('a[Skip') || entry.startsWith('a[Langsung')).every((entry) => entry.includes('outline=solid')),
 			focusOrder.join(' | ')
 		);
 		check(
 			'the current ledger filter is marked, not only coloured',
-			(await page.locator('nav[aria-label="Status filter"] a[aria-current="true"]').count()) === 1
+			(await page.locator('nav[aria-label="Status filter"] a[aria-current="true"], nav[aria-label="Filter status"] a[aria-current="true"]').count()) === 1
 		);
 
 		// ------------------------------------------------------- revised list filters
@@ -403,13 +403,13 @@ await withWorker(async () => {
 		await page.getByRole('button', { name: /^(Apply|Terapkan)$/ }).click();
 		await page.waitForURL(url => url.searchParams.get('min') === '100');
 		check('popup applies IDR amounts through URL', new URL(page.url()).searchParams.get('min') === '100');
-		await page.locator('nav[aria-label="Status filter"] a').filter({ hasText: /^(Approved|Disetujui)\s*\d*$/ }).click();
+		await page.locator('nav[aria-label="Status filter"] a, nav[aria-label="Filter status"] a').filter({ hasText: /^(Approved|Disetujui)\s*\d*$/ }).click();
 		await page.waitForURL(url => url.searchParams.get('status') === 'approved');
 		check('status pills preserve popup filters and reset page', new URL(page.url()).searchParams.get('min') === '100' && !new URL(page.url()).searchParams.has('page'));
 		await page.goto(`${ORIGIN}/org/demo-jakarta/purposes`);
 		check('purposes summary and creation form remain available', await page.getByRole('definition').count() === 3 && await page.getByRole('button', { name: 'Tambah tujuan', exact: true }).isVisible());
 		await page.getByRole('button', { name: /^Filter/ }).click();
-		check('purpose popup has kind and total filters', await page.getByLabel('Type', { exact: true }).isVisible() && await page.getByLabel('Total min (IDR)').isVisible());
+		check('purpose popup has kind and total filters', await page.getByLabel(/^(Type|Jenis)$/).isVisible() && await page.getByLabel(/Total min \(IDR\)|Total minimal \(Rp\)/).isVisible());
 		await page.keyboard.press('Escape');
 		await page.screenshot({ path: `${ROOT}/.wrangler/ui/purposes-1440.png`, fullPage: true });
 		shots.push('purposes-1440.png');
@@ -559,7 +559,7 @@ await withWorker(async () => {
 		await page.goto(`${ORIGIN}/org/demo-jakarta/imports`);
 		check(
 			'import staging page renders its labelled form',
-			(await page.getByLabel(/^(Pocket|Kantong)$/).count()) === 1 &&
+			(await page.getByLabel(/^(Pocket|Kantong)(?:\s*\*)?$/).count()) === 1 &&
 				(await page.getByLabel(/Jago statement PDF|PDF mutasi Jago/).count()) === 1 &&
 				(await page.getByRole('button', { name: /Preview transactions|Pratinjau transaksi/ }).count()) === 1,
 			'staging form controls missing'
@@ -571,9 +571,9 @@ await withWorker(async () => {
 		await page.goto(`${ORIGIN}/platform`);
 		check(
 			'platform administration renders accounts and the audit trail',
-			(await page.getByRole('heading', { name: 'Accounts' }).count()) === 1 &&
-				(await page.getByRole('heading', { name: 'Audit trail' }).count()) === 1 &&
-				(await page.getByText('Administrator').count()) >= 1,
+			(await page.getByRole('heading', { name: /^(Accounts|Akun)$/ }).count()) === 1 &&
+				(await page.getByRole('heading', { name: /^(Audit trail|Jejak audit)$/ }).count()) === 1 &&
+				(await page.getByText(/Administrator|Admin platform/).count()) >= 1,
 			'platform sections missing'
 		);
 		await page.screenshot({ path: `${ROOT}/.wrangler/ui/platform-1440.png`, fullPage: true });
@@ -875,6 +875,7 @@ await withWorker(async () => {
 			page.url()
 		);
 		await page.goto(`${ORIGIN}/org/demo-jakarta/transactions/new`);
+		await page.locator('button#new-pocket').waitFor();
 		check(
 			'Record manually starts at default direction and unselected pocket',
 			(await page.locator('input[name="direction"]').inputValue()) === 'out' && (await page.locator('button#new-pocket').innerText()).includes('Pilih'),
@@ -974,7 +975,7 @@ await withWorker(async () => {
 		await noJsPage2.locator('details.bank-details summary').click();
 		await noJsPage2.locator('input[name=time]').fill('08:45');
 		await noJsPage2.locator('input[name=counterparty]').fill('NOJS-Counterparty');
-		await noJsPage2.getByRole('button', { name: /Save/ }).click();
+		await noJsPage2.getByRole('button', { name: /Save|Simpan/ }).click();
 		await noJsPage2.waitForLoadState('load');
 		await noJsPage2.goto(`${ORIGIN}/org/demo-jakarta/transactions`);
 		const noJsRow = noJsPage2.locator('table.ledger tbody tr', { hasText: 'NOJS-Counterparty' });

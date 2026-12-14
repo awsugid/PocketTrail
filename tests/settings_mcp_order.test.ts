@@ -8,6 +8,7 @@ it('AI clients owns connection setup and grants; overview links to it', () => {
 	expect(ui).toContain('claude mcp add --transport http pockettrail');
 	expect(ui).toContain('context_servers');
 	const overview = read('../src/routes/org/[slug]/settings/+page.svelte');
-	expect(overview).toContain("title: 'AI clients'");
+	expect(overview).toContain("href: `${base}/ai-clients`");
+	expect(overview).toContain('title: m.settings_nav_ai_clients()');
 	expect(overview).not.toContain('grant_id');
 });

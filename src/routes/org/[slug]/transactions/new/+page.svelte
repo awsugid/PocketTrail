@@ -47,16 +47,29 @@
 					</div>
 					<div class="field direction">
 						<Label id="new-direction-label">{m.new_direction()}</Label>
-						<RadioGroup.Root bind:value={direction} name="direction" aria-labelledby="new-direction-label" class="direction-options">
-							<div class="direction-option" class:chosen={direction === 'in'}>
-								<RadioGroup.Item id="new-direction-in" value="in" />
-								<Label for="new-direction-in">{m.new_direction_in()}</Label>
+						{#if enhanced.on}
+							<RadioGroup.Root bind:value={direction} name="direction" aria-labelledby="new-direction-label" class="direction-options">
+								<div class="direction-option" class:chosen={direction === 'in'}>
+									<RadioGroup.Item id="new-direction-in" value="in" />
+									<Label for="new-direction-in">{m.new_direction_in()}</Label>
+								</div>
+								<div class="direction-option" class:chosen={direction === 'out'}>
+									<RadioGroup.Item id="new-direction-out" value="out" />
+									<Label for="new-direction-out">{m.new_direction_out()}</Label>
+								</div>
+							</RadioGroup.Root>
+						{:else}
+							<div class="grid direction-options" role="radiogroup" aria-labelledby="new-direction-label">
+								<label class="direction-option" class:chosen={direction === 'in'}>
+									<input type="radio" name="direction" value="in" checked={direction === 'in'} />
+									<span>{m.new_direction_in()}</span>
+								</label>
+								<label class="direction-option" class:chosen={direction === 'out'}>
+									<input type="radio" name="direction" value="out" checked={direction === 'out'} />
+									<span>{m.new_direction_out()}</span>
+								</label>
 							</div>
-							<div class="direction-option" class:chosen={direction === 'out'}>
-								<RadioGroup.Item id="new-direction-out" value="out" />
-								<Label for="new-direction-out">{m.new_direction_out()}</Label>
-							</div>
-						</RadioGroup.Root>
+						{/if}
 					</div>
 					<div class="field">
 						<Label for="new-amount">{m.new_amount()} <span class="req" aria-hidden="true">*</span></Label>

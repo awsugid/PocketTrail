@@ -229,8 +229,8 @@ export async function checks(ctx) {
 		const afterSubmit = await (await alice.get(txnPath)).text();
 		check(
 			'claim-covered payout is automatically approved through reimbursement claims with transfer fee noted',
-			afterSubmit.includes('Approved through reimbursement claims') && afterSubmit.includes('Rp 6.500'),
-			afterSubmit.match(/Approved[^<]{0,120}/)?.[0] ?? 'missing approval text'
+			/Approved through reimbursement claims|Disetujui lewat reimburse/.test(afterSubmit) && afterSubmit.includes('Rp 6.500'),
+			afterSubmit.match(/(?:Approved|Disetujui)[^<]{0,120}/)?.[0] ?? 'missing approval text'
 		);
 	}
 
@@ -258,7 +258,7 @@ export async function checks(ctx) {
 
 		// Document the non-claim purpose so the mixed payout is ready to submit.
 		const afterAlloc = await (await alice.get(txnPath)).text();
-		const nonClaimPurpose = afterAlloc.match(/DEMO: non-claim item[\s\S]{0,400}?href="(\/org\/demo-jakarta\/purposes\/\d+)"/)?.[1];
+		const nonClaimPurpose = afterAlloc.match(/DEMO: non-claim item[\s\S]{0,1500}?href="(\/org\/demo-jakarta\/purposes\/\d+)"/)?.[1];
 		if (nonClaimPurpose) {
 			const pHtml = await (await alice.get(nonClaimPurpose)).text();
 			const pCsrf = csrfFrom(pHtml) ?? '';
@@ -277,7 +277,7 @@ export async function checks(ctx) {
 		const afterMixed = await (await alice.get(txnPath)).text();
 		check(
 			'mixed payout is NOT auto-approved through reimbursement claims',
-			!afterMixed.includes('Approved through reimbursement claims') && afterMixed.includes('Pending review'),
+			!/Approved through reimbursement claims|Disetujui lewat reimburse/.test(afterMixed) && /Pending review|Menunggu review/.test(afterMixed),
 			'expected Pending review'
 		);
 	}

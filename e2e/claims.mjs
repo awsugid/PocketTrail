@@ -467,7 +467,7 @@ await suite.run(() => withWorker(async () => {
 			await card(bob.page, 'Sewa proyektor').getByRole('link', { name: 'Setujui' }).click();
 			const dialog = bob.page.getByRole('dialog');
 			await dialog.getByRole('heading', { name: 'Setujui reimburse ini' }).waitFor();
-			assert.equal(await dialog.locator('input[name="org_id"][type="radio"]').count(), 2);
+			assert.equal(await dialog.getByRole('radio').count(), 2);
 			await dialog.getByText('Indonesia — synthetic demo').waitFor();
 			await dialog.getByText('Jakarta — synthetic demo').waitFor();
 			await dialog.getByRole('button', { name: 'Setujui', exact: true }).click();
@@ -603,14 +603,14 @@ await suite.run(() => withWorker(async () => {
 			const lang = await newPage(browser, 'erin', 390);
 			await lang.page.goto(`${ORIGIN}/account`);
 			await lang.page.waitForLoadState('networkidle');
-			await lang.page.getByLabel('English').check();
+			await lang.page.getByRole('radio', { name: 'English' }).click();
 			await lang.page.getByRole('button', { name: 'Simpan bahasa' }).click();
 			await lang.page.waitForURL((url) => url.pathname === '/account' && url.searchParams.get('saved') === '1');
 			await lang.page.goto(`${ORIGIN}/reimburse`);
 			await lang.page.getByRole('heading', { name: 'My reimbursements' }).waitFor();
 			await lang.page.goto(`${ORIGIN}/account`);
 			await lang.page.waitForLoadState('networkidle');
-			await lang.page.getByLabel('Bahasa Indonesia').check();
+			await lang.page.getByRole('radio', { name: 'Bahasa Indonesia' }).click();
 			await lang.page.getByRole('button', { name: 'Save language' }).click();
 			await lang.page.waitForURL((url) => url.pathname === '/account' && url.searchParams.get('saved') === '1');
 			await lang.context.close();

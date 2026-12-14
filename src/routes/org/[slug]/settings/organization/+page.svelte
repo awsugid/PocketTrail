@@ -293,12 +293,12 @@
 
 	.dropzone:hover,
 	.dropzone--active,
-	.logo__form:has(#logo-file:focus-visible) .dropzone {
+	.logo__form:has(:global(#logo-file:focus-visible)) .dropzone {
 		border-color: var(--focus);
 		background: var(--surface-2);
 	}
 
-	.logo__form:has(#logo-file:focus-visible) .dropzone {
+	.logo__form:has(:global(#logo-file:focus-visible)) .dropzone {
 		outline: 2px solid var(--focus);
 		outline-offset: 2px;
 	}

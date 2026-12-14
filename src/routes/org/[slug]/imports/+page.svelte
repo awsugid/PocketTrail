@@ -20,7 +20,7 @@
 
 	const base = $derived(`/org/${data.shell.org.slug}/imports`);
 
-	let fileInput: HTMLInputElement | undefined = $state();
+	let fileInput = $state<HTMLInputElement | null>(null);
 	let selectedFileName = $state('');
 	let dragging = $state(false);
 	let statementText = $state('');

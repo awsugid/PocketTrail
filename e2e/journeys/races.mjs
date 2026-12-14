@@ -59,7 +59,7 @@ export async function checks(ctx) {
 	check('the surviving write is one whole version', winnerA !== winnerB, `A=${winnerA} B=${winnerB}`);
 	check(
 		'the losing write left no duplicate child rows',
-		/Allocated Rp 120\.000 \/ Rp 120\.000/.test(settled.replace(/\s+/g, ' ')),
+		/(?:Allocated|Dialokasikan) Rp 120\.000 \/ Rp 120\.000/.test(settled.replace(/\s+/g, ' ')),
 		'allocation total does not reconcile'
 	);
 
@@ -94,7 +94,7 @@ export async function checks(ctx) {
 	const after = ledgerRows(await (await aliceA.get('/org/demo-jakarta/transactions')).text());
 	check('a concurrent double confirm inserts one row', after === before + 1, `${before} -> ${after}`);
 	const batchHtml = await (await aliceA.get(batchPath)).text();
-	check('the confirmed batch records a single result set', /1 imported/.test(batchHtml.replace(/\s+/g, ' ')), 'result counts');
+	check('the confirmed batch records a single result set', /1 imported|1 diimpor/.test(batchHtml.replace(/\s+/g, ' ')), 'result counts');
 
 	return failures;
 }

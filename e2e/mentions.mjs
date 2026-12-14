@@ -18,7 +18,7 @@ await suite.run(() => withWorker(async () => {
 			await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
 			await page.goto(`${ORIGIN}/org/demo-jakarta/transactions/1?chat=1`);
 			const drawer = page.getByRole('dialog', { name: /Discussion/ });
-			const editor = drawer.getByRole('textbox', { name: 'Discussion message' });
+			const editor = drawer.getByRole('textbox', { name: /Discussion message|Pesan diskusi/ });
 			await page.locator('dialog:modal').waitFor();
 			await editor.click();
 			await page.keyboard.insertText('@');
@@ -70,7 +70,7 @@ await suite.run(() => withWorker(async () => {
 		}
 		await page.goto(`${ORIGIN}/org/demo-jakarta/transactions/1?chat=1`);
 		const drawer = page.locator('dialog:modal');
-		const editor = drawer.getByRole('textbox', { name: 'Discussion message' });
+		const editor = drawer.getByRole('textbox', { name: /Discussion message|Pesan diskusi/ });
 		await editor.click();
 		for (const [query, name, handle] of [
 			['@budi s', 'Budi Santoso', 'budi'],
@@ -105,7 +105,7 @@ await suite.run(() => withWorker(async () => {
 		suite.check('multiword and accent-folded search, posted names, notification recipients', true);
 		await page.goto(`${ORIGIN}/org/demo-jakarta/purposes/1?chat=1`);
 				const purposeDrawer = page.getByRole('dialog', { name: /Discussion/ });
-				const purposeEditor = purposeDrawer.getByRole('textbox', { name: 'Discussion message' });
+				const purposeEditor = purposeDrawer.getByRole('textbox', { name: /Discussion message|Pesan diskusi/ });
 				// The drawer opens after hydration; the other drawers above already wait for it.
 				await page.locator('dialog:modal').waitFor();
 				await purposeEditor.click();
@@ -117,8 +117,8 @@ await suite.run(() => withWorker(async () => {
 				assert.deepEqual(purposeDb.results.map(row => row.to_membership_id), [802]);
 				suite.check('purpose discussion: posted name and notification recipient', true);
 				await page.goto(`${ORIGIN}/org/demo-jakarta/purposes/1`);
-		await page.locator('summary', { hasText: 'Edit Notes' }).click();
-		const notes = page.getByRole('textbox', { name: 'Purpose Notes' });
+		await page.locator('summary', { hasText: /Edit Notes|Ubah Catatan/ }).click();
+		const notes = page.getByRole('textbox', { name: /Purpose Notes|Catatan tujuan/ });
 		await notes.click();
 		await notes.press('Control+End');
 		await page.keyboard.insertText(' @a');

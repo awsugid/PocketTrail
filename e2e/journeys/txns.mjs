@@ -90,7 +90,7 @@ export async function checks(ctx) {
 	// ------------------------------------------- purpose documentation + review
 	const purposePath = purposeLinkOf(readOnly) ?? '/org/demo-jakarta/purposes/1';
 	const purposeOpen = await (await alice.get(purposePath)).text();
-	check('the purpose opens with Documentation and a discussion header button', /Documentation/.test(purposeOpen) && /data-discussion-trigger/.test(purposeOpen));
+	check('the purpose opens with Documentation and a discussion header button', /Documentation|Dokumentasi/.test(purposeOpen) && /data-discussion-trigger/.test(purposeOpen));
 	const purposeCsrf = csrfFrom(purposeOpen) ?? csrf;
 
 	const notesSaved = await alice.postForm(`${purposePath}?/notes`, {
@@ -152,7 +152,7 @@ export async function checks(ctx) {
 	const afterReopen = await (await alice.get(detailPath)).text();
 	check('an allocation change reopens purpose review', /Needs details|Perlu dilengkapi/.test(afterReopen) && !/badge--approved/.test(afterReopen));
 	const purposeAfterReopen = await (await alice.get(purposePath)).text();
-	check('the reopened purpose records its history', /History/.test(purposeAfterReopen) && /Reopened|responsibility|Notes updated/i.test(purposeAfterReopen));
+	check('the reopened purpose records its history', /History|Riwayat/.test(purposeAfterReopen) && /Reopened|responsibility|Notes updated|dibuka kembali|penanggung jawab|Catatan/i.test(purposeAfterReopen));
 
 	// ----------------------------------------------------------- HTML escaping
 	const purposeNow = await (await alice.get(purposePath)).text();
@@ -234,7 +234,7 @@ export async function checks(ctx) {
 	});
 	check('suppression with a reason is recorded', suppressed.status === 303, String(suppressed.status));
 	const suppressedHtml = await (await alice.get(detailPath)).text();
-	check('the suppressed state is visible', suppressedHtml.includes('Suppressed'));
+	check('the suppressed state is visible', /Suppressed|Dibisukan/.test(suppressedHtml));
 	check('suppression does not imply completion', /Needs details|Perlu dilengkapi/.test(suppressedHtml));
 	const resumed = await alice.postForm(`${detailPath}?/unsuppress`, {
 		csrf_token: csrf,
@@ -246,7 +246,7 @@ export async function checks(ctx) {
 	const income = await alice.get('/org/demo-jakarta/transactions/2?tab=notes');
 	const incomeHtml = await income.text();
 	check('an income movement opens for its recipient', income.status === 200, String(income.status));
-	check('income offers notes but no approval step', /Income notes/.test(incomeHtml) && !/id="review-heading"/.test(incomeHtml));
+	check('income offers notes but no approval step', /Income notes|Catatan pemasukan/.test(incomeHtml) && !/id="review-heading"/.test(incomeHtml));
 	const incomeCsrf = csrfFrom(incomeHtml) ?? csrf;
 	const incomeSave = await alice.postForm('/org/demo-jakarta/transactions/2?/details', {
 		csrf_token: incomeCsrf,
