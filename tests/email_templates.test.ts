@@ -119,11 +119,11 @@ describe('header and footer', () => {
 		expect(invite.html).not.toContain('Detail keuangannya');
 	});
 
-	it('names who wrote and the keperluan, never the message text', () => {
+	it('names who wrote and the tujuan, never the message text', () => {
 		const mention = PREVIEW_EMAILS.find((email) => email.id === 'mention')!.render('id');
 		expect(mention.subject).toBe('Budi Santoso mention kamu di diskusi — AWS User Group Indonesia');
 		const purpose = PREVIEW_EMAILS.find((email) => email.id === 'purpose-message')!.render('id');
-		expect(purpose.html).toContain('Budi Santoso nulis pesan di keperluan “Meetup Desember”');
+		expect(purpose.html).toContain('Budi Santoso nulis pesan di tujuan “Meetup Desember”');
 		expect(purpose.html).toContain('Rp 3.250.000');
 		const explain = PREVIEW_EMAILS.find((email) => email.id === 'explain')!.render('en');
 		expect(explain.html).toContain('Sewa Proyektor Bintang');

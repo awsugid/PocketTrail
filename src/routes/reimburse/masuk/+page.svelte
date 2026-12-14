@@ -5,6 +5,7 @@
 	import AccountShell from '#lib/components/AccountShell.svelte';
 	import Empty from '#lib/components/Empty.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import Notice from '#lib/components/Notice.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
@@ -90,7 +91,7 @@
 		{#snippet actions()}
 			{#if data.orgs[0]}
 				{@const first = data.orgs[0]}
-				<a class="btn" href="/org/{first.slug}/reimburse"><Icon name="org" size={16} />{data.orgs.length === 1 ? m.claim_pool_queue_link_one({ org: first.name }) : m.claim_pool_queue_link()}</a>
+				<Button variant="outline" href="/org/{first.slug}/reimburse"><Icon name="org" size={16} />{data.orgs.length === 1 ? m.claim_pool_queue_link_one({ org: first.name }) : m.claim_pool_queue_link()}</Button>
 			{/if}
 		{/snippet}
 	</PageHead>
@@ -110,7 +111,7 @@
 				{#if notice.undoId}
 					<form method="POST" action="/reimburse/{notice.undoId}?/unignore&kembali=1" class="pool-notice__undo" use:skip={{ claimId: notice.undoId, undo: true }}>
 						<input type="hidden" name="csrf_token" value={data.csrfToken} />
-						<button class="link-button" type="submit">{m.claim_pool_undo()}</button>
+						<Button variant="link" size="sm" type="submit" class="h-auto p-0">{m.claim_pool_undo()}</Button>
 					</form>
 				{/if}
 			</Notice>
@@ -138,18 +139,18 @@
 								{#if claim.ignored}
 									<form method="POST" action="/reimburse/{claim.id}?/unignore&kembali=1" use:skip={{ claimId: claim.id, undo: true }}>
 										<input type="hidden" name="csrf_token" value={data.csrfToken} />
-										<button class="btn pool-act pool-act--quiet" type="submit" disabled={busyId === claim.id}><Icon name="refresh" size={16} />{m.claim_pool_unignore()}</button>
+										<Button variant="ghost" class="pool-act pool-act--quiet" type="submit" disabled={busyId === claim.id}><Icon name="refresh" size={16} />{m.claim_pool_unignore()}</Button>
 									</form>
 								{:else}
 									<form method="POST" action="/reimburse/{claim.id}?/ignore&kembali=1" use:skip={{ claimId: claim.id }}>
 										<input type="hidden" name="csrf_token" value={data.csrfToken} />
-										<button class="btn pool-act pool-act--quiet" type="submit" disabled={busyId === claim.id} title={m.claim_pool_ignore_hint()}><Icon name="minus" size={16} />{m.claim_review_ignore()}</button>
+										<Button variant="ghost" class="pool-act pool-act--quiet" type="submit" disabled={busyId === claim.id} title={m.claim_pool_ignore_hint()}><Icon name="minus" size={16} />{m.claim_review_ignore()}</Button>
 									</form>
 								{/if}
 								<span class="pool-act__gap" aria-hidden="true"></span>
-								<a class="btn pool-act pool-act--decline" href="/reimburse/{claim.id}?aksi=tolak" onclick={(event) => start(claim, 'decline', event)}><Icon name="close" size={16} />{m.claim_review_decline()}</a>
-								<a class="btn pool-act" href="/reimburse/{claim.id}?aksi=revisi" onclick={(event) => start(claim, 'changes', event)}><Icon name="pencil" size={16} />{m.claim_review_changes()}</a>
-								<a class="btn btn--primary pool-act pool-act--main" href="/reimburse/{claim.id}?aksi=setujui" onclick={(event) => start(claim, 'approve', event)}><Icon name="check" size={16} />{m.claim_review_approve()}</a>
+								<Button variant="destructive" class="pool-act pool-act--decline" href="/reimburse/{claim.id}?aksi=tolak" onclick={(event: MouseEvent) => start(claim, 'decline', event)}><Icon name="close" size={16} />{m.claim_review_decline()}</Button>
+								<Button variant="outline" class="pool-act" href="/reimburse/{claim.id}?aksi=revisi" onclick={(event: MouseEvent) => start(claim, 'changes', event)}><Icon name="pencil" size={16} />{m.claim_review_changes()}</Button>
+								<Button class="pool-act pool-act--main" href="/reimburse/{claim.id}?aksi=setujui" onclick={(event: MouseEvent) => start(claim, 'approve', event)}><Icon name="check" size={16} />{m.claim_review_approve()}</Button>
 							{/if}
 						{/snippet}
 					</PoolClaimCard>
@@ -216,12 +217,10 @@
 	.pool-act__gap {
 		flex: 1 1 auto;
 	}
-	.pool-act--quiet {
-		border-color: transparent;
-		background: transparent;
+	.pool-list :global(.pool-act--quiet) {
 		color: var(--text-secondary);
 	}
-	.pool-act--quiet:hover {
+	.pool-list :global(.pool-act--quiet:hover) {
 		color: var(--text);
 	}
 	.pool-own {
@@ -238,14 +237,14 @@
 		.pool-act__gap {
 			display: none;
 		}
-		.pool-act {
+		.pool-list :global(.pool-act) {
 			justify-content: center;
 		}
-		.pool-act--main {
+		.pool-list :global(.pool-act--main) {
 			grid-column: 1 / -1;
 			grid-row: 1;
 		}
-		.pool-act--decline {
+		.pool-list :global(.pool-act--decline) {
 			grid-column: 2;
 			grid-row: 2;
 		}
@@ -253,7 +252,7 @@
 			grid-column: 1 / -1;
 			grid-row: 3;
 		}
-		.pool-list :global(.pool-card__actions form .btn) {
+		.pool-list :global(.pool-card__actions form [data-slot='button']) {
 			width: 100%;
 			justify-content: center;
 		}

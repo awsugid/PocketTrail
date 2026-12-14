@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { CONSENT_NEVER, consentCoverage, scopeLabels } from '#lib/consent.ts';
+import { consentCoverage, consentNever, scopeLabels } from '#lib/consent.ts';
+import { overwriteGetLocale } from '#lib/paraglide/runtime.js';
+
+// The wording is localised; these assertions pin the English text.
+overwriteGetLocale(() => 'en');
 
 describe('AI-client consent wording', () => {
 	it('states plainly that a user-wide grant covers every organization, now and in future', () => {
@@ -24,7 +28,7 @@ describe('AI-client consent wording', () => {
 		]);
 		expect(scopeLabels(['purposes:write'])[0]).toMatch(/only where your role allows, never for expenses you're responsible for/);
 		expect(scopeLabels(['unknown:scope'])).toEqual([]);
-		expect(CONSENT_NEVER).toContain('Move money or make payments');
+		expect(consentNever()).toContain('Move money or make payments');
 	});
 
 	it('words the claim scopes: read the pool redacted, submit and comment, never decide or pay', () => {
@@ -34,7 +38,7 @@ describe('AI-client consent wording', () => {
 		expect(write).toMatch(/Submit reimbursement claims/);
 		expect(write).toMatch(/cannot approve, decline or pay/);
 		expect(scopeLabels(['finance:read', 'claims:read'])).toHaveLength(2);
-		expect(CONSENT_NEVER).toContain('Approve, decline or pay reimbursement claims');
+		expect(consentNever()).toContain('Approve, decline or pay reimbursement claims');
 	});
 
 	it('words the project scopes: read incl. ticket figures never the token, write only where the role allows', () => {
@@ -51,6 +55,6 @@ describe('AI-client consent wording', () => {
 		expect(page).toContain('<AuthFrame wide>');
 		expect(frame).toContain('id="main"');
 		expect(page).toContain('use:submit');
-		expect(page.indexOf('consent-actions')).toBeLessThan(page.indexOf('CONSENT_FINE_PRINT}'));
+		expect(page.indexOf('consent-actions')).toBeLessThan(page.indexOf('consentFinePrint()}'));
 	});
 });

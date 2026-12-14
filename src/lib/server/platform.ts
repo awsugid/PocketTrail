@@ -10,13 +10,14 @@ import { committed, listPlatform } from './audit';
 import { actionLabel, outcomeLabel, pageNumber, targetLabel } from './audit_rules';
 import { nowMs, qAll, qOne } from './db';
 import { isoAt } from '#lib/fmt.ts';
+import * as m from '#lib/paraglide/messages.js';
 import { parseRolePermissions, PERMISSIONS, PERMISSION_LABELS } from './permissions';
 import { permissionBundle } from './settings';
 
 export async function requirePlatformAdmin(event: CtxEvent): Promise<LoginState> {
 	const login = await requireLogin(event);
 	if (login.user.is_platform_admin === 0) {
-		throw error(403, 'Platform administrator required.');
+		throw error(403, m.platform_error_admin_required());
 	}
 	return login;
 }
@@ -105,6 +106,7 @@ export async function platformPageData(login: LoginState, url: URL) {
 		roleTemplates: templates.map((t) => ({
 			id: t.id,
 			name: t.name,
+			permissionIds: [...parseRolePermissions(t.permissions)],
 			labels: [...parseRolePermissions(t.permissions)].map((p) => PERMISSION_LABELS[p])
 		})),
 		events: events.map((e) => ({
@@ -146,12 +148,12 @@ export async function setAdmin(event: CtxEvent, login: LoginState, form: FormDat
 	let enabled: boolean;
 	if (admin === 'true') enabled = true;
 	else if (admin === 'false') enabled = false;
-	else throw error(400, 'Choose grant or revoke explicitly.');
+	else throw error(400, m.platform_error_choose());
 	if (id === login.user.id) {
-		throw error(400, 'Use another administrator to change your own platform access.');
+		throw error(400, m.platform_error_self());
 	}
 	const exists = await qOne<{ n: number }>(login.db, 'SELECT 1 AS n FROM users WHERE id=?1', [id]);
-	if (!exists) throw error(404, 'User not found.');
+	if (!exists) throw error(404, m.platform_error_user_not_found());
 	// Authorization is re-checked inside the batch: every statement carries an
 	// actor-is-admin predicate, so a grant paused before a concurrent demotion
 	// of its actor writes nothing (and audits nothing). The trailing probe —
@@ -190,16 +192,13 @@ export async function setAdmin(event: CtxEvent, login: LoginState, form: FormDat
 		| { actor_admin: number; target_is_requested: number }
 		| undefined;
 	if (!probe) {
-		throw error(409, 'Platform access did not change: at least one other platform administrator must keep access.');
+		throw error(409, m.platform_error_last_admin());
 	}
 	if (probe.actor_admin === 0) {
-		throw error(403, 'Your platform access was revoked while you were working. Reload and try again.');
+		throw error(403, m.platform_error_revoked());
 	}
 	if (probe.target_is_requested === 1) return redirect(303, '/platform');
-	throw error(
-		409,
-		'Platform access did not change: at least one other platform administrator must keep access.'
-	);
+	throw error(409, m.platform_error_last_admin());
 }
 
 // ---------------------------------------------------------- save template
@@ -211,7 +210,7 @@ export async function saveTemplate(
 ): Promise<never> {
 	const name = str(form, 'name').trim();
 	if (name === '' || name.length > 100) {
-		throw error(400, 'Template name must be 1–100 characters.');
+		throw error(400, m.platform_error_template_name());
 	}
 	const permissions = permissionBundle(form);
 	// Both upsert branches carry the actor-is-admin predicate, so a save
@@ -237,7 +236,7 @@ export async function saveTemplate(
 	]);
 	const probe = results[results.length - 1]?.results[0] as { actor_admin: number } | undefined;
 	if (probe && probe.actor_admin === 0) {
-		throw error(403, 'Your platform access was revoked while you were working. Reload and try again.');
+		throw error(403, m.platform_error_revoked());
 	}
 	return redirect(303, '/platform');
 }

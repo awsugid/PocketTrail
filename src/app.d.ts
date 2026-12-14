@@ -11,7 +11,7 @@ declare global {
 		interface Error {
 			message: string;
 			/** Selects a dedicated error state in +error.svelte. */
-			kind?: 'no-access' | 'invite-invalid';
+			kind?: 'no-access' | 'no-permission' | 'invite-invalid' | 'oauth-invalid';
 			/** Signed-in email, shown on the no-access state (never the org's name). */
 			email?: string;
 			/** Session CSRF token for the "Switch account" form. */

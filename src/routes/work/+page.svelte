@@ -1,6 +1,7 @@
 <script lang="ts">
 	import AccountShell from '#lib/components/AccountShell.svelte';
 	import Empty from '#lib/components/Empty.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import OrgAvatar from '#lib/components/OrgAvatar.svelte';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
@@ -13,22 +14,20 @@
 
 	const hasClaims = $derived(data.claims.needsRevision.length > 0 || data.claims.poolCount > 0);
 
-	const kinds: Record<string, { label: string; icon: IconName }> = {
-		explain: { label: 'Explain', icon: 'comment' },
-		ready: { label: 'Document', icon: 'file' },
-		review: { label: 'Review', icon: 'approve' },
-		import: { label: 'Import', icon: 'imports' },
-		waiting: { label: 'Waiting', icon: 'clock' }
+	const kinds: Record<string, { label: () => string; icon: IconName }> = {
+		explain: { label: m.work_kind_explain, icon: 'comment' },
+		ready: { label: m.work_kind_document, icon: 'file' },
+		review: { label: m.work_kind_review, icon: 'approve' },
+		import: { label: m.work_kind_import, icon: 'imports' },
+		waiting: { label: m.work_kind_waiting, icon: 'clock' }
 	};
 </script>
 
-<svelte:head><title>My work · PocketTrail</title></svelte:head>
+<svelte:head><title>{m.nav_my_work()} · PocketTrail</title></svelte:head>
 
 <AccountShell user={data.user} csrfToken={data.csrfToken}>
-	<PageHead title="My work" icon="actions" />
-	<p class="muted work-lede">
-		{data.total === 0 ? 'Nothing is waiting for you' : `${data.total} ${data.total === 1 ? 'item is' : 'items are'} waiting for you`} across your organizations.
-	</p>
+	<PageHead title={m.nav_my_work()} icon="actions" />
+	<p class="muted work-lede">{data.total === 0 ? m.work_lede_none() : m.work_lede_count({ count: data.total })}</p>
 
 	<div class="stack">
 		{#if hasClaims}
@@ -73,15 +72,15 @@
 				<div class="panel__head work-org">
 					<OrgAvatar name={group.org.name} logoUrl={group.org.logoUrl} size={26} />
 					<h2 id="org-{group.org.id}">{group.org.name}</h2>
-					<span class="count" aria-label="{group.myWorkCount} waiting">{group.myWorkCount}</span>
-					<a class="work-org__open" href="/org/{group.org.slug}/actions">Open<span class="visually-hidden"> My work in {group.org.name}</span><Icon name="chevron" size={16} /></a>
+					<span class="count" aria-label={m.nav_claims_waiting({ count: group.myWorkCount })}>{group.myWorkCount}</span>
+					<a class="work-org__open" href="/org/{group.org.slug}/actions">{m.work_open()}<span class="visually-hidden"> {m.work_open_in({ org: group.org.name })}</span><Icon name="chevron" size={16} /></a>
 				</div>
 				{#if group.items.length}
 					<ul class="rows rows--link">
 						{#each group.items as item (item.href + item.kind)}
 							<li>
 								<a href={item.href}>
-									<span class="work-kind work-kind--{item.kind}"><Icon name={kinds[item.kind]?.icon ?? 'actions'} size={14} />{kinds[item.kind]?.label ?? item.kind}</span>
+									<span class="work-kind work-kind--{item.kind}"><Icon name={kinds[item.kind]?.icon ?? 'actions'} size={14} />{kinds[item.kind]?.label() ?? item.kind}</span>
 									<span class="rows__main">
 										<strong>{item.title}</strong>
 										<span class="rows__sub">{[item.subtitle, item.date ? fmtDate(item.date) : ''].filter(Boolean).join(' · ')}</span>
@@ -93,15 +92,15 @@
 						{/each}
 					</ul>
 				{:else}
-					<p class="panel__body muted">Nothing waiting here.</p>
+					<p class="panel__body muted">{m.work_nothing_here()}</p>
 				{/if}
 			</section>
 		{:else}
 			{#if !hasClaims}
 				<div class="panel">
-					<Empty icon="org" title="You're not in an organization yet">
-						<p>Ask an organizer to invite your Google account.</p>
-						<a class="btn btn--primary" href="/reimburse/baru"><Icon name="camera" size={16} />{m.claim_new_cta()}</a>
+					<Empty icon="org" title={m.work_empty_title()}>
+						<p>{m.work_empty_body()}</p>
+						<Button href="/reimburse/baru"><Icon name="camera" size={16} />{m.claim_new_cta()}</Button>
 					</Empty>
 				</div>
 			{/if}

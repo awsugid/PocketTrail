@@ -4,6 +4,7 @@ import { bindings, requireMember, requireLogin, type CtxEvent, type TenantContex
 import { userTenantContexts } from './cross_org_work';
 import { hashToken, encodeToken } from './tokens';
 import { qAll, qOne, nowMs } from './db';
+import * as m from '#lib/paraglide/messages.js';
 export const MCP_SCOPES=['finance:read','purposes:read','income:write','tags:write','purposes:write','claims:read','claims:write','projects:read','projects:write'] as const;
 /** What the 401 challenge asks for: every supported scope, including the reimbursement-claim scopes (`claims:read`, `claims:write`) and the project scopes (`projects:read`, `projects:write`), so a new connection offers those tools by default. The consent screen lists each scope and the user can still decline them; none of them can approve, decline or pay a claim. Existing grants keep the scopes they were consented with. */
 export const MCP_CHALLENGE_SCOPES=MCP_SCOPES;
@@ -18,8 +19,8 @@ export async function authorizationRequest(event:CtxEvent){
  const p=event.url.searchParams,client=await resolveOAuthClient(p.get('client_id') ?? '',bindings(event.platform).MCP_OAUTH_CLIENTS);
  const redirectUri=p.get('redirect_uri') ?? '',resource=p.get('resource') ?? '',challenge=p.get('code_challenge') ?? '',state=p.get('state') ?? '';
  const scopes=(p.get('scope') ?? 'finance:read').split(' ').filter(Boolean);
- if(!client || !client.redirectUris.some(uri=>redirectMatches(uri,redirectUri)) || p.get('response_type')!=='code' || p.get('code_challenge_method')!=='S256' || !/^[A-Za-z0-9_-]{43}$/.test(challenge) || state.length<16 || state.length>2048 || resource!==event.url.origin+'/mcp' || !scopes.length || scopes.some(s=>!client.scopes.includes(s))) throw error(400,'Invalid OAuth client, redirect URI, resource, scope, state or PKCE challenge.');
- if(event.url.protocol!=='https:' && !['localhost','127.0.0.1'].includes(event.url.hostname))throw error(403,'HTTPS required.');
+ if(!client || !client.redirectUris.some(uri=>redirectMatches(uri,redirectUri)) || p.get('response_type')!=='code' || p.get('code_challenge_method')!=='S256' || !/^[A-Za-z0-9_-]{43}$/.test(challenge) || state.length<16 || state.length>2048 || resource!==event.url.origin+'/mcp' || !scopes.length || scopes.some(s=>!client.scopes.includes(s))) throw error(400,{message:m.oauth_error_invalid_request(),kind:'oauth-invalid'});
+ if(event.url.protocol!=='https:' && !['localhost','127.0.0.1'].includes(event.url.hostname))throw error(403,m.oauth_error_https());
   return {client,redirectUri,resource,challenge,state,scopes:[...new Set(scopes)].sort()};
 }
 /** Consent covers every organization the user has joined (evaluated live per
@@ -31,7 +32,7 @@ export async function issueCode(event:CtxEvent,slug?:string){
  if(slug)ctx=await requireMember(event,slug,'ViewTransactions');
  else{
   const login=await requireLogin(event),usable=(await userTenantContexts(login)).filter(c=>c.can('ViewTransactions') && !c.can('ExplainOwnActions'));
-  if(!usable.length)throw error(403,'Active membership with transaction access required.');
+  if(!usable.length)throw error(403,m.oauth_error_no_membership());
   ctx=usable[0]!;
  }
  // Scopes describe consent, not authority: current member permissions gate each tool.

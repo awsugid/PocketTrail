@@ -86,6 +86,8 @@
 	interface ActionOptions {
 		which: Which;
 		needsToken?: boolean;
+		/** Returns a failure code to show inline (and stop the post), or null when the form may go. */
+		check?: () => string | null;
 		after?: () => void;
 	}
 
@@ -93,6 +95,11 @@
 		const which = options.which;
 		return enhance(node, ({ cancel }) => {
 				if (busy) return cancel();
+				const problem = options.check?.() ?? null;
+				if (problem) {
+					failure = { which, data: { code: problem } };
+					return cancel();
+				}
 				if (options.needsToken && !token) {
 					failure = { which, data: { code: 'turnstile_wait' } };
 					return cancel();
@@ -162,7 +169,7 @@
 							<Notice tone="danger">{m.claim_error_turnstile_unavailable()}</Notice>
 						{/if}
 						<div class="form-actions">
-							<button class="btn btn--primary" type="submit" disabled={busy !== null || !data.turnstileSiteKey}><Icon name="next" size={16} />{busy === 'resubmit' ? m.claim_submit_busy() : m.claim_revise_submit()}</button>
+							<Button type="submit" disabled={busy !== null || !data.turnstileSiteKey}><Icon name="next" size={16} />{busy === 'resubmit' ? m.claim_submit_busy() : m.claim_revise_submit()}</Button>
 						</div>
 					</form>
 				</div>
@@ -236,12 +243,12 @@
 						<p class="muted">{m.claim_thread_empty()}</p>
 					{/if}
 					{#if data.can.postMessage}
-						<form method="POST" action="?/message" class="form claim-thread__form" use:claimAction={{ which: 'message', after: () => (messageBody = '') }} aria-busy={busy === 'message'}>
+						<form method="POST" action="?/message" class="form claim-thread__form" use:claimAction={{ which: 'message', check: () => (messageBody.trim() === '' ? 'invalid_message' : null), after: () => (messageBody = '') }} aria-busy={busy === 'message'}>
 							<input type="hidden" name="csrf_token" value={data.csrfToken} />
 							<label class="visually-hidden" for="claim-message">{m.claim_thread_label()}</label>
-							<Textarea id="claim-message" name="body" bind:value={messageBody} rows={3} maxlength={CLAIM_MESSAGE_MAX_LENGTH} placeholder={m.claim_thread_placeholder()} />
+							<Textarea id="claim-message" name="body" bind:value={messageBody} rows={3} maxlength={CLAIM_MESSAGE_MAX_LENGTH} placeholder={m.claim_thread_placeholder()} aria-invalid={failure?.which === 'message' || undefined} oninput={() => { if (failure?.which === 'message') failure = null; }} />
 							{#if failure?.which === 'message'}<p class="form-error" role="alert">{errorText(failure.data.code)}</p>{/if}
-							<div class="form-actions"><button class="btn" type="submit" disabled={busy !== null || messageBody.trim() === ''}><Icon name="comment" size={16} />{m.claim_thread_send()}</button></div>
+							<div class="form-actions"><Button type="submit" variant="outline" disabled={busy !== null}><Icon name="comment" size={16} />{m.claim_thread_send()}</Button></div>
 						</form>
 					{:else}
 						<p class="hint">{m.claim_thread_closed()}</p>

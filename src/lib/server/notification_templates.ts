@@ -277,7 +277,7 @@ export interface PurposeContext {
 }
 
 /** One purpose notice (new discussion message, or the purpose was assigned):
- * who wrote and in which keperluan (when known), the purpose card (name and
+ * who wrote and in which tujuan (when known), the purpose card (name and
  * allocated amount) and the link. Never the message text. */
 export function purposeMessage(org: OrgRef, recipient: Recipient, purposeId: number, baseUrl: string, assigned: boolean, context?: PurposeContext): SmtpMessage {
 	const locale = emailLocale(recipient.locale);

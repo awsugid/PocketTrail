@@ -8,6 +8,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import Icon from './Icon.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
 
 	interface Props {
 		clientId: string;
@@ -120,7 +121,7 @@
 			<div>
 				<strong>{m.gis_failed_title()}</strong>
 				<p>{m.gis_blocked_body()}</p>
-				<button type="button" class="btn btn--sm gsi__reload" onclick={() => location.reload()}><Icon name="refresh" size={16} />{m.gis_reload()}</button>
+				<Button variant="outline" size="sm" class="gsi__reload" onclick={() => location.reload()}><Icon name="refresh" size={16} />{m.gis_reload()}</Button>
 			</div>
 		</div>
 		<p class="gsi__unavailable" aria-hidden="true">{m.gis_unavailable()}</p>

@@ -7,6 +7,7 @@
 	import { untrack } from 'svelte';
 	import { enhanced } from '#lib/controls.svelte.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 
@@ -56,9 +57,9 @@
 			<span class="hint">{m.claim_payout_holder_line({ name: payout.accountHolder })}</span>
 		</div>
 		{#if enhanced.on}
-			<button type="button" class="link-button" onclick={startEditing}>{m.claim_payout_change()}</button>
+			<Button variant="link" size="sm" type="button" onclick={startEditing}>{m.claim_payout_change()}</Button>
 		{:else}
-			<a class="link-button" href="/account#payout">{m.claim_payout_change()}</a>
+			<Button variant="link" size="sm" href="/account#payout">{m.claim_payout_change()}</Button>
 		{/if}
 	</div>
 {:else}
@@ -79,7 +80,7 @@
 			<Input id="payout-holder" name="payout_account_holder" bind:value={accountHolder} autocomplete="name" maxlength={100} aria-invalid={invalidField === 'payout_account_holder' || undefined} />
 		</div>
 		{#if payout !== null}
-			<button type="button" class="link-button payout-fields__cancel" onclick={() => (editing = false)}>{m.claim_payout_keep()}</button>
+			<Button variant="link" size="sm" type="button" class="payout-fields__cancel" onclick={() => (editing = false)}>{m.claim_payout_keep()}</Button>
 		{/if}
 	</fieldset>
 {/if}
@@ -127,7 +128,7 @@
 		margin-bottom: 2px;
 		padding: 0;
 	}
-	.payout-fields__cancel {
+	.payout-fields :global(.payout-fields__cancel) {
 		align-self: flex-start;
 	}
 </style>

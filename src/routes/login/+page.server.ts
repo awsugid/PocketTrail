@@ -1,3 +1,4 @@
+import * as m from '#lib/paraglide/messages.js';
 import { error, redirect, type Actions } from '@sveltejs/kit';
 import {
 	appConfig,
@@ -88,7 +89,7 @@ export const actions: Actions = {
 		const form = await event.request.formData();
 		const challenge: Session | null = await sessionOf(event, config);
 		if (!challenge || !challenge.uid.startsWith('preauth:')) {
-			throw error(403, 'Sign-in session expired. Reload the sign-in page.');
+			throw error(403, m.login_error_session_expired());
 		}
 		assertFormCsrf(form.get('csrf_token'), challenge);
 		const userId = typeof form.get('user_id') === 'string' ? String(form.get('user_id')) : '';
@@ -117,7 +118,7 @@ export const actions: Actions = {
 	google: async (event) => {
 		const config = appConfig(event.platform);
 		if (!config.googleClientId) {
-			throw error(503, 'Google sign-in is not configured.');
+			throw error(503, m.login_error_google_unconfigured());
 		}
 		const secret = config.secret;
 		if (!secret) unavailable();
@@ -128,7 +129,7 @@ export const actions: Actions = {
 		if (!challenge || !challenge.uid.startsWith('preauth:')) throw redirect(303, '/login?notice=retry');
 		assertFormCsrf(form.get('csrf_token'), challenge);
 		const credential = typeof form.get('credential') === 'string' ? String(form.get('credential')) : '';
-		if (credential === '') throw error(400, 'Missing Google credential.');
+		if (credential === '') throw error(400, m.login_error_missing_credential());
 		const nonce = challenge.csrf;
 		const verified = await verifyIdToken(credential, config.googleClientId, nonce);
 		if (!verified.ok) {
@@ -153,7 +154,7 @@ export const actions: Actions = {
 		const claimable = owner !== null && owner.google_sub === null && owner.id.startsWith('invite:');
 		const uid = claimed?.id ?? (claimable ? owner.id : `g:${claims.sub}`);
 		if (owner && owner.id !== uid) {
-			throw error(409, 'This email is associated with another account record. Contact a platform administrator.');
+			throw error(409, m.login_error_email_taken());
 		}
 		// User upsert and the authenticated login event commit together.
 		const now = nowMs();

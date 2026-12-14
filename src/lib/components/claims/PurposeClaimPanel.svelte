@@ -3,6 +3,7 @@
 	// receipt, where the claim stands (Disetujui · Sudah dibayar · Ditolak) and the
 	// transfer proof, with a link to the claim, where paying and the thread live.
 	import Icon from '#lib/components/Icon.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import { fmtDate, fmtMoment, fmtMoney } from '#lib/fmt.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { ClaimStatus } from '#lib/claims.ts';
@@ -53,7 +54,7 @@
 				<p class="purpose-claim__line hint">{m.claim_purpose_declined()}</p>
 			{/if}
 		</div>
-		<a class="btn btn--sm purpose-claim__open" href="/reimburse/{claim.id}">{m.claim_purpose_open()}<Icon name="next" size={14} /></a>
+		<Button variant="outline" size="sm" class="purpose-claim__open" href="/reimburse/{claim.id}">{m.claim_purpose_open()}<Icon name="next" size={14} /></Button>
 	</div>
 </section>
 
@@ -109,7 +110,7 @@
 		font-weight: 650;
 		font-variant-numeric: tabular-nums;
 	}
-	.purpose-claim__open {
+	.purpose-claim :global(.purpose-claim__open) {
 		flex: none;
 	}
 </style>

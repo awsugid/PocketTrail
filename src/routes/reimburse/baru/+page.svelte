@@ -9,7 +9,8 @@
 	import ClaimFields from '#lib/components/claims/ClaimFields.svelte';
 	import DuplicateNotice from '#lib/components/claims/DuplicateNotice.svelte';
 	import PayoutFields from '#lib/components/claims/PayoutFields.svelte';
-	import ReceiptPicker from '#lib/components/claims/ReceiptPicker.svelte';
+	import ReceiptPicker, { receiptProblem } from '#lib/components/claims/ReceiptPicker.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import Turnstile from '#lib/components/claims/Turnstile.svelte';
 	import { previewDuplicates, type DuplicatePreview } from '#lib/components/claims/duplicates.ts';
 	import { claimErrorText, type ClaimFormFailureData } from '#lib/components/claims/errors.ts';
@@ -64,6 +65,12 @@
 	function claimForm(node: HTMLFormElement) {
 		return enhance(node, ({ cancel }) => {
 			if (busy) return cancel();
+			// An unsupported or oversized receipt is stopped here, with the picker's own Bahasa message.
+			if (receiptProblem(receipt)) {
+				failure = { code: receiptProblem(receipt) ?? undefined, field: 'receipt' };
+				requestAnimationFrame(() => document.getElementById('claim-error')?.focus());
+				return cancel();
+			}
 			if (!token) {
 				waitHint = true;
 				return cancel();
@@ -120,8 +127,8 @@
 				<p class="muted">{m.claim_success_body()}</p>
 				<DuplicateNotice sameReceipt={submitted.duplicates.sameReceipt} sameDetails={submitted.duplicates.sameDetails} />
 				<div class="claim-success__actions">
-					<a class="btn btn--primary" href="/reimburse/baru" onclick={(event) => { event.preventDefault(); addAnother(); }}>{m.claim_success_add_another()}</a>
-					<a class="btn" href="/reimburse/{submitted.claimId}">{m.claim_success_view()}</a>
+					<Button href="/reimburse/baru" class="h-11" onclick={(event) => { event.preventDefault(); addAnother(); }}>{m.claim_success_add_another()}</Button>
+					<Button variant="outline" class="h-11" href="/reimburse/{submitted.claimId}">{m.claim_success_view()}</Button>
 				</div>
 				{#if eventNote.trim()}<p class="hint">{m.claim_success_keeps({ note: eventNote.trim() })}</p>{/if}
 			</div>
@@ -161,9 +168,9 @@
 		<div class="claim-form__submit">
 			{#if data.turnstileSiteKey}<Turnstile bind:this={turnstile} siteKey={data.turnstileSiteKey} bind:token />{/if}
 			{#if waitHint && !token}<p class="hint" role="status">{m.claim_turnstile_wait()}</p>{/if}
-			<button class="btn btn--primary claim-form__send" type="submit" disabled={busy || blocked}>
+			<Button class="claim-form__send" type="submit" disabled={busy || blocked}>
 				<Icon name="next" size={16} />{busy ? m.claim_submit_busy() : m.claim_submit()}
-			</button>
+			</Button>
 			<p class="hint">{m.claim_submit_hint()}</p>
 		</div>
 	</form>
@@ -188,10 +195,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
-	}
-	.claim-form__send {
-		min-height: 48px;
-		font-size: 15px;
 	}
 	.claim-success {
 		max-width: 560px;
@@ -240,11 +243,8 @@
 		max-width: 320px;
 		margin-top: 12px;
 	}
-	.claim-success__actions .btn {
-		min-height: 44px;
-	}
 	@media (min-width: 720px) {
-		.claim-form__send {
+		.claim-form__submit :global(.claim-form__send) {
 			align-self: flex-start;
 			min-width: 220px;
 		}

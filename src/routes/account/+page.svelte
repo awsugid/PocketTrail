@@ -5,13 +5,19 @@
 	import Notice from '#lib/components/Notice.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
 	import * as m from '#lib/paraglide/messages.js';
-	import { enhance } from '$app/forms';
+	import { untrack } from 'svelte';
 	import { Input } from '#lib/components/ui/input/index.ts';
-	import { claimErrorText } from '#lib/components/claims/errors.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import FormRadioGroup from '#lib/components/ui/FormRadioGroup.svelte';
+	import { enhanced } from '#lib/controls.svelte.ts';
+	import { submit } from '#lib/forms.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
-	const payoutFailure = $derived(form && 'code' in form ? (form as { code: string; field?: string }) : null);
+
+	let language = $state(untrack(() => data.language));
+	let enabled = $state<Record<string, boolean>>(untrack(() => Object.fromEntries(data.notifications.map((item) => [item.category, item.enabled]))));
 
 	// Paraglide messages are static functions (tree-shaken), so each category maps to its two keys here.
 	const notificationText = {
@@ -49,48 +55,44 @@
 		<section class="panel" id="payout" aria-labelledby="payout-heading">
 			<div class="panel__head"><Icon name="bank" size={16} /><h2 id="payout-heading">{m.claim_payout_heading()}</h2></div>
 			<div class="panel__body">
-				<form method="POST" action="/account?/payout" class="form" use:enhance={() => async ({ update }) => update({ reset: false })}>
+				<form method="POST" action="/account?/payout" class="form" use:submit>
 					<input type="hidden" name="csrf_token" value={data.csrfToken} />
 					<p class="hint">{m.profile_payout_help()}</p>
 					{#if form && 'payoutSaved' in form}<Notice tone="success">{m.profile_payout_saved()}</Notice>{/if}
 					<div class="field">
-						<label for="profile-payout-bank">{m.claim_payout_bank_label()}</label>
-						<Input id="profile-payout-bank" name="payout_bank_name" value={data.payout?.bankName ?? ''} placeholder={m.claim_payout_bank_placeholder()} maxlength={60} autocomplete="off" aria-invalid={payoutFailure?.field === 'payout_bank_name' || undefined} />
+						<Label for="profile-payout-bank">{m.claim_payout_bank_label()}</Label>
+						<Input id="profile-payout-bank" name="payout_bank_name" value={data.payout?.bankName ?? ''} placeholder={m.claim_payout_bank_placeholder()} maxlength={60} autocomplete="off" />
 					</div>
 					<div class="field">
-						<label for="profile-payout-number">{m.claim_payout_number_label()}</label>
-						<Input id="profile-payout-number" name="payout_account_number" value={data.payout?.accountNumber ?? ''} inputmode="numeric" class="mono" maxlength={40} autocomplete="off" aria-invalid={payoutFailure?.field === 'payout_account_number' || undefined} />
+						<Label for="profile-payout-number">{m.claim_payout_number_label()}</Label>
+						<Input id="profile-payout-number" name="payout_account_number" value={data.payout?.accountNumber ?? ''} inputmode="numeric" class="mono" maxlength={40} autocomplete="off" />
 					</div>
 					<div class="field">
-						<label for="profile-payout-holder">{m.claim_payout_holder_label()}</label>
-						<Input id="profile-payout-holder" name="payout_account_holder" value={data.payout?.accountHolder ?? data.user.name} maxlength={100} autocomplete="name" aria-invalid={payoutFailure?.field === 'payout_account_holder' || undefined} />
+						<Label for="profile-payout-holder">{m.claim_payout_holder_label()}</Label>
+						<Input id="profile-payout-holder" name="payout_account_holder" value={data.payout?.accountHolder ?? data.user.name} maxlength={100} autocomplete="name" />
 					</div>
-					{#if payoutFailure}<p class="form-error" role="alert">{claimErrorText(payoutFailure.code)}</p>{/if}
 					<div class="form-actions">
-						<Button class="" type="submit" variant="default"><Icon name="check" size={16} />{m.profile_payout_save()}</Button>
+						<Button type="submit"><Icon name="check" size={16} />{m.profile_payout_save()}</Button>
 					</div>
 				</form>
 			</div>
 		</section>
 
 		<section class="panel" aria-labelledby="language-heading">
-			<div class="panel__head"><Icon name="info" size={16} /><h2 id="language-heading">{m.profile_language_heading()}</h2></div>
+			<div class="panel__head"><Icon name="language" size={16} /><h2 id="language-heading">{m.profile_language_heading()}</h2></div>
 			<div class="panel__body">
 				<!-- A plain POST on purpose: the answer is a full page load in the new language. -->
 				<form method="POST" action="/account?/language" class="form">
 					<input type="hidden" name="csrf_token" value={data.csrfToken} />
 					<fieldset class="field">
-						<legend>{m.profile_language_legend()}</legend>
-						{#each data.languages as language (language.code)}
-							<label class="check">
-								<input type="radio" name="language" value={language.code} checked={data.language === language.code} />
-								<span lang={language.code}>{language.name}</span>
-							</label>
-						{/each}
+						<legend id="language-legend">{m.profile_language_legend()}</legend>
+						<FormRadioGroup name="language" items={data.languages.map((item) => ({ value: item.code, name: item.name }))} bind:value={language} ariaLabelledby="language-legend">
+							{#snippet row(item)}<span lang={item.value}>{item.name}</span>{/snippet}
+						</FormRadioGroup>
 						<p class="hint">{m.profile_language_help()}</p>
 					</fieldset>
 					<div class="form-actions">
-						<Button class="" type="submit" variant="default"><Icon name="check" size={16} />{m.profile_language_save()}</Button>
+						<Button type="submit"><Icon name="check" size={16} />{m.profile_language_save()}</Button>
 					</div>
 				</form>
 			</div>
@@ -106,15 +108,19 @@
 						<legend>{m.profile_notifications_legend()}</legend>
 						{#each data.notifications as item (item.category)}
 							{@const text = notificationText[item.category]}
-							<label class="check notif">
-								<input type="checkbox" role="switch" name="category" value={item.category} checked={item.enabled} />
-								<span>{text.label()}<span class="hint notif__help">{text.help()}</span></span>
-							</label>
+							<div class="check notif">
+								{#if enhanced.on}
+									<Switch id="notif-{item.category}" name="category" value={item.category} bind:checked={enabled[item.category]} aria-labelledby="notif-{item.category}-label" />
+								{:else}
+									<input id="notif-{item.category}" type="checkbox" role="switch" name="category" value={item.category} checked={item.enabled} aria-labelledby="notif-{item.category}-label" />
+								{/if}
+								<Label id="notif-{item.category}-label" for="notif-{item.category}" class="notif__text">{text.label()}<span class="hint notif__help">{text.help()}</span></Label>
+							</div>
 						{/each}
 						<p class="hint">{m.profile_notifications_help()}</p>
 					</fieldset>
 					<div class="form-actions">
-						<Button class="" type="submit" variant="default"><Icon name="check" size={16} />{m.profile_notifications_save()}</Button>
+						<Button type="submit"><Icon name="check" size={16} />{m.profile_notifications_save()}</Button>
 					</div>
 				</form>
 			</div>
@@ -127,8 +133,13 @@
 		align-items: flex-start;
 		padding-block: 6px;
 	}
+	.notif :global([data-slot='switch']),
 	.notif input {
-		margin-top: 4px;
+		margin-top: 3px;
+	}
+	.notif :global(.notif__text) {
+		display: block;
+		font-weight: 400;
 	}
 	.notif__help {
 		display: block;
