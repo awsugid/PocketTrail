@@ -58,6 +58,7 @@
 
 	interface AllocDraft {
 		purpose: string;
+		project: string;
 		amount: string;
 		member: string;
 	}
@@ -65,6 +66,7 @@
 	const draftOf = () => ({
 		allocations: txn.allocations.map((allocation) => ({
 			purpose: String(allocation.purposeId),
+			project: '',
 			amount: allocation.amountInput,
 			member: allocation.overrideMemberId === null ? '' : String(allocation.overrideMemberId)
 		})),
@@ -79,6 +81,7 @@
 	let seededRevision: number | null = null;
 	let editing = $state(false);
 	let quickPurpose = $state('');
+	let quickProject = $state('');
 
 	// Re-seed when the server hands back a new revision (an action reload).
 	$effect(() => {
@@ -91,6 +94,7 @@
 		responsible = next.responsible;
 		editing = false;
 		quickPurpose = '';
+		quickProject = '';
 	});
 
 	function cancelEdit() {
@@ -98,6 +102,7 @@
 		allocations = saved.allocations;
 		responsible = saved.responsible;
 		quickPurpose = '';
+		quickProject = '';
 		editing = false;
 	}
 
@@ -152,11 +157,11 @@
 	});
 
 	function addAllocation() {
-		allocations = [...allocations, { purpose: '', amount: '', member: '' }];
+		allocations = [...allocations, { purpose: '', project: '', amount: '', member: '' }];
 	}
 	function removeAllocation(index: number) {
 		if (allocations.length <= 1) {
-			allocations = [{ purpose: '', amount: '', member: '' }];
+			allocations = [{ purpose: '', project: '', amount: '', member: '' }];
 			return;
 		}
 		allocations = allocations.filter((_, i) => i !== index);
@@ -306,7 +311,11 @@
 								<div class="form-grid">
 									<div class="field field--wide">
 										<Label for="quick-purpose">{m.alloc_purpose()}</Label>
-										<PurposePicker id="quick-purpose" name="quick_purpose" purposes={pickerPurposes} canCreate={data.canManagePurposes} bind:value={quickPurpose} />
+										<PurposePicker id="quick-purpose" name="quick_purpose" purposes={pickerPurposes} projects={data.projects} canCreate={data.canManagePurposes} canAssignProject={data.canManageProjects} projectFieldName="quick_project_id" bind:value={quickPurpose} bind:projectId={quickProject} />
+										{#if quickPurpose.startsWith('new:') && quickProject}
+											{@const chosenProject = data.projects.find((project) => String(project.id) === quickProject)}
+											{#if chosenProject}<p class="hint"><span class="badge badge--info" data-new-purpose-project><Icon name="folder" size={12} />{chosenProject.name}</span></p>{/if}
+										{/if}
 										<p class="hint">{data.canManagePurposes ? m.alloc_purpose_hint_create() : m.alloc_purpose_hint_pick()}</p>
 									</div>
 									<div class="field field--wide">
@@ -319,7 +328,7 @@
 										<p class="hint">{m.alloc_invoice_hint()}</p>
 									</div>
 								</div>
-								<div><Button class="" type="button" variant="ghost" size="sm" onclick={() => { allocations = [{ purpose: quickPurpose, amount: rupiahInput(bankAbs), member: '' }]; }}>{m.alloc_split()}</Button></div>
+								<div><Button class="" type="button" variant="ghost" size="sm" onclick={() => { allocations = [{ purpose: quickPurpose, project: quickProject, amount: rupiahInput(bankAbs), member: '' }]; }}>{m.alloc_split()}</Button></div>
 							{:else}
 								<fieldset class="stack">
 									<legend>{m.alloc_split_title()} <span class="muted">({kindText.toLowerCase()})</span></legend>
@@ -333,7 +342,11 @@
 										<div class="split-row">
 											<div class="field">
 												<Label class="visually-hidden" for="alloc-purpose-{index}">{m.alloc_row_purpose({ n: index + 1 })}</Label>
-												<PurposePicker id="alloc-purpose-{index}" name="alloc_purpose[]" purposes={pickerPurposes} canCreate={data.canManagePurposes} bind:value={row.purpose} required />
+												<PurposePicker id="alloc-purpose-{index}" name="alloc_purpose[]" purposes={pickerPurposes} projects={data.projects} canCreate={data.canManagePurposes} canAssignProject={data.canManageProjects} projectFieldName="alloc_project[]" bind:value={row.purpose} bind:projectId={row.project} required />
+												{#if row.purpose.startsWith('new:') && row.project}
+													{@const chosenProject = data.projects.find((project) => String(project.id) === row.project)}
+													{#if chosenProject}<p class="hint amount-preview"><span class="badge badge--info" data-new-purpose-project><Icon name="folder" size={12} />{chosenProject.name}</span></p>{/if}
+												{/if}
 											</div>
 											<div class="field">
 												<Label class="visually-hidden" for="alloc-amount-{index}">{m.alloc_row_amount({ n: index + 1 })}</Label>

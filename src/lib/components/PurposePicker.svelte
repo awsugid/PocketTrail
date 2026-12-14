@@ -3,6 +3,7 @@
 	import { Check, ChevronsUpDown } from '@lucide/svelte';
 	import * as Popover from '#lib/components/ui/popover/index.ts';
 	import * as Command from '#lib/components/ui/command/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
@@ -13,14 +14,38 @@
 	// `new:<name>` for a purpose that does not exist yet: the server creates it together with the
 	// allocation, in one step that rolls back as a whole. Purposes are grouped by Proyek.
 	type Purpose = { id: number; name: string; projectName?: string | null };
+	type Project = { id: number; name: string };
 	let {
-		id, name, purposes, value = $bindable(''), canCreate = false, required = false, disabled = false
-	}: { id: string; name: string; purposes: Purpose[]; value?: string; canCreate?: boolean; required?: boolean; disabled?: boolean } = $props();
+		id,
+		name,
+		purposes,
+		value = $bindable(''),
+		projectId = $bindable(''),
+		projectFieldName,
+		projects = [],
+		canCreate = false,
+		canAssignProject = false,
+		required = false,
+		disabled = false
+	}: {
+		id: string;
+		name: string;
+		purposes: Purpose[];
+		value?: string;
+		projectId?: string;
+		projectFieldName?: string;
+		projects?: Project[];
+		canCreate?: boolean;
+		canAssignProject?: boolean;
+		required?: boolean;
+		disabled?: boolean;
+	} = $props();
 
 	let open = $state(false);
 	let search = $state('');
 	let creating = $state(false);
 	let newName = $state('');
+	let draftProjectId = $state('');
 	let newError = $state('');
 	let trigger = $state<HTMLButtonElement>(null!);
 	let searchInput = $state<HTMLInputElement>(null!);
@@ -40,8 +65,9 @@
 			.map(([project, items]) => ({ project, items: items.sort((a, b) => a.name.localeCompare(b.name)) }));
 	});
 
-	function choose(next: string) {
+	function choose(next: string, nextProjectId = '') {
 		value = next;
+		projectId = next.startsWith('new:') ? nextProjectId : '';
 		open = false;
 		void tick().then(() => {
 			trigger?.focus();
@@ -51,6 +77,7 @@
 
 	function startCreating() {
 		newName = search.trim();
+		draftProjectId = pendingName ? projectId : '';
 		newError = '';
 		creating = true;
 		void tick().then(() => nameInput?.focus());
@@ -64,7 +91,7 @@
 			return;
 		}
 		const existing = purposes.find((purpose) => purpose.name.toLowerCase() === typed.toLowerCase());
-		choose(existing ? String(existing.id) : `new:${typed}`);
+		choose(existing ? String(existing.id) : `new:${typed}`, draftProjectId);
 	}
 
 	function opened(next: boolean) {
@@ -72,12 +99,16 @@
 			search = '';
 			creating = false;
 			newError = '';
+			draftProjectId = pendingName ? projectId : '';
 		}
 	}
 </script>
 
 <span class="picker">
 	<input class="visually-hidden" tabindex="-1" aria-hidden="true" {name} {required} {disabled} {value} />
+	{#if projectFieldName}
+		<input class="visually-hidden" tabindex="-1" aria-hidden="true" name={projectFieldName} {disabled} value={pendingName ? projectId : ''} />
+	{/if}
 	<Popover.Root bind:open onOpenChange={opened}>
 		<Popover.Trigger bind:ref={trigger} {id} {disabled}>
 			{#snippet child({ props })}
@@ -100,8 +131,28 @@
 						<Input id="{id}-new" bind:ref={nameInput} bind:value={newName} maxlength={300} autocomplete="off" aria-invalid={newError ? 'true' : undefined}
 							onkeydown={(event) => { if (event.key === 'Enter') { event.preventDefault(); confirmCreate(); } }} />
 						{#if newError}<p class="field-error" role="alert">{newError}</p>{/if}
-						<p class="text-xs text-muted-foreground">{m.picker_create_note()}</p>
 					</div>
+					{#if canAssignProject && projects.length > 0}
+						<div class="flex flex-col gap-1.5">
+							<Label for="{id}-new-project">{m.picker_create_project()}</Label>
+							<Select.Root
+								type="single"
+								items={[{ value: '', label: m.picker_no_project() }, ...projects.map((project) => ({ value: String(project.id), label: project.name }))]}
+								bind:value={draftProjectId}
+							>
+								<Select.Trigger id="{id}-new-project" class="w-full">
+									{projects.find((project) => String(project.id) === draftProjectId)?.name ?? m.picker_no_project()}
+								</Select.Trigger>
+								<Select.Content portalProps={{ disabled: true }}>
+									<Select.Item value="" label={m.picker_no_project()}>{m.picker_no_project()}</Select.Item>
+									{#each projects as project (project.id)}
+										<Select.Item value={String(project.id)} label={project.name}>{project.name}</Select.Item>
+									{/each}
+								</Select.Content>
+							</Select.Root>
+						</div>
+					{/if}
+					<p class="text-xs text-muted-foreground">{m.picker_create_note()}</p>
 					<div class="flex justify-end gap-2">
 						<Button type="button" variant="ghost" size="sm" onclick={() => { creating = false; void tick().then(() => searchInput?.focus()); }}>{m.picker_create_back()}</Button>
 						<Button type="button" size="sm" onclick={confirmCreate}>{m.picker_create_confirm()}</Button>
