@@ -111,6 +111,8 @@ describe('project pool DB flows', () => {
 		const foodId = await createProjectPurpose(w.ctx, projectId, { name: 'Food', kind: 'expense', expectedMinor: 500_000_00 });
 		const venueId = await createProjectPurpose(w.ctx, projectId, { name: 'Venue', kind: 'expense', expectedMinor: 1_000_000_00 });
 		await updateProjectPurposeExpected(w.ctx, projectId, foodId, 600_000_00);
+		await expect(updateProjectPurposeExpected(w.ctx, projectId, foodId, null)).rejects.toMatchObject({ status: 400 });
+		await expect(updateProjectPurposeExpected(w.ctx, projectId, foodId, 0)).rejects.toMatchObject({ status: 400 });
 
 		w.txn(101, 1, -1_000_000_00, 'Advance Lead', '2026-06-01');
 		w.txn(102, 1, -600_000_00, 'Catering Shop', '2026-06-02');

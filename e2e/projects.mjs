@@ -92,6 +92,7 @@ await suite.run(() => withWorker(async () => {
 		const purposeDialog = alice.locator('[data-purpose-dialog]');
 		await purposeDialog.waitFor();
 		await purposeDialog.locator('#project-purpose-name').fill('Snack panitia');
+		await purposeDialog.locator('#project-purpose-amount').fill('50000');
 		await purposeDialog.getByRole('button', { name: 'Buat & masukkan' }).click();
 		await alice.locator('[data-breakdown-table] tbody tr', { hasText: 'Snack panitia' }).waitFor();
 		suite.check('creating a purpose inline attaches it to the project', await alice.locator('[data-breakdown-table] tbody tr', { hasText: 'Snack panitia' }).isVisible());

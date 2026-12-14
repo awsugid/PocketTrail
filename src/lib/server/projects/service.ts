@@ -253,7 +253,7 @@ export async function createProjectPurpose(ctx: TxnCtx, projectId: number, input
 	if (name === '' || byteLen(name) > 300) throw error(400, 'Supply a purpose name of up to 300 characters.');
 	if (input.kind !== 'income' && input.kind !== 'expense') throw error(400, 'Choose whether the purpose records income or expense.');
 	const expectedMinor = input.expectedMinor ?? null;
-	if (expectedMinor !== null && (!Number.isSafeInteger(expectedMinor) || expectedMinor <= 0)) {
+	if (expectedMinor === null || !Number.isSafeInteger(expectedMinor) || expectedMinor <= 0) {
 		throw error(400, 'Expected amount must be a positive IDR figure.');
 	}
 	const mine = me(ctx);
@@ -263,21 +263,21 @@ export async function createProjectPurpose(ctx: TxnCtx, projectId: number, input
 	await ctx.db.batch([
 		ctx.db
 			.prepare('UPDATE purposes SET project_id = ?1, expected_minor = ?2, expected_source = ?3, expected_at = ?4 WHERE id = ?5 AND org_id = ?6')
-			.bind(projectId, expectedMinor, expectedMinor === null ? null : 'manual', expectedMinor === null ? null : now, createdId, ctx.org.id),
+			.bind(projectId, expectedMinor, 'manual', now, createdId, ctx.org.id),
 		ctx.db.prepare('INSERT OR IGNORE INTO purpose_responsibles (purpose_id,membership_id,since) VALUES (?1,?2,?3)').bind(createdId, mine.id, now),
 		ctx.db.prepare('INSERT OR IGNORE INTO purpose_responsible_history (purpose_id,membership_id,since) VALUES (?1,?2,?3)').bind(createdId, mine.id, now),
 		ctx.db
 			.prepare('INSERT INTO purpose_audit (org_id,purpose_id,actor_membership_id,action,previous_status,new_status,details,created_at) VALUES (?1,?2,?3,?4,NULL,?5,?6,?7)')
-			.bind(ctx.org.id, createdId, mine.id, 'created', 'pending', JSON.stringify({ projectId, ...(expectedMinor !== null ? { expectedMinor } : {}) }), now),
+			.bind(ctx.org.id, createdId, mine.id, 'created', 'pending', JSON.stringify({ projectId, expectedMinor }), now),
 		committedBy(ctx, 'project.purpose_moved', `purpose:${createdId}`)
 	]);
 	return createdId;
 }
 
-/** Sets or clears the manual expected amount on a purpose belonging to a project. */
+/** Updates the manual expected amount on a purpose belonging to a project. */
 export async function updateProjectPurposeExpected(ctx: TxnCtx, projectId: number, purposeId: number, expectedMinor: number | null): Promise<void> {
 	requirePermission(ctx, 'ManageProjects');
-	if (expectedMinor !== null && (!Number.isSafeInteger(expectedMinor) || expectedMinor <= 0)) {
+	if (expectedMinor === null || !Number.isSafeInteger(expectedMinor) || expectedMinor <= 0) {
 		throw error(400, 'Expected amount must be a positive IDR figure.');
 	}
 	const purpose = await qOne<{ id: number; expected_minor: number | null }>(
@@ -292,7 +292,7 @@ export async function updateProjectPurposeExpected(ctx: TxnCtx, projectId: numbe
 	await ctx.db.batch([
 		ctx.db
 			.prepare('UPDATE purposes SET expected_minor = ?1, expected_source = ?2, expected_at = ?3, updated_at = ?4 WHERE id = ?5 AND org_id = ?6')
-			.bind(expectedMinor, expectedMinor === null ? null : 'manual', expectedMinor === null ? null : now, now, purposeId, ctx.org.id),
+			.bind(expectedMinor, 'manual', now, now, purposeId, ctx.org.id),
 		ctx.db
 			.prepare('INSERT INTO purpose_audit (org_id,purpose_id,actor_membership_id,action,previous_status,new_status,details,created_at) VALUES (?1,?2,?3,?4,NULL,NULL,?5,?6)')
 			.bind(ctx.org.id, purposeId, mine.id, 'expected_updated', JSON.stringify({ before: purpose.expected_minor, after: expectedMinor }), now),

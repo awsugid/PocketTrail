@@ -168,9 +168,6 @@ export const actions: Actions = {
 		const id = numericPathId(event.params.id);
 		const rawAmount = text(form, 'expected_amount').trim();
 		const expectedMinor = rawAmount === '' ? null : parseRupiah(rawAmount);
-		if (rawAmount !== '' && (expectedMinor === null || expectedMinor <= 0)) {
-			return projectFailure(400, 'Expected amount must be a positive IDR figure.');
-		}
 		const created = await softFail(() => createProjectPurpose(ctx, id, { name: text(form, 'name'), kind: text(form, 'kind'), expectedMinor }));
 		if (typeof created !== 'number') return created;
 		redirect(303, `/org/${ctx.org.slug}/projects/${id}`);
@@ -182,9 +179,6 @@ export const actions: Actions = {
 		const purposeId = Number(text(form, 'purpose_id'));
 		const rawAmount = text(form, 'expected_amount').trim();
 		const expectedMinor = rawAmount === '' ? null : parseRupiah(rawAmount);
-		if (rawAmount !== '' && (expectedMinor === null || expectedMinor <= 0)) {
-			return projectFailure(400, 'Expected amount must be a positive IDR figure.');
-		}
 		const result = await softFail(() => updateProjectPurposeExpected(ctx, id, purposeId, expectedMinor));
 		if (result) return result;
 		redirect(303, `/org/${ctx.org.slug}/projects/${id}?amount_saved=1`);

@@ -229,7 +229,7 @@
 							</div>
 							<div class="field field--wide">
 								<Label for="project-purpose-amount">{m.projects_purpose_amount_label()}</Label>
-								<MoneyInput id="project-purpose-amount" name="expected_amount" bind:value={newPurposeAmount} />
+								<MoneyInput id="project-purpose-amount" name="expected_amount" required bind:value={newPurposeAmount} />
 								<p class="hint">{m.projects_purpose_amount_hint()}</p>
 							</div>
 						</div>
@@ -275,7 +275,7 @@
 						<input type="hidden" name="purpose_id" value={editAmountTarget.purposeId} />
 						<div class="field">
 							<Label for="edit-expected-amount">{m.projects_purpose_amount_label()}</Label>
-							<MoneyInput id="edit-expected-amount" name="expected_amount" bind:value={editAmountTarget.value} />
+							<MoneyInput id="edit-expected-amount" name="expected_amount" required bind:value={editAmountTarget.value} />
 							<p class="hint">{m.projects_purpose_amount_dialog_hint()}</p>
 						</div>
 						<div class="form-actions">

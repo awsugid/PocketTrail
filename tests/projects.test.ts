@@ -130,14 +130,16 @@ describe('project totals', () => {
 	it('createProjectPurpose attaches a new purpose and assigns the acting member as responsible', async () => {
 		const w = world();
 		const id = await createProject(w.ctx, { name: 'Meetup' });
-		const pid = await createProjectPurpose(w.ctx, id, { name: 'Snacks', kind: 'expense' });
+		const pid = await createProjectPurpose(w.ctx, id, { name: 'Snacks', kind: 'expense', expectedMinor: 50_000_00 });
 		const detail = await projectDetail(w.ctx, id);
-		expect(detail.purposes.map((p) => [p.purposeId, p.name, p.kind])).toEqual([[pid, 'Snacks', 'expense']]);
+		expect(detail.purposes.map((p) => [p.purposeId, p.name, p.kind, p.expectedMinor])).toEqual([[pid, 'Snacks', 'expense', 50_000_00]]);
 		expect(w.sqlite.prepare('SELECT membership_id FROM purpose_responsibles WHERE purpose_id = ?').all(pid)).toEqual([{ membership_id: 1 }]);
 		expect(w.sqlite.prepare('SELECT membership_id FROM purpose_responsible_history WHERE purpose_id = ?').all(pid)).toEqual([{ membership_id: 1 }]);
-		await denied(createProjectPurpose(w.ctx, id, { name: 'snacks', kind: 'expense' }), 400);
-		await denied(createProjectPurpose(w.ctx, id, { name: '  ', kind: 'expense' }), 400);
-		await denied(createProjectPurpose(w.ctx, id, { name: 'Other', kind: 'other' }), 400);
+		await denied(createProjectPurpose(w.ctx, id, { name: 'snacks', kind: 'expense', expectedMinor: 50_000_00 }), 400);
+		await denied(createProjectPurpose(w.ctx, id, { name: '  ', kind: 'expense', expectedMinor: 50_000_00 }), 400);
+		await denied(createProjectPurpose(w.ctx, id, { name: 'Other', kind: 'other', expectedMinor: 50_000_00 }), 400);
+		await denied(createProjectPurpose(w.ctx, id, { name: 'MissingAmount', kind: 'expense' }), 400);
+		await denied(createProjectPurpose(w.ctx, id, { name: 'ZeroAmount', kind: 'expense', expectedMinor: 0 }), 400);
 		const viewer = world(['ViewTransactions', 'ManagePurposes']);
 		await denied(createProjectPurpose(viewer.ctx, id, { name: 'NoPerm', kind: 'expense' }), 403);
 	});

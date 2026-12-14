@@ -13,7 +13,7 @@ import { purposeById, purposeResponsibles } from './rows';
 import { byteLen, destination, formStr, me, requirePermission } from './shared';
 
 /** POST ?/create on the purposes page. Names are unique per kind. */
-export async function createPurpose(ctx: TxnCtx, form: FormData): Promise<never> {
+export async function createPurpose(ctx: TxnCtx, form: FormData, options?: { requireExpectedAmount?: boolean }): Promise<never> {
 	requirePermission(ctx, 'ManagePurposes');
 	const name = formStr(form, 'name').trim();
 	const kind = formStr(form, 'kind');
@@ -33,7 +33,9 @@ export async function createPurpose(ctx: TxnCtx, form: FormData): Promise<never>
 	}
 	const rawExpected = formStr(form, 'expected_amount').trim();
 	let expectedMinor: number | null = null;
-	if (rawExpected !== '') {
+	if (rawExpected === '') {
+		if (options?.requireExpectedAmount) throw error(400, 'Expected amount must be a positive IDR figure.');
+	} else {
 		const parsed = parseRupiah(rawExpected);
 		if (parsed === null || parsed <= 0) throw error(400, 'Expected amount must be a positive IDR figure.');
 		expectedMinor = parsed;

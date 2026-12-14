@@ -25,6 +25,6 @@ export const actions: Actions = {
 	create: async (event) => {
 		const ctx = await requireOrg(event, event.params.slug);
 		const form = await actionForm(event, ctx.session);
-		return localized(() => createPurpose(ctx, form));
+		return localized(() => createPurpose(ctx, form, { requireExpectedAmount: true }));
 	}
 };

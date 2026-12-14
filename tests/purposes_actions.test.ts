@@ -173,16 +173,24 @@ describe('creating purposes with optional project assignment', () => {
 		return { db, ctx: scopedCtx };
 	}
 
-	it('createPurpose attaches project_id and audits when authorized', async () => {
+	it('createPurpose attaches project_id and audits when authorized, and enforces required expected_amount when requested', async () => {
 		const { db, ctx } = worldWithProjects();
+		const missingAmount = new FormData();
+		missingAmount.set('name', 'No Amount');
+		missingAmount.set('kind', 'expense');
+		const missingErr = await createPurpose(ctx, missingAmount, { requireExpectedAmount: true }).catch((cause: unknown) => cause);
+		expect(isHttpError(missingErr) && missingErr.status === 400).toBe(true);
+
 		const form = new FormData();
 		form.set('name', 'Venue Deposit');
 		form.set('kind', 'expense');
 		form.set('project_id', '10');
-		const thrown = await createPurpose(ctx, form).catch((cause: unknown) => cause);
+		form.set('expected_amount', '250000');
+		const thrown = await createPurpose(ctx, form, { requireExpectedAmount: true }).catch((cause: unknown) => cause);
 		expect(isRedirect(thrown) && thrown.status === 303).toBe(true);
-		const row = (await one<{ id: number; project_id: number | null }>(db, "SELECT id, project_id FROM purposes WHERE name = 'Venue Deposit'"))!;
+		const row = (await one<{ id: number; project_id: number | null; expected_minor: number | null }>(db, "SELECT id, project_id, expected_minor FROM purposes WHERE name = 'Venue Deposit'"))!;
 		expect(row.project_id).toBe(10);
+		expect(row.expected_minor).toBe(250_000_00);
 		expect((await one<{ n: number }>(db, "SELECT COUNT(*) AS n FROM purpose_audit WHERE purpose_id = " + row.id + " AND action IN ('created','project_changed')"))!.n).toBe(2);
 		expect((await one<{ n: number }>(db, "SELECT COUNT(*) AS n FROM audit_events WHERE action = 'project.purpose_moved' AND target = 'purpose:" + row.id + "'"))!.n).toBe(1);
 	});

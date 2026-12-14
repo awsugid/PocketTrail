@@ -59,7 +59,7 @@
 		</div>
 		<div class="field">
 			<Label for="purpose-amount-{mode}">{m.projects_purpose_amount_label()}</Label>
-			<MoneyInput id="purpose-amount-{mode}" name="expected_amount" />
+			<MoneyInput id="purpose-amount-{mode}" name="expected_amount" required />
 			<p class="hint">{m.projects_purpose_amount_hint()}</p>
 		</div>
 		{#if data.canManageProjects && data.projectOptions.length > 0}
