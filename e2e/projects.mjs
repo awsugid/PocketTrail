@@ -1,7 +1,8 @@
-// Projects (S2) in the rendered UI against the built Worker: create a project, add a purpose, totals,
-// read-only member, transaction filter and project on the transaction page, purpose project picker,
-// "Buat proyek dari tag" preview and confirm, and the role editor's ManageProjects => ManagePurposes link.
+// Projects (S2) in the rendered UI against the built Worker: create a project, create & attach purposes,
+// totals, read-only member, transaction filter and project on the transaction page, purpose project picker,
+// "Buat proyek dari tag" preview and confirm, Pretix auto-sync & quick sync, and role editor link.
 // Alice is an Admin (ManageProjects); Bob is an Approver (ViewTransactions only). Default UI language is Bahasa Indonesia.
+import { createServer } from 'node:http';
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { ORIGIN, withWorker } from './harness.mjs';
@@ -11,9 +12,45 @@ const suite = createSuite('projects');
 const SHOTS = process.env.SHOTS_DIR ?? new URL('../test-results/projects/', import.meta.url).pathname;
 const ORG = `${ORIGIN}/org/demo-jakarta`;
 
+async function startMockPretix() {
+	const events = [
+		{ slug: 'jkt-summit', name: { id: 'AWS Summit Jakarta' }, date_from: '2026-09-10T09:00:00+07:00', date_to: '2026-09-10T17:00:00+07:00', currency: 'IDR', live: true }
+	];
+	const server = createServer((req, res) => {
+		const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+		res.setHeader('content-type', 'application/json');
+		if (url.pathname === '/api/v1/organizers/demo-org/events/') {
+			res.end(JSON.stringify({ count: events.length, next: null, results: events }));
+			return;
+		}
+		if (url.pathname === '/api/v1/organizers/demo-org/events/jkt-summit/') {
+			res.end(JSON.stringify(events[0]));
+			return;
+		}
+		if (url.pathname === '/api/v1/organizers/demo-org/events/jkt-summit/checkinlists/') {
+			res.end(JSON.stringify({ count: 1, next: null, results: [{ id: 42, name: 'Main Gate' }] }));
+			return;
+		}
+		if (url.pathname === '/api/v1/organizers/demo-org/events/jkt-summit/orderpositions/') {
+			res.end(JSON.stringify({ count: 2, next: null, results: [{ id: 101, price: '100000.00' }, { id: 102, price: '100000.00' }] }));
+			return;
+		}
+		if (url.pathname === '/api/v1/organizers/demo-org/events/jkt-summit/checkins/') {
+			res.end(JSON.stringify({ count: 1, next: null, results: [{ position: 101, type: 'exit', successful: true, auto_checked_in: false }] }));
+			return;
+		}
+		res.statusCode = 404;
+		res.end('{}');
+	});
+	await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+	const addr = server.address();
+	return { url: `http://127.0.0.1:${addr.port}`, close: () => new Promise((resolve) => server.close(resolve)) };
+}
+
 await suite.run(() => withWorker(async () => {
 	mkdirSync(SHOTS, { recursive: true });
 	const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+	const mockPretix = await startMockPretix();
 	try {
 		async function signIn(identity) {
 			const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
@@ -35,21 +72,35 @@ await suite.run(() => withWorker(async () => {
 		suite.check('navigation has a "Proyek" entry', await alice.locator('#org-nav a', { hasText: 'Proyek' }).first().isVisible());
 		suite.check('empty list says there are no projects', await alice.getByText('Belum ada proyek').isVisible());
 		suite.check('no Pretix connection yet: the unlinked-events section is hidden', await alice.locator('[data-pretix-events]').count() === 0);
-		suite.check('ManageProjects sees the create form and create-from-tag', await alice.getByRole('heading', { name: 'Proyek baru' }).isVisible() && await alice.getByRole('heading', { name: 'Buat proyek dari tag' }).isVisible());
+		suite.check('ManageProjects sees the create and create-from-tag buttons in PageHead', await alice.locator('[data-open-create-project]').isVisible() && await alice.locator('[data-open-from-tag]').isVisible());
 
-		// ---- create a project
-		await alice.getByLabel('Nama').first().fill('Kemah Juni');
+		// ---- create a project via PageHead dialog
+		await alice.locator('[data-open-create-project]').click();
+		const createDialog = alice.locator('[data-create-project-dialog]');
+		await createDialog.waitFor();
+		await createDialog.locator('#project-name').fill('Kemah Juni');
 		await setDate(alice, 'start_date', '2025-06-10');
 		await setDate(alice, 'end_date', '2025-06-12');
-		await alice.getByRole('button', { name: 'Buat proyek' }).click();
+		await createDialog.getByRole('button', { name: 'Buat proyek' }).click();
 		await alice.waitForURL(/\/projects\/\d+$/);
 		const projectId = alice.url().match(/projects\/(\d+)$/)[1];
 		suite.check('creating lands on the project page with name and dates', await alice.getByRole('heading', { name: 'Kemah Juni' }).isVisible() && /10 Jun 2025/.test(await alice.locator('[data-project-dates]').innerText()));
-		suite.check('empty project shows empty breakdown', await alice.getByText('Belum ada tujuan di proyek ini').isVisible());
+		suite.check('empty project shows empty breakdown with add-purpose CTA', await alice.getByText('Belum ada tujuan di proyek ini').isVisible() && await alice.locator('[data-empty-add-purpose]').isVisible());
 
-		// ---- add a purpose, totals
+		// ---- create a purpose inline inside the project, then attach an existing purpose
+		await alice.locator('[data-open-add-purpose]').click();
+		const purposeDialog = alice.locator('[data-purpose-dialog]');
+		await purposeDialog.waitFor();
+		await purposeDialog.locator('#project-purpose-name').fill('Snack panitia');
+		await purposeDialog.getByRole('button', { name: 'Buat & masukkan' }).click();
+		await alice.locator('[data-breakdown-table] tbody tr', { hasText: 'Snack panitia' }).waitFor();
+		suite.check('creating a purpose inline attaches it to the project', await alice.locator('[data-breakdown-table] tbody tr', { hasText: 'Snack panitia' }).isVisible());
+
+		await alice.locator('[data-open-add-purpose]').click();
+		await purposeDialog.waitFor();
+		await purposeDialog.locator('[data-purpose-tab="attach"]').click();
 		await choose(alice, '#add-purpose', /workshop supplies/);
-		await alice.getByRole('button', { name: 'Masukkan ke proyek' }).click();
+		await purposeDialog.getByRole('button', { name: 'Masukkan ke proyek' }).click();
 		await alice.locator('[data-breakdown-table] tbody tr', { hasText: 'workshop supplies' }).waitFor();
 		const strip = await alice.locator('[data-project-stats]').innerText();
 		suite.check('totals are three stat cards: money in, money out and net', await alice.locator('[data-project-stats] > div').count() === 3);
@@ -74,10 +125,10 @@ await suite.run(() => withWorker(async () => {
 		await alice.goto(`${ORG}/transactions?project=999999`);
 		suite.check('a project with no allocations filters everything out', !(await alice.locator('main').innerText()).includes('Demo Coffee Supplier'));
 
-		// ---- purposes: column, filter, set and clear on the purpose page
+		// ---- purposes: column, filter, set and clear on the purpose page, inline purpose has responsible member
 		await alice.goto(`${ORG}/purposes?project=${projectId}`);
 		const purposesText = await alice.locator('main').innerText();
-		suite.check('purposes list filters by project and shows the project', purposesText.includes('workshop supplies') && !purposesText.includes('attendee coffee') && purposesText.includes('Kemah Juni'));
+		suite.check('purposes list filters by project and shows inline-created purpose with responsible member', purposesText.includes('workshop supplies') && purposesText.includes('Snack panitia') && !purposesText.includes('attendee coffee') && purposesText.includes('Kemah Juni') && purposesText.includes('Alice'));
 		await alice.goto(`${ORG}/purposes/2`);
 		suite.check('purpose without a project says so', (await alice.locator('[data-purpose-project]').innerText()).includes('Tanpa proyek'));
 		await choose(alice, '#purpose-project', 'Kemah Juni');
@@ -89,24 +140,27 @@ await suite.run(() => withWorker(async () => {
 		await alice.locator('[data-purpose-project]', { hasText: 'Tanpa proyek' }).waitFor();
 		suite.check('clearing the project on a purpose works', (await alice.locator('[data-purpose-project]').innerText()).includes('Tanpa proyek'));
 
-		// ---- create project from tag
+		// ---- create project from tag via PageHead dialog
 		await alice.goto(`${ORG}/projects`);
+		await alice.locator('[data-open-from-tag]').click();
+		const fromTagDialog = alice.locator('[data-from-tag-dialog]');
+		await fromTagDialog.waitFor();
 		await choose(alice, '#from-tag-tag', /Workshop/);
-		await alice.locator('#from-tag-name').fill('Workshop Juni');
-		await alice.getByRole('button', { name: 'Lihat pratinjau' }).click();
-		await alice.locator('[data-from-tag-step="2"]').waitFor();
-		const preview = alice.locator('[data-from-tag-step="2"]');
+		await fromTagDialog.locator('#from-tag-name').fill('Workshop Juni');
+		await fromTagDialog.getByRole('button', { name: 'Lihat pratinjau' }).click();
+		await fromTagDialog.locator('[data-from-tag-step="2"]').waitFor();
+		const preview = fromTagDialog.locator('[data-from-tag-step="2"]');
 		const moving = preview.locator('tr', { hasText: 'attendee coffee' });
 		const skipped = preview.locator('tr', { hasText: 'workshop supplies' });
 		suite.check('preview lists the purpose that will move', /Dipindah ke proyek/.test(await moving.innerText()));
 		suite.check('preview lists untagged money the purpose carries and skips purposes already in a project', /50\.000/.test(await skipped.innerText()) && /Sudah di proyek Kemah Juni, dilewati/.test(await skipped.innerText()), await skipped.innerText());
 		await alice.screenshot({ path: `${SHOTS}/from-tag-preview.png`, fullPage: true });
-		await alice.getByRole('button', { name: /Buat proyek dan pindahkan tujuan \(1\)/ }).click();
+		await fromTagDialog.getByRole('button', { name: /Buat proyek dan pindahkan tujuan \(1\)/ }).click();
 		await alice.waitForURL(/\/projects\/\d+\?moved=1&skipped=1$/);
 		const moved = [await alice.getByRole('heading', { name: 'Workshop Juni' }).isVisible(), await alice.locator('[data-breakdown-table]').getByText('attendee coffee').isVisible(), await alice.getByText(/Dilewati karena sudah ada di proyek lain: 1/).isVisible()];
 		suite.check('confirming creates the project with the moved purpose and says what was skipped', moved.every(Boolean), JSON.stringify(moved));
 
-		// ---- ticketing: Pretix connection in settings (token is write-only), manual figures, expected vs recorded
+		// ---- ticketing: unreachable Pretix degrades gracefully, manual figures, softened unallocated difference
 		const TOKEN = 'pretix-e2e-token-ZZ9981';
 		await alice.goto(`${ORG}/settings/ticketing`);
 		await alice.locator('#pretix-base-url').fill('https://tickets.example.test');
@@ -144,20 +198,52 @@ await suite.run(() => withWorker(async () => {
 		const collectedRow = alice.locator('[data-breakdown-table] tbody tr', { hasText: 'Commitment fee' }).first();
 		const refundRow = alice.locator('[data-breakdown-table] tbody tr', { hasText: 'Refund commitment fee' });
 		suite.check('"Hitung" creates both ticket purposes in the project with expected amounts', /3\.000\.000/.test(await collectedRow.locator('[data-expected]').innerText()) && /400\.000/.test(await refundRow.locator('[data-expected]').innerText()));
-		suite.check('the difference is shown and highlighted when not zero', /3\.000\.000/.test(await collectedRow.locator('[data-difference]').innerText()) && await collectedRow.locator('[data-difference].diff-off').count() === 1);
+		suite.check('unallocated difference uses soft amber tone instead of danger red', /3\.000\.000/.test(await collectedRow.locator('[data-difference]').innerText()) && /Belum dialokasikan/.test(await collectedRow.locator('[data-difference]').innerText()) && await collectedRow.locator('[data-difference].diff-pending').count() === 1 && await collectedRow.locator('[data-difference].diff-off').count() === 0);
 		suite.check('totals still ignore expected amounts', /Uang masuk\s*\n?\s*Rp\s?0/.test(await alice.locator('[data-project-stats]').innerText()));
 		await alice.getByRole('button', { name: 'Ubah proyek', exact: true }).click();
 		suite.check('"Ubah proyek" opens the edit dialog', await alice.locator('#edit-name').isVisible());
 		await alice.screenshot({ path: `${SHOTS}/project-ticketing.png`, fullPage: true });
 
+		// ---- live mock Pretix: Make project auto-sync, quick Sync on /projects, Change event & manual unlink warning
+		await alice.goto(`${ORG}/settings/ticketing`);
+		await alice.locator('#pretix-base-url').fill(mockPretix.url);
+		await alice.getByRole('button', { name: 'Ganti token' }).click();
+		await alice.locator('#pretix-token').fill(TOKEN);
+		await alice.getByRole('button', { name: 'Simpan koneksi' }).click();
+		await alice.waitForURL(/ticketing\?saved=1/);
+		await alice.getByRole('button', { name: 'Tes koneksi' }).click();
+		await alice.locator('[data-connection-test]').waitFor();
+
+		await alice.goto(`${ORG}/projects`);
+		suite.check('projects list shows Manual badge on manual-figures project', await alice.locator('[data-projects-table] tbody tr', { hasText: 'Kemah Juni' }).locator('[data-sync-status="manual"]').isVisible());
+		await alice.locator('[data-event-row="jkt-summit"] button[type="submit"]').click();
+		await alice.waitForURL(/\/projects\/\d+\?synced=1&paid=2&outs=1$/);
+		const summitId = alice.url().match(/projects\/(\d+)\?/)[1];
+		suite.check('Make project auto-syncs when a single check-in list is present', await alice.getByText('Sinkron dari Pretix: 2 tiket terbayar, 1 check-out.').isVisible() && /Commitment fee/.test(await alice.locator('[data-breakdown-table]').innerText()));
+
+		// Change event preselects the current event; manual link warns before unlinking Pretix
+		await alice.locator('[data-change-event]').click();
+		await alice.waitForURL(/change=1/);
+		suite.check('Change event preselects the currently linked event', (await alice.locator('[data-event-picker]').innerText()).includes('AWS Summit Jakarta'));
+		await alice.locator('[data-manual-link]').click();
+		suite.check('manual form on a Pretix-linked project warns about unlinking', await alice.locator('[data-manual-unlink-warning]').isVisible());
+
+		// Quick Sync on /projects list
+		await alice.goto(`${ORG}/projects`);
+		const summitRow = alice.locator('[data-projects-table] tbody tr', { hasText: 'AWS Summit Jakarta' });
+		suite.check('projects list shows Synced badge and quick Sync button', await summitRow.locator('[data-sync-status="synced"]').isVisible() && /2 tiket/.test(await summitRow.innerText()) && await summitRow.locator(`[data-quick-sync="${summitId}"]`).isVisible());
+		await summitRow.locator(`[data-quick-sync="${summitId}"]`).click();
+		await alice.waitForURL(/\/projects\?synced=/);
+		suite.check('quick Sync refreshes figures right on /projects', await alice.getByText('Sinkron dari Pretix: 2 tiket terbayar, 1 check-out.').isVisible());
+
 		// ---- read-only member
 		const bob = await signIn('Bob');
 		await bob.goto(`${ORG}/projects`);
-		suite.check('read-only member sees the list but no create, create-from-tag or Pretix events', await bob.getByText('Kemah Juni').first().isVisible() && await bob.locator('[data-pretix-events]').count() === 0 && await bob.getByRole('heading', { name: 'Proyek baru' }).count() === 0 && await bob.getByRole('heading', { name: 'Buat proyek dari tag' }).count() === 0);
+		suite.check('read-only member sees the list and sync status without create, create-from-tag, quick sync or Pretix events', await bob.getByText('Kemah Juni').first().isVisible() && await bob.locator('[data-pretix-events]').count() === 0 && await bob.locator('[data-open-create-project]').count() === 0 && await bob.locator('[data-open-from-tag]').count() === 0 && await bob.locator('[data-quick-sync]').count() === 0);
 		await bob.goto(`${ORG}/projects/${projectId}`);
 		suite.check('read-only member sees totals and breakdown without edit, add, remove or delete',
 			await bob.locator('[data-project-stats]').isVisible() && await bob.locator('[data-breakdown-table]').isVisible()
-			&& await bob.getByRole('button', { name: /Simpan perubahan|Hapus proyek|Ubah|Masukkan ke proyek|Keluarkan/ }).count() === 0);
+			&& await bob.getByRole('button', { name: /Simpan perubahan|Hapus proyek|Ubah|Buat tujuan|Masukkan ke proyek|Keluarkan/ }).count() === 0);
 		suite.check('read-only member sees the ticket figures panel but no controls',
 			await bob.locator('[data-ticketing-panel]').isVisible() && await bob.locator('[data-ticketing-readonly]').isVisible()
 			&& await bob.getByRole('button', { name: /Simpan dan hitung|Sinkron dari Pretix|Ganti event|Tautkan event/ }).count() === 0 && await bob.locator('#ticket-fee').count() === 0);
@@ -175,6 +261,8 @@ await suite.run(() => withWorker(async () => {
 				update: await post(`/projects/${id}?/update`, { name: 'Hacked' }),
 				del: await post(`/projects/${id}?/delete`, {}),
 				create: await post('/projects?/create', { name: 'Hacked' }),
+				createPurpose: await post(`/projects/${id}?/createPurpose`, { name: 'Hacked', kind: 'expense' }),
+				sync: await post('/projects?/sync', { project_id: id }),
 				setProject: await post('/purposes/2?/project', { project_id: id })
 			};
 		}, { csrf, base: `/org/demo-jakarta`, id: projectId });
@@ -209,5 +297,6 @@ await suite.run(() => withWorker(async () => {
 		await bob.close();
 	} finally {
 		await browser.close();
+		await mockPretix.close();
 	}
 }, { seeds: ['e2e/fixtures/projects.sql'] }));

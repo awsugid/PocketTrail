@@ -7,7 +7,8 @@ import { committedBy } from '../audit';
 import type { TxnCtx } from '../txns';
 import type { D1Database } from '#lib/d1.ts';
 import { isoAt, validDate } from '#lib/fmt.ts';
-import { me, requirePermission } from '../purposes/shared';
+import { createPurposeRow } from '../purposes/mutation';
+import { byteLen, me, requirePermission } from '../purposes/shared';
 
 export type ExpectedSource = 'pretix' | 'manual';
 
@@ -35,6 +36,12 @@ export interface ProjectListItem extends ProjectTotals {
 	startDate: string | null;
 	endDate: string | null;
 	purposeCount: number;
+	pretixEventSlug: string | null;
+	pretixCheckinListId: number | null;
+	syncedAt: string | null;
+	ticketsSold: number | null;
+	expectedCollectedMinor: number | null;
+	expectedRefundMinor: number | null;
 }
 
 export interface ProjectPurposeLine {
@@ -83,16 +90,30 @@ function requireView(ctx: TxnCtx): void {
 
 export async function listProjects(ctx: TxnCtx): Promise<ProjectListItem[]> {
 	requireView(ctx);
-	const rows = await qAll<{ id: number; name: string; start_date: string | null; end_date: string | null; purpose_count: number; in_minor: number; out_minor: number }>(
+	const rows = await qAll<{
+		id: number; name: string; start_date: string | null; end_date: string | null;
+		pretix_event_slug: string | null; pretix_checkin_list_id: number | null; synced_at: number | null; tickets_sold: number | null;
+		purpose_count: number; in_minor: number; out_minor: number;
+		expected_collected_minor: number | null; expected_refund_minor: number | null;
+	}>(
 		ctx.db,
 		`SELECT pr.id, pr.name, pr.start_date, pr.end_date,
+		        pr.pretix_event_slug, pr.pretix_checkin_list_id, pr.synced_at, pr.tickets_sold,
 		        (SELECT count(*) FROM purposes p WHERE p.project_id = pr.id AND p.org_id = pr.org_id) AS purpose_count,
 		        COALESCE((SELECT sum(a.amount_minor) FROM purposes p JOIN allocations a ON a.purpose_id = p.id WHERE p.project_id = pr.id AND p.org_id = pr.org_id AND p.kind = 'income'), 0) AS in_minor,
-		        COALESCE((SELECT sum(a.amount_minor) FROM purposes p JOIN allocations a ON a.purpose_id = p.id WHERE p.project_id = pr.id AND p.org_id = pr.org_id AND p.kind = 'expense'), 0) AS out_minor
+		        COALESCE((SELECT sum(a.amount_minor) FROM purposes p JOIN allocations a ON a.purpose_id = p.id WHERE p.project_id = pr.id AND p.org_id = pr.org_id AND p.kind = 'expense'), 0) AS out_minor,
+		        (SELECT p.expected_minor FROM purposes p WHERE p.project_id = pr.id AND p.org_id = pr.org_id AND p.ticket_role = 'collected' LIMIT 1) AS expected_collected_minor,
+		        (SELECT p.expected_minor FROM purposes p WHERE p.project_id = pr.id AND p.org_id = pr.org_id AND p.ticket_role = 'refund' LIMIT 1) AS expected_refund_minor
 		 FROM projects pr WHERE pr.org_id = ?1 ORDER BY pr.start_date IS NULL, pr.start_date DESC, pr.id DESC`,
 		[ctx.org.id]
 	);
-	return rows.map((r) => ({ id: r.id, name: r.name, startDate: r.start_date, endDate: r.end_date, purposeCount: r.purpose_count, ...totalsOf(r.in_minor, r.out_minor) }));
+	return rows.map((r) => ({
+		id: r.id, name: r.name, startDate: r.start_date, endDate: r.end_date, purposeCount: r.purpose_count,
+		pretixEventSlug: r.pretix_event_slug, pretixCheckinListId: r.pretix_checkin_list_id,
+		syncedAt: r.synced_at === null ? null : isoAt(r.synced_at), ticketsSold: r.tickets_sold,
+		expectedCollectedMinor: r.expected_collected_minor, expectedRefundMinor: r.expected_refund_minor,
+		...totalsOf(r.in_minor, r.out_minor)
+	}));
 }
 
 async function projectRow(db: D1Database, orgId: number, id: number): Promise<ProjectRow | null> {
@@ -221,6 +242,30 @@ export async function deleteProject(ctx: TxnCtx, id: number): Promise<void> {
 		ctx.db.prepare('DELETE FROM projects WHERE id = ?1 AND org_id = ?2').bind(id, ctx.org.id),
 		committedBy(ctx, 'project.deleted', `project:${id}`)
 	]);
+}
+
+/** Creates a new purpose directly inside a project and assigns the acting member as responsible. */
+export async function createProjectPurpose(ctx: TxnCtx, projectId: number, input: { name: string; kind: string }): Promise<number> {
+	requirePermission(ctx, 'ManagePurposes');
+	requirePermission(ctx, 'ManageProjects');
+	if (!(await projectRow(ctx.db, ctx.org.id, projectId))) throw error(404, 'Project not found.');
+	const name = (input.name ?? '').trim();
+	if (name === '' || byteLen(name) > 300) throw error(400, 'Supply a purpose name of up to 300 characters.');
+	if (input.kind !== 'income' && input.kind !== 'expense') throw error(400, 'Choose whether the purpose records income or expense.');
+	const mine = me(ctx);
+	const createdId = await createPurposeRow(ctx.db, ctx.org.id, name, input.kind, mine.id);
+	if (createdId === null) throw error(400, `A ${input.kind} purpose with this name already exists.`);
+	const now = nowMs();
+	await ctx.db.batch([
+		ctx.db.prepare('UPDATE purposes SET project_id = ?1 WHERE id = ?2 AND org_id = ?3').bind(projectId, createdId, ctx.org.id),
+		ctx.db.prepare('INSERT OR IGNORE INTO purpose_responsibles (purpose_id,membership_id,since) VALUES (?1,?2,?3)').bind(createdId, mine.id, now),
+		ctx.db.prepare('INSERT OR IGNORE INTO purpose_responsible_history (purpose_id,membership_id,since) VALUES (?1,?2,?3)').bind(createdId, mine.id, now),
+		ctx.db
+			.prepare('INSERT INTO purpose_audit (org_id,purpose_id,actor_membership_id,action,previous_status,new_status,details,created_at) VALUES (?1,?2,?3,?4,NULL,?5,?6,?7)')
+			.bind(ctx.org.id, createdId, mine.id, 'created', 'pending', JSON.stringify({ projectId }), now),
+		committedBy(ctx, 'project.purpose_moved', `purpose:${createdId}`)
+	]);
+	return createdId;
 }
 
 /** Moves a purpose into a project, or out with `projectId = null`. Both must belong to this organization. */

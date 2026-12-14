@@ -44,11 +44,15 @@ export async function ensureTicketPurposes(db: D1Database, orgId: number, projec
 		if (id === null) {
 			id = await createPurposeRow(db, orgId, name, kind, actorMembershipId);
 			if (id === null) throw error(400, `A ${kind} purpose named “${name}” already exists outside this project. Rename or move it, then sync again.`);
-			await db.prepare('UPDATE purposes SET project_id = ?1 WHERE id = ?2 AND org_id = ?3').bind(projectId, id, orgId).run();
-			await db
-				.prepare('INSERT INTO purpose_audit (org_id,purpose_id,actor_membership_id,action,previous_status,new_status,details,created_at) VALUES (?1,?2,?3,?4,NULL,?5,?6,?7)')
-				.bind(orgId, id, actorMembershipId, 'created', 'pending', '{}', nowMs())
-				.run();
+			const now = nowMs();
+			await db.batch([
+				db.prepare('UPDATE purposes SET project_id = ?1 WHERE id = ?2 AND org_id = ?3').bind(projectId, id, orgId),
+				db.prepare('INSERT OR IGNORE INTO purpose_responsibles (purpose_id,membership_id,since) VALUES (?1,?2,?3)').bind(id, actorMembershipId, now),
+				db.prepare('INSERT OR IGNORE INTO purpose_responsible_history (purpose_id,membership_id,since) VALUES (?1,?2,?3)').bind(id, actorMembershipId, now),
+				db
+					.prepare('INSERT INTO purpose_audit (org_id,purpose_id,actor_membership_id,action,previous_status,new_status,details,created_at) VALUES (?1,?2,?3,?4,NULL,?5,?6,?7)')
+					.bind(orgId, id, actorMembershipId, 'created', 'pending', '{}', now)
+			]);
 		}
 		const set = await db.prepare('UPDATE purposes SET ticket_role = ?1 WHERE id = ?2 AND org_id = ?3 AND ticket_role IS NULL').bind(role, id, orgId).run();
 		if ((set.meta?.changes ?? 0) > 0) {

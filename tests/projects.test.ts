@@ -9,7 +9,7 @@ import { testDatabase } from './helpers/sqlite';
 import { normalizePermissions, parseRolePermissions, type Permission } from '../src/lib/server/permissions';
 import { permissionBundle } from '../src/lib/server/settings';
 import {
-	createProject, deleteProject, listProjects, projectDetail, removeTicketingConnection, saveTicketingConnection,
+	createProject, createProjectPurpose, deleteProject, listProjects, projectDetail, removeTicketingConnection, saveTicketingConnection,
 	setPurposeExpected, setPurposeProject, ticketingConnection, encryptToken, decryptToken, updateProject
 } from '../src/lib/server/projects';
 import type { TxnCtx } from '../src/lib/server/txns';
@@ -125,7 +125,21 @@ describe('project totals', () => {
 		const db_ = await projectDetail(w.ctx, b);
 		expect(db_).toMatchObject({ moneyInMinor: 0, moneyOutMinor: 400, netMinor: -400 });
 		const list = await listProjects(w.ctx);
-		expect(list.find((p) => p.id === a)).toMatchObject({ moneyInMinor: 5000, moneyOutMinor: 1500, purposeCount: 2 });
+		expect(list.find((p) => p.id === a)).toMatchObject({ moneyInMinor: 5000, moneyOutMinor: 1500, purposeCount: 2, pretixEventSlug: null, pretixCheckinListId: null, syncedAt: null, ticketsSold: null, expectedCollectedMinor: null, expectedRefundMinor: null });
+	});
+	it('createProjectPurpose attaches a new purpose and assigns the acting member as responsible', async () => {
+		const w = world();
+		const id = await createProject(w.ctx, { name: 'Meetup' });
+		const pid = await createProjectPurpose(w.ctx, id, { name: 'Snacks', kind: 'expense' });
+		const detail = await projectDetail(w.ctx, id);
+		expect(detail.purposes.map((p) => [p.purposeId, p.name, p.kind])).toEqual([[pid, 'Snacks', 'expense']]);
+		expect(w.sqlite.prepare('SELECT membership_id FROM purpose_responsibles WHERE purpose_id = ?').all(pid)).toEqual([{ membership_id: 1 }]);
+		expect(w.sqlite.prepare('SELECT membership_id FROM purpose_responsible_history WHERE purpose_id = ?').all(pid)).toEqual([{ membership_id: 1 }]);
+		await denied(createProjectPurpose(w.ctx, id, { name: 'snacks', kind: 'expense' }), 400);
+		await denied(createProjectPurpose(w.ctx, id, { name: '  ', kind: 'expense' }), 400);
+		await denied(createProjectPurpose(w.ctx, id, { name: 'Other', kind: 'other' }), 400);
+		const viewer = world(['ViewTransactions', 'ManagePurposes']);
+		await denied(createProjectPurpose(viewer.ctx, id, { name: 'NoPerm', kind: 'expense' }), 403);
 	});
 	it('expected amounts are shown beside, never added to totals', async () => {
 		const w = world();

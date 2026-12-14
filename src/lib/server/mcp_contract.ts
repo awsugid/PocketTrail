@@ -148,7 +148,15 @@ const detailFields = { ...transactionRow, review: reviewSchema, explanation: s.s
 const ticketRole = s.nullable(s.enum(['collected', 'refund']));
 const expectedSource = s.nullable(s.enum(['pretix', 'manual']));
 const projectTotals = { moneyInMinor: minor(), moneyOutMinor: minor(), netMinor: minor() };
-const projectListItem = s.object({ org: orgRef, id: s.int(), name: s.string(), startDate: s.nullable(s.date()), endDate: s.nullable(s.date()), ...projectTotals, purposeCount: s.int() });
+const projectListItem = s.object({
+	org: orgRef, id: s.int(), name: s.string(), startDate: s.nullable(s.date()), endDate: s.nullable(s.date()),
+	...projectTotals, purposeCount: s.int(),
+	pretixEventSlug: s.nullable(s.string()), pretixCheckinListId: s.nullable(s.int()),
+	syncedAt: s.nullable(s.instant('Instant of the last Pretix sync; null when never synced.')),
+	ticketsSold: s.nullable(s.int()),
+	expectedCollectedMinor: s.nullable(minor()),
+	expectedRefundMinor: s.nullable(minor())
+});
 const projectTicketing = s.object({
 	source: s.nullable(s.enum(['pretix', 'manual'])),
 	pretixEventSlug: s.nullable(s.string()), pretixCheckinListId: s.nullable(s.int()),
