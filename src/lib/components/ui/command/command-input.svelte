@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { Command as CommandPrimitive } from "bits-ui";
-	import * as InputGroup from "#lib/components/ui/input-group/index.js";
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import { cn } from "#lib/utils.js";
 
@@ -12,23 +11,19 @@
 	}: CommandPrimitive.InputProps = $props();
 </script>
 
-<div data-slot="command-input-wrapper" class="p-1 pb-0">
-	<InputGroup.Root class="bg-input/30 border-input/30 h-8! rounded-lg! shadow-none! *:data-[slot=input-group-addon]:pl-2!">
-		<CommandPrimitive.Input
-			{value}
-			data-slot="command-input"
-			class={cn(
-				"w-full text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
-				className
-			)}
-			{...restProps}
-		>
-			{#snippet child({ props })}
-				<InputGroup.Input {...props} bind:value bind:ref />
-			{/snippet}
-		</CommandPrimitive.Input>
-		<InputGroup.Addon>
-			<SearchIcon class="size-4 shrink-0 opacity-50" />
-		</InputGroup.Addon>
-	</InputGroup.Root>
+<div
+	data-slot="command-input-wrapper"
+	class="-mx-1 -mt-1 mb-1 flex h-9 items-center gap-2 border-b border-border px-3 transition-colors has-[[data-slot=command-input]:focus-visible]:border-ring"
+>
+	<SearchIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+	<CommandPrimitive.Input
+		bind:ref
+		bind:value
+		data-slot="command-input"
+		class={cn(
+			"placeholder:text-muted-foreground flex h-full w-full min-w-0 bg-transparent py-2 text-sm text-foreground outline-none disabled:cursor-not-allowed disabled:opacity-50",
+			className
+		)}
+		{...restProps}
+	/>
 </div>
