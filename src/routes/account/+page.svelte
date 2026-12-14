@@ -40,7 +40,7 @@
 	{#if data.saved}<Notice tone="success">{m.profile_language_saved()}</Notice>{/if}
 	{#if data.notificationsSaved}<Notice tone="success">{m.profile_notifications_saved()}</Notice>{/if}
 
-	<div class="stack">
+	<div class="stack account-stack">
 		<section class="panel" aria-labelledby="account-heading">
 			<div class="panel__head"><Icon name="user" size={16} /><h2 id="account-heading">{m.profile_account_heading()}</h2></div>
 			<div class="panel__body">
@@ -129,13 +129,16 @@
 </AccountShell>
 
 <style>
+	.account-stack {
+		max-width: 672px;
+	}
 	.notif {
 		align-items: flex-start;
-		padding-block: 6px;
+		padding-block: 8px;
 	}
 	.notif :global([data-slot='switch']),
 	.notif input {
-		margin-top: 3px;
+		margin-top: 2px;
 	}
 	.notif :global(.notif__text) {
 		display: block;

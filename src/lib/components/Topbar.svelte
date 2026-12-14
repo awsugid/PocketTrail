@@ -8,7 +8,6 @@
 	import { menu } from '#lib/menu.ts';
 	import Icon from './Icon.svelte';
 	import BrandMark from './BrandMark.svelte';
-	import SearchIcon from '@lucide/svelte/icons/search';
 	import { initials } from './list/helpers';
 	import * as m from '#lib/paraglide/messages.js';
 	import OrgAvatar from './OrgAvatar.svelte';
@@ -114,7 +113,7 @@
 	{/if}
 
 	<span class="topbar__spacer"></span>
-	{#if org && canSearch}<form inert={locked} class="topbar-search" action="/org/{org.slug}/transactions" role="search"><SearchIcon size={16} /><Input name="q" class="h-auto min-h-0 border-0 bg-transparent p-0 shadow-none hover:border-0" aria-label={m.topbar_search_label()} placeholder={m.topbar_search_placeholder()} /></form>{/if}
+	{#if org && canSearch}<form inert={locked} class="topbar-search" action="/org/{org.slug}/transactions" role="search"><Icon name="search" size={16} /><Input name="q" class="h-auto min-h-0 border-0 bg-transparent p-0 shadow-none hover:border-0" aria-label={m.topbar_search_label()} placeholder={m.topbar_search_placeholder()} /></form>{/if}
 
 	{#if org?.synthetic}
 		<Tooltip.Provider><Tooltip.Root><Tooltip.Trigger>{#snippet child({ props })}<span {...props} inert={locked} class="badge badge--info topbar__chip" role="status"><Icon name="info" size={12} /><span>{m.topbar_synthetic()}</span></span>{/snippet}</Tooltip.Trigger><Tooltip.Content>{m.topbar_synthetic_tip()}</Tooltip.Content></Tooltip.Root></Tooltip.Provider>

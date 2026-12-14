@@ -93,7 +93,7 @@
 											<input type="hidden" name="user_id" value={account.id} />
 											<input type="hidden" name="admin" value={account.admin ? 'false' : 'true'} />
 											<Button type="submit" variant={account.admin ? 'destructive' : 'outline'} size="sm">
-												<Icon name={account.admin ? 'close' : 'plus'} size={14} />
+												<Icon name={account.admin ? 'close' : 'plus'} size={16} />
 												{account.admin ? m.platform_revoke_admin() : m.platform_make_admin()}
 											</Button>
 										</form>
@@ -143,9 +143,9 @@
 						<div class="checks">
 							{#each p.permissions as permission (permission.id)}
 								{@const id = `perm-${permission.id}`}
-								<div class="flex items-center gap-2">
-									<Checkbox {id} name="perm" value={permission.id} />
-									<Label for={id}>{permissionLabel(permission.id, permission.label)}</Label>
+								<div class="flex items-start gap-2 py-1">
+									<Checkbox {id} name="perm" value={permission.id} class="mt-0.5" />
+									<Label for={id} class="leading-snug">{permissionLabel(permission.id, permission.label)}</Label>
 								</div>
 							{/each}
 						</div>
