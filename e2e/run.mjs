@@ -212,8 +212,8 @@ async function runChecks() {
 	);
 	check(
 		'ledger shows verification and responsibility facts',
-		ledgerHtml.includes('Needs details') &&
-			ledgerHtml.includes('Approved') &&
+		/Needs details|Perlu dilengkapi/.test(ledgerHtml) &&
+			/Approved|Disetujui/.test(ledgerHtml) &&
 			ledgerHtml.includes('Demo Coffee Supplier'),
 		'row facts missing'
 	);

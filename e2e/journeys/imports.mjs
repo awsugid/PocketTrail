@@ -34,8 +34,8 @@ export async function checks(ctx) {
 	check(
 		'the preview form and stepper are present',
 		/Import a Jago statement/.test(indexHtml) &&
-			/Choose PDF/.test(indexHtml) &&
-			/Preview transactions/.test(indexHtml) &&
+			/Choose PDF|Pilih PDF/.test(indexHtml) &&
+			/Preview transactions|Pratinjau transaksi/.test(indexHtml) &&
 			/Nothing is added until you confirm/.test(indexHtml)
 	);
 	const rowsBeforeImport = ledgerRows(await (await alice.get('/org/demo-jakarta/transactions')).text());
@@ -95,7 +95,7 @@ export async function checks(ctx) {
 		const rowsBeforeRestage = ledgerRows(ledger);
 		check('two rows were added to the ledger', rowsBeforeRestage === rowsBeforeImport + 2, `${rowsBeforeImport} -> ${rowsBeforeRestage}`);
 		const historyHtml = await (await alice.get('/org/demo-jakarta/imports')).text();
-		check('import history records pocket and outcome', historyHtml.includes('Main Pocket (demo)') && historyHtml.includes('Imported 2'));
+		check('import history records pocket and outcome', historyHtml.includes('Main Pocket (demo)') && /Imported 2|2 diimpor/.test(historyHtml));
 
 		// ---------------------------------------------- cumulative idempotence
 		const restage = await postMultipart(
@@ -258,7 +258,7 @@ export async function checks(ctx) {
 	const matchPreview = matchPath ? await (await alice.get(matchPath)).text() : '';
 	check(
 		'preview detects a same-pocket amount match within one day',
-		matchPreview.includes('Possible manual match (1)') && matchPreview.includes('DEMO: manual match candidate')
+		/Possible manual match \(1\)|Mungkin cocok dengan catatan manual \(1\)/.test(matchPreview) && matchPreview.includes('DEMO: manual match candidate')
 	);
 
 	return failures;

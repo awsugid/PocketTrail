@@ -27,8 +27,8 @@ export async function checks(ctx) {
 	const open = await alice.get(detailPath);
 	const openHtml = await open.text();
 	check('a member can open a transaction detail', open.status === 200, String(open.status));
-	check('the detail renders the review checklist and exact allocation blocker', /Needs details/.test(openHtml) && !/Ready for review/.test(openHtml) && /Allocate this expense to a purpose/.test(openHtml));
-	check('the purpose panel is present', /Purposes/.test(openHtml) && /Add/.test(openHtml));
+	check('the detail renders the review checklist and exact allocation blocker', /Needs details|Perlu dilengkapi/.test(openHtml) && !/Ready for review|Siap direview/.test(openHtml) && /Allocate this expense to a purpose|Alokasikan pengeluaran ini ke sebuah tujuan/.test(openHtml));
+	check('the purpose panel is present', /Purposes|Tujuan/.test(openHtml) && /Add|Tambah/.test(openHtml));
 	const csrf = csrfFrom(openHtml) ?? '';
 	const bobCsrf = csrfFrom(await (await bob.get(detailPath)).text()) ?? '';
 	const revisionOf = (html) => Number(html.match(/name="revision" value="(\d+)"/)?.[1] ?? 0);
@@ -71,7 +71,7 @@ export async function checks(ctx) {
 	// The allocating editor shows inputs, not links; a read-only viewer sees links.
 	const readOnly = await (await bob.get(detailPath)).text();
 	check('the purpose page is linked', Boolean(purposeLinkOf(readOnly)), 'no purpose link');
-	check('the transaction shows its aggregate review state', /Needs details|Pending review/.test(afterSave));
+	check('the transaction shows its aggregate review state', /Needs details|Pending review|Perlu dilengkapi|Menunggu review/.test(afterSave));
 
 	// ------------------------------------------------------------- revision CAS
 	const stale = await alice.postForm(`${detailPath}?/allocations`, {
@@ -150,7 +150,7 @@ export async function checks(ctx) {
 	});
 	check('a substantive allocation edit is accepted', reopened.status === 303, String(reopened.status));
 	const afterReopen = await (await alice.get(detailPath)).text();
-	check('an allocation change reopens purpose review', afterReopen.includes('Needs details') && !/badge--approved/.test(afterReopen));
+	check('an allocation change reopens purpose review', /Needs details|Perlu dilengkapi/.test(afterReopen) && !/badge--approved/.test(afterReopen));
 	const purposeAfterReopen = await (await alice.get(purposePath)).text();
 	check('the reopened purpose records its history', /History/.test(purposeAfterReopen) && /Reopened|responsibility|Notes updated/i.test(purposeAfterReopen));
 
@@ -235,7 +235,7 @@ export async function checks(ctx) {
 	check('suppression with a reason is recorded', suppressed.status === 303, String(suppressed.status));
 	const suppressedHtml = await (await alice.get(detailPath)).text();
 	check('the suppressed state is visible', suppressedHtml.includes('Suppressed'));
-	check('suppression does not imply completion', suppressedHtml.includes('Needs details'));
+	check('suppression does not imply completion', /Needs details|Perlu dilengkapi/.test(suppressedHtml));
 	const resumed = await alice.postForm(`${detailPath}?/unsuppress`, {
 		csrf_token: csrf,
 		revision: String(Number(txnRevision) + 1)
@@ -255,7 +255,7 @@ export async function checks(ctx) {
 	});
 	check('income notes save without approval', incomeSave.status === 303, String(incomeSave.status));
 	const incomeAfter = await (await alice.get('/org/demo-jakarta/transactions/2')).text();
-	check('income notes complete without an approval status', incomeAfter.includes('Complete') && !incomeAfter.includes('Waiting for approval'));
+	check('income notes complete without an approval status', /Complete|Selesai/.test(incomeAfter) && !/Waiting for approval|Nunggu persetujuan/.test(incomeAfter));
 	check('the income note is persisted', incomeAfter.includes('DEMO: venue refund credited to the pocket'));
 	const incomeApprove = await alice.postForm('/org/demo-jakarta/transactions/2?/approveExpense', {
 		csrf_token: incomeCsrf,
@@ -274,9 +274,9 @@ export async function checks(ctx) {
 	check(
 		'manual entry is headed Record manually with optional bank details',
 		manualPage.status === 200 &&
-			manualHtml.includes('Record manually') &&
-			manualHtml.includes('Optional bank details') &&
-			manualHtml.includes('Save and add purpose')
+			/Record manually|Catat manual/.test(manualHtml) &&
+			/Optional bank details|Detail bank \(opsional\)/.test(manualHtml) &&
+			/Save and add purpose|Simpan dan pilih tujuan/.test(manualHtml)
 	);
 	const missingOwner = await alice.postForm('/org/demo-jakarta/transactions/new', {
 		csrf_token: manualCsrf,
