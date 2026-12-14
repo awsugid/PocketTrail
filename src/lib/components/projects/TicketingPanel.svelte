@@ -187,8 +187,8 @@
 				{/if}
 			{/if}
 			<p class="tix-links">
-				<button type="button" class="tix-link" onclick={() => (override = 'manual')} data-manual-link>{m.projects_tix_manual_link()}</button>
-				{#if linked}<button type="button" class="tix-link" onclick={() => (override = null)}>{m.projects_cancel()}</button>{/if}
+				<Button type="button" variant="link" size="sm" onclick={() => (override = 'manual')} data-manual-link>{m.projects_tix_manual_link()}</Button>
+				{#if linked}<Button type="button" variant="ghost" size="sm" onclick={() => (override = null)}>{m.projects_cancel()}</Button>{/if}
 			</p>
 
 		{:else}
@@ -196,8 +196,8 @@
 				<input type="hidden" name="csrf_token" value={csrfToken} />
 				<div class="form-grid">
 					<div class="field field--wide"><Label for="ticket-fee">{m.projects_ticketing_fee()}</Label><MoneyInput id="ticket-fee" name="fee_per_ticket" bind:value={fee} /></div>
-					<div class="field"><Label for="tickets-sold">{m.projects_ticketing_tickets_sold()}</Label><Input class="" id="tickets-sold" name="tickets_sold" type="number" min="0" bind:value={tickets} /></div>
-					<div class="field"><Label for="check-outs">{m.projects_ticketing_check_outs()}</Label><Input class="" id="check-outs" name="check_outs" type="number" min="0" bind:value={outs} /></div>
+					<div class="field"><Label for="tickets-sold">{m.projects_ticketing_tickets_sold()}</Label><Input id="tickets-sold" name="tickets_sold" type="number" min="0" bind:value={tickets} /></div>
+					<div class="field"><Label for="check-outs">{m.projects_ticketing_check_outs()}</Label><Input id="check-outs" name="check_outs" type="number" min="0" bind:value={outs} /></div>
 				</div>
 				<dl class="tix-stats" data-manual-preview aria-live="polite">
 					<div><dt>{m.projects_tix_stat_collected()}</dt><dd data-preview="collected">{preview ? fmtMoney(preview.collected) : '—'}</dd></div>
@@ -224,8 +224,7 @@
 	.tix-stats > div { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-2); min-width: 0; }
 	.tix-stats dt { margin: 0; color: var(--text-secondary); font-size: 12px; }
 	.tix-stats dd { margin: 2px 0 0; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-	.tix-links { display: flex; gap: 16px; margin: 0; }
-	.tix-link { padding: 0; border: 0; background: none; color: var(--link, var(--text-secondary)); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
+	.tix-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
 	.form-actions { align-items: center; }
 	.form-actions .hint { margin: 0; }
 </style>

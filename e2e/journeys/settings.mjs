@@ -48,7 +48,7 @@ export async function checks(ctx) {
 	);
 	check(
 		'settings index includes the compact AI-assistants callout',
-		html.includes('PocketTrail works with AI assistants') && html.includes('See AI clients')
+		html.includes('PocketTrail bisa dipakai bareng asisten AI') && html.includes('Lihat klien AI')
 	);
 	const bobSettings = await bob.get('/org/demo-jakarta/settings');
 	const bobCsrf = csrfFrom(await bobSettings.text()) ?? '';
@@ -213,7 +213,7 @@ export async function checks(ctx) {
 	check('an invitation can be created', invited.status === 303, String(invited.status));
 	const withInvite = await (await alice.get('/org/demo-jakarta/settings/people')).text();
 	check('the pending invitation is listed', withInvite.includes('invitee@example.test'));
-	check('invitation mail delivery is reported as local-only', /no email is sent/i.test(withInvite));
+	check('invitation mail delivery is reported as local-only', /no email is sent|nggak ada email yang dikirim/i.test(withInvite));
 	const invitationId = withInvite.match(/settings\/invitations\/([0-9a-f]{32,64})\/revoke/)?.[1];
 	check('the invitation exposes a revoke control', Boolean(invitationId), 'no invitation id');
 	if (invitationId) {
@@ -240,7 +240,7 @@ export async function checks(ctx) {
 	const previewToken = previewHtml.match(/name="preview_token"\s+value="([0-9a-f]+)"/)?.[1] ?? '';
 	check(
 		'the preview lists unique items and recipient assignments for the cutoff',
-		/unique items?/.test(previewHtml) && /recipient assignments?/.test(previewHtml) && previewToken !== '',
+		/item unik/.test(previewHtml) && /penugasan penerima/.test(previewHtml) && previewToken !== '',
 		'no preview token or summary'
 	);
 	// Alice (a digest recipient in the seed) switches the digest off on her profile:
@@ -260,7 +260,7 @@ export async function checks(ctx) {
 	const optedOutCapture = await alice.postForm('/org/demo-jakarta/notifications/digest', { csrf_token: csrf });
 	check('a digest capture is accepted when a recipient opted out', optedOutCapture.status === 303, String(optedOutCapture.status));
 	const optedOutOutbox = await (await alice.get('/org/demo-jakarta/settings/notifications')).text();
-	const digestFor = (html, name) => new RegExp(`<td data-label="Kind">digest</td><td data-label="To">${name}`).test(html);
+	const digestFor = (html, name) => new RegExp(`<td data-label="Jenis">Rangkuman mingguan</td><td data-label="Untuk">${name}`).test(html);
 	check('an opted-out member gets no digest in the outbox', !digestFor(optedOutOutbox, 'Alice \\(fixture\\)'));
 	await alice.postForm('/account?/notifications', notificationFields([...othersOn, 'digest']));
 	const digest = await alice.postForm('/org/demo-jakarta/notifications/digest', { csrf_token: csrf });
@@ -268,7 +268,7 @@ export async function checks(ctx) {
 	const afterDigest = await (await alice.get('/org/demo-jakarta/settings/notifications')).text();
 	check('the outbox is shown', /Outbox/.test(afterDigest));
 	check('turning the digest back on queues it for the member again', digestFor(afterDigest, 'Alice \\(fixture\\)'));
-	check('disabled email delivery is reported, not claimed', /Email delivery is disabled/i.test(afterDigest));
+	check('disabled email delivery is reported, not claimed', /Pengiriman email belum aktif/.test(afterDigest));
 	const bobNotify = await bob.postForm('/org/demo-jakarta/settings/notifications?/saveNotifications', {
 		csrf_token: bobCsrf,
 		enabled: 'on',

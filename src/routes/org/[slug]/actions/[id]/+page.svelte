@@ -4,21 +4,26 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import OrgShell from '#lib/components/OrgShell.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
+	import { fmtDate } from '#lib/fmt.ts';
+	import { submit } from '#lib/forms.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import type { PageData } from './$types';
 	let { data }: { data: PageData } = $props();
 </script>
-<svelte:head><title>Explain expense · {data.shell.org.name}</title></svelte:head>
+<svelte:head><title>{m.actions_explain_title()} · {data.shell.org.name}</title></svelte:head>
 <OrgShell {...data.shell} active="actions">
-	<PageHead title="Explain expense" icon="comment" />
+	<PageHead title={m.actions_explain_title()} icon="comment" />
 	<section class="panel">
 		<h2>{data.task.counterparty}</h2>
-		<p>{data.task.txn_date}</p>
-		<form method="POST" class="stack">
+		<p>{fmtDate(data.task.txn_date)}</p>
+		<form method="POST" class="stack" use:submit>
 			<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
 			<input type="hidden" name="revision" value={data.task.revision} />
-			<Label for="explanation">Why did this expense happen? What was its purpose?</Label>
-			<Textarea id="explanation" name="explanation" required maxlength={10000} rows={6} value={data.task.explanation} />
-			<Button class="" type="submit" variant="outline">Save explanation</Button>
+			<div class="field">
+				<Label for="explanation">{m.actions_explain_label()}</Label>
+				<Textarea id="explanation" name="explanation" required maxlength={10000} rows={6} value={data.task.explanation} />
+			</div>
+			<div class="form-actions"><Button type="submit" variant="outline">{m.actions_explain_save()}</Button></div>
 		</form>
 	</section>
 </OrgShell>

@@ -2,6 +2,7 @@ import { error } from '@sveltejs/kit';
 import { requireMember, shellContext } from '#lib/server/auth.ts';
 import { qAll, qOne } from '#lib/server/db.ts';
 import { isoAt, validDate } from '#lib/fmt.ts';
+import * as m from '#lib/paraglide/messages.js';
 import type { PageServerLoad } from './$types';
 
 type EmailRow = { id: number; kind: string; name: string | null; to_address: string; subject: string; status: string; created_at: number };
@@ -38,7 +39,7 @@ export const load: PageServerLoad = async (event) => {
 	const preview = id === null ? null : await qOne<Preview>(ctx.db,
 		`SELECT ${columns}, e.from_address, e.message_id, e.error, e.outbox_ids, e.text_body, e.html_body ${source} WHERE e.org_id=?1 AND e.id=?2`,
 		[ctx.org.id, id]);
-	if (id !== null && !preview) error(404, 'Email not found.');
+	if (id !== null && !preview) error(404, m.emailhist_error_not_found());
 	return {
 		shell: await shellContext(ctx), filters, page, pages, preview: preview && previewView(preview),
 		can: { roles: ctx.can('ManageRoles'), members: ctx.can('ManageMembers'), mappings: ctx.can('ImportStatements'),

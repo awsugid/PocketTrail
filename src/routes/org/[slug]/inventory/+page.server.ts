@@ -1,6 +1,8 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { isoAt } from '#lib/fmt.ts';
 import type { Actions, PageServerLoad } from './$types';
+import * as m from '#lib/paraglide/messages.js';
+import { inventoryFlash } from '#lib/server/inventory_actions.ts';
 
 import { requireMember, shellContext, verifiedForm, type TenantContext } from '#lib/server/auth.ts';
 import { updateStock } from '#lib/server/stock_action.ts';
@@ -39,7 +41,7 @@ export const load: PageServerLoad = async (event) => {
 	}
 	return {
 		shell: await shellContext(ctx),
-		message: event.url.searchParams.get('msg') ?? '',
+		message: inventoryFlash(event.url.searchParams.get('msg')),
 		showArchived,
 		selectedItemId: items.some((item) => item.id === selectedItemId && item.archived_at === null) ? selectedItemId : null,
 		stockItems: items.filter((item) => item.archived_at === null),
@@ -67,14 +69,14 @@ export const actions: Actions = {
 	addItem: async (event) => {
 		const ctx = await requireMember(event, event.params.slug, 'UpdateStock');
 		const own = ownMembershipId(ctx);
-		if (own === null) return fail(403, { message: 'Active membership required.' });
+		if (own === null) return fail(403, { message: m.inventory_err_membership() });
 		const form = await verifiedForm(event, ctx.session);
 		const name = String(form.get('name') ?? '').trim();
-		if (name === '' || name.length > 100) return fail(400, { message: 'Item name must be 1–100 characters.' });
+		if (name === '' || name.length > 100) return fail(400, { message: m.inventory_err_item_name(), field: 'name' });
 		const variant = String(form.get('variant') ?? '').trim();
-		if (variant.length > 100) return fail(400, { message: 'Variant must be at most 100 characters.' });
+		if (variant.length > 100) return fail(400, { message: m.inventory_err_variant(), field: 'variant' });
 		const results = await ctx.db.batch(addItemStatements(ctx.db, ctx.org.id, ctx.user.id, own, name, variant));
-		if (results[0]?.meta?.changes !== 1) return fail(400, { message: 'This item already exists. Check Archived and restore it if needed.' });
+		if (results[0]?.meta?.changes !== 1) return fail(400, { message: m.inventory_err_item_exists(), field: 'name' });
 		throw redirect(303, `/org/${ctx.org.slug}/inventory?msg=Added`);
 	},
 
@@ -82,9 +84,9 @@ export const actions: Actions = {
 		const ctx = await requireMember(event, event.params.slug, 'UpdateStock');
 		const form = await verifiedForm(event, ctx.session);
 		const name = String(form.get('name') ?? '').trim();
-		if (name === '' || name.length > 100) return fail(400, { message: 'Location name must be 1–100 characters.' });
+		if (name === '' || name.length > 100) return fail(400, { message: m.inventory_err_location_name(), field: 'name' });
 		const results = await ctx.db.batch(addLocationStatements(ctx.db, ctx.org.id, ctx.user.id, name));
-		if (results[0]?.meta?.changes !== 1) return fail(400, { message: 'This location already exists. Check Archived and restore it if needed.' });
+		if (results[0]?.meta?.changes !== 1) return fail(400, { message: m.inventory_err_location_exists(), field: 'name' });
 		throw redirect(303, `/org/${ctx.org.slug}/inventory?msg=Added`);
 	},
 

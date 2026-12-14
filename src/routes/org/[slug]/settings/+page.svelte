@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import Empty from '#lib/components/Empty.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
@@ -7,6 +7,9 @@
 	import OrgShell from '#lib/components/OrgShell.svelte';
 	import SettingsHeader from '#lib/components/settings/SettingsHeader.svelte';
 	import SettingsIcon, { type SettingsIconName } from '#lib/components/settings/SettingsIcon.svelte';
+	import { flashText } from '#lib/components/settings/flash.ts';
+	import { submit } from '#lib/forms.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -23,8 +26,8 @@
 	const incomeRole = $derived(s.roles.find((role) => role.id === s.incomeExplanationRoleId)?.name ?? null);
 	const roleSummary = $derived(
 		s.roles.length > 0
-			? `Permission matrix for ${s.roles.slice(0, 4).map((r) => r.name).join(', ')}${s.roles.length > 4 ? ` +${s.roles.length - 4}` : ''}`
-			: 'Permission matrix for organization roles'
+			? m.settings_hub_roles_detail({ names: `${s.roles.slice(0, 4).map((role) => role.name).join(', ')}${s.roles.length > 4 ? ` +${s.roles.length - 4}` : ''}` })
+			: m.settings_hub_roles_detail_none()
 	);
 
 	type PillTone = 'neutral' | 'approved' | 'needs' | 'review' | 'info' | 'muted' | 'danger';
@@ -44,77 +47,77 @@
 				{
 					key: 'organization',
 					href: `${base}/organization`,
-					title: 'Organization',
-					detail: 'Organization logo shown in the app, invitations and emails',
+					title: m.settings_nav_organization(),
+					detail: m.settings_hub_org_detail(),
 					icon: 'org',
-					pills: [data.shell.org.logoUrl ? { text: 'Logo set', tone: 'approved' as const } : { text: 'No logo', tone: 'muted' as const }],
+					pills: [data.shell.org.logoUrl ? { text: m.settings_hub_pill_logo_set(), tone: 'approved' as const } : { text: m.settings_hub_pill_no_logo(), tone: 'muted' as const }],
 					show: s.can.organization
 				},
 				{
 					key: 'pockets',
 					href: `${base}/pockets`,
-					title: 'Pockets',
-					detail: 'Bank accounts, pocket labels, and default owners',
+					title: m.settings_nav_pockets(),
+					detail: m.settings_hub_pockets_detail(),
 					icon: 'pocket',
 					pills: [
-						...(noOwner > 0 ? [{ text: `${noOwner} without owner`, tone: 'needs' as const }] : []),
-						{ text: `${s.pockets.length} ${s.pockets.length === 1 ? 'pocket' : 'pockets'}`, tone: 'neutral' as const }
+						...(noOwner > 0 ? [{ text: m.settings_hub_pill_without_owner({ count: noOwner }), tone: 'needs' as const }] : []),
+						{ text: s.pockets.length === 1 ? m.settings_hub_pill_pockets_one({ count: 1 }) : m.settings_hub_pill_pockets_other({ count: s.pockets.length }), tone: 'neutral' as const }
 					],
 					show: true
 				},
 				{
 					key: 'routing',
 					href: `${base}/routing`,
-					title: 'Routing',
-					detail: `Statement label rules · Income notes → ${incomeRole ?? 'pocket owners'}`,
+					title: m.settings_nav_routing(),
+					detail: m.settings_hub_routing_detail({ role: incomeRole ?? m.settings_hub_routing_owners() }),
 					icon: 'routing',
-					pills: [{ text: `${s.mappings.length} ${s.mappings.length === 1 ? 'rule' : 'rules'}`, tone: 'neutral' as const }],
+					pills: [{ text: s.mappings.length === 1 ? m.settings_hub_pill_rules_one({ count: 1 }) : m.settings_hub_pill_rules_other({ count: s.mappings.length }), tone: 'neutral' as const }],
 					show: s.can.mappings || s.can.roles
 				},
 				{
 					key: 'people',
 					href: `${base}/people`,
-					title: 'People',
-					detail: 'Organization members, pending invites, and role assignments',
+					title: m.settings_nav_people(),
+					detail: m.settings_hub_people_detail(),
 					icon: 'people',
 					pills: [
-						...(s.invitations.length > 0 ? [{ text: `${s.invitations.length} invited`, tone: 'review' as const }] : []),
-						{ text: `${activeMembers} active`, tone: 'approved' as const }
+						...(s.invitations.length > 0 ? [{ text: m.settings_hub_pill_invited({ count: s.invitations.length }), tone: 'review' as const }] : []),
+						{ text: m.settings_hub_pill_active({ count: activeMembers }), tone: 'approved' as const }
 					],
 					show: s.can.members
 				},
 				{
 					key: 'roles',
 					href: `${base}/roles`,
-					title: 'Roles',
+					title: m.settings_nav_roles(),
 					detail: roleSummary,
 					icon: 'shield',
-					pills: [{ text: `${s.roles.length} ${s.roles.length === 1 ? 'role' : 'roles'}`, tone: 'neutral' as const }],
+					pills: [{ text: s.roles.length === 1 ? m.settings_hub_pill_roles_one({ count: 1 }) : m.settings_hub_pill_roles_other({ count: s.roles.length }), tone: 'neutral' as const }],
 					show: s.can.roles
 				},
 				{
 					key: 'notifications',
 					href: `${base}/notifications`,
-					title: 'Notifications',
-					detail: 'Action-needed email reminders and weekly digest delivery',
+					title: m.settings_nav_notifications(),
+					detail: m.settings_hub_notifications_detail(),
 					icon: 'bell',
 					pills: [
 						s.notifications.enabled
-							? { text: 'On', tone: 'approved' as const }
-							: { text: 'Off', tone: 'muted' as const }
+							? { text: m.settings_hub_pill_on(), tone: 'approved' as const }
+							: { text: m.settings_hub_pill_off(), tone: 'muted' as const }
 					],
 					show: s.can.notifications
 				},
 				{
 					key: 'email-history',
 					href: `${base}/email-history`,
-					title: 'Email history',
-					detail: 'Delivery log and previews for reminders and weekly digests',
+					title: m.settings_nav_email_history(),
+					detail: m.settings_hub_email_history_detail(),
 					icon: 'mail',
 					pills: [
-						...(data.emailCounts.failed > 0 ? [{ text: `${data.emailCounts.failed} failed`, tone: 'danger' as const }] : []),
+						...(data.emailCounts.failed > 0 ? [{ text: m.settings_hub_pill_failed({ count: data.emailCounts.failed }), tone: 'danger' as const }] : []),
 						{
-							text: `${data.emailCounts.sent} sent`,
+							text: m.settings_hub_pill_sent({ count: data.emailCounts.sent }),
 							tone: data.emailCounts.sent > 0 ? ('info' as const) : ('muted' as const)
 						}
 					],
@@ -123,13 +126,13 @@
 				{
 					key: 'ai-clients',
 					href: `${base}/ai-clients`,
-					title: 'AI clients',
-					detail: 'Connect Claude, Cursor, or Zed via MCP with scoped access',
+					title: m.settings_nav_ai_clients(),
+					detail: m.aiclients_subtitle(),
 					icon: 'plug',
 					pills: [
 						data.aiClientsCount > 0
-							? { text: `${data.aiClientsCount} connected`, tone: 'approved' as const }
-							: { text: 'MCP ready', tone: 'info' as const }
+							? { text: m.settings_hub_pill_connected({ count: data.aiClientsCount }), tone: 'approved' as const }
+							: { text: m.settings_hub_pill_mcp_ready(), tone: 'info' as const }
 					],
 					show: s.can.aiClients
 				}
@@ -139,52 +142,43 @@
 </script>
 
 <svelte:head>
-	<title>Settings · {data.shell.org.name}</title>
+	<title>{m.nav_settings()} · {data.shell.org.name}</title>
 </svelte:head>
 
 <OrgShell {...data.shell} active="settings">
 	<SettingsHeader
-		title="Settings"
+		title={m.nav_settings()}
 		icon="settings"
-		subtitle="Manage pockets, permissions, notifications, and integrations for {data.shell.org.name}"
+		subtitle={m.settings_hub_subtitle({ org: data.shell.org.name })}
 		current="overview"
 		can={s.can}
 		slug={slug}
 	/>
 
-	{#if s.msg}<Notice tone="success">{s.msg}</Notice>{/if}
+	{#if s.msg}<Notice tone="success">{flashText(s.msg)}</Notice>{/if}
 
 	{#if showAiCallout}
-		<div class="ai-callout" role="region" aria-label="AI assistants">
-			<span class="ai-callout__icon" aria-hidden="true">
-				<SettingsIcon name="plug" size={16} />
-			</span>
-			<p class="ai-callout__text">
-				<span>PocketTrail works with AI assistants</span>
-				<span class="ai-callout__sep" aria-hidden="true">—</span>
-				<a class="ai-callout__link" href="{base}/ai-clients">See AI clients</a>
-			</p>
-			<form
-				method="POST"
-				action="?/dismissMcp"
-				class="ai-callout__dismiss-form"
-				use:enhance={() => {
-					aiDismissed = true;
-					return async ({ update }) => {
-						await update({ reset: false });
-					};
-				}}
-			>
-				<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
-				<button type="submit" class="ai-callout__close" aria-label="Dismiss AI assistants notice">
-					<Icon name="close" size={14} />
-				</button>
-			</form>
+		<div role="region" aria-label={m.settings_hub_ai_region()}>
+			<Notice tone="info">
+				<div class="ai-callout">
+					<p class="ai-callout__text">
+						<span>{m.settings_hub_ai_text()}</span>
+						<span class="ai-callout__sep" aria-hidden="true">—</span>
+						<a class="ai-callout__link" href="{base}/ai-clients">{m.settings_hub_ai_link()}</a>
+					</p>
+					<form method="POST" action="?/dismissMcp" class="ai-callout__dismiss-form" use:submit onsubmit={() => (aiDismissed = true)}>
+						<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
+						<Button type="submit" variant="ghost" size="icon-sm" aria-label={m.settings_hub_ai_dismiss()}>
+							<Icon name="close" size={14} />
+						</Button>
+					</form>
+				</div>
+			</Notice>
 		</div>
 	{/if}
 
 	<div class="stack">
-		<nav class="panel" aria-label="Settings status">
+		<nav class="panel" aria-label={m.settings_hub_status_label()}>
 			<ul class="rows rows--link settings-index">
 				{#each rows as row (row.key)}
 					<li>
@@ -208,13 +202,13 @@
 			</ul>
 		</nav>
 
-		<section class="panel workspace-card" aria-label="Workspace details">
+		<section class="panel workspace-card" aria-label={m.settings_hub_workspace_label()}>
 			<div class="workspace-card__inner">
 				<OrgAvatar name={data.shell.org.name} logoUrl={data.shell.org.logoUrl} size={36} />
 				<div class="rows__main">
 					<strong>{data.shell.org.name}</strong>
 					<span class="rows__sub">
-						Currency: IDR (Rp) · Timezone: Asia/Jakarta (WIB){#if data.shell.org.synthetic} · Synthetic demo workspace{/if}
+						{m.settings_hub_workspace_details()}{#if data.shell.org.synthetic} · {m.settings_hub_workspace_synthetic()}{/if}
 					</span>
 				</div>
 			</div>
@@ -222,16 +216,16 @@
 
 		{#if s.can.members}
 			<section class="panel" aria-labelledby="audit-heading" id="audit">
-				<div class="panel__head"><Icon name="history" size={16} /><h2 id="audit-heading">Audit trail</h2></div>
+				<div class="panel__head"><Icon name="history" size={16} /><h2 id="audit-heading">{m.settings_hub_audit_heading()}</h2></div>
 				{#if s.auditEvents.length === 0}
-					<Empty icon="history" title="No events yet" inline />
+					<Empty icon="history" title={m.settings_hub_audit_empty()} inline />
 				{:else}
 					<ul class="rows">
 						{#each s.auditEvents as event (event.id)}
 							<li>
 								<div class="rows__main">
 									<strong>{event.actionLabel}</strong>
-									<span class="rows__sub">{event.actorName ?? 'Unknown'} · {event.targetLabel} · {event.outcomeLabel}</span>
+									<span class="rows__sub">{event.actorName ?? m.settings_hub_audit_unknown()} · {event.targetLabel} · {event.outcomeLabel}</span>
 								</div>
 								<span class="count">{event.createdAtLabel}</span>
 							</li>
@@ -240,12 +234,12 @@
 				{/if}
 			</section>
 			{#if s.auditPage > 1 || s.auditHasMore}
-				<nav class="pager" aria-label="Audit pages">
+				<nav class="pager" aria-label={m.settings_hub_audit_pages()}>
 					{#if s.auditPage > 1}
-						<a class="btn" href="{base}?page={s.auditPage - 1}#audit"><Icon name="back" size={16} />Newer</a>
+						<Button variant="outline" href="{base}?page={s.auditPage - 1}#audit"><Icon name="back" size={16} />{m.settings_hub_audit_newer()}</Button>
 					{/if}
 					{#if s.auditHasMore}
-						<a class="btn" href="{base}?page={s.auditPage + 1}#audit">Older<Icon name="next" size={16} /></a>
+						<Button variant="outline" href="{base}?page={s.auditPage + 1}#audit">{m.settings_hub_audit_older()}<Icon name="next" size={16} /></Button>
 					{/if}
 				</nav>
 			{/if}
@@ -257,22 +251,8 @@
 	.ai-callout {
 		display: flex;
 		align-items: center;
+		justify-content: space-between;
 		gap: 10px;
-		margin: 0 0 16px;
-		padding: 8px 10px 8px 14px;
-		border: 1px solid #d5e5f0;
-		border-radius: var(--radius-control);
-		background: var(--info-bg);
-		color: var(--info-text);
-		font-size: 13px;
-		line-height: 1.4;
-	}
-
-	.ai-callout__icon {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		flex: none;
 	}
 
 	.ai-callout__text {
@@ -290,37 +270,14 @@
 	}
 
 	.ai-callout__link {
-		color: var(--info-text);
 		font-weight: 600;
 		text-decoration: underline;
 		text-underline-offset: 2px;
 	}
 
-	.ai-callout__link:hover {
-		color: var(--text);
-	}
-
 	.ai-callout__dismiss-form {
 		flex: none;
 		display: inline-flex;
-	}
-
-	.ai-callout__close {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 32px;
-		height: 32px;
-		border: 0;
-		border-radius: var(--radius-control);
-		background: transparent;
-		color: var(--info-text);
-		cursor: pointer;
-		transition: background-color 120ms;
-	}
-
-	.ai-callout__close:hover {
-		background: rgb(49 92 120 / 0.12);
 	}
 
 	.settings-index__link {
@@ -403,11 +360,6 @@
 	}
 
 	@media (max-width: 640px) {
-		.ai-callout__close {
-			width: 44px;
-			height: 44px;
-		}
-
 		.settings-index__link {
 			padding: 12px 14px;
 			gap: 10px;

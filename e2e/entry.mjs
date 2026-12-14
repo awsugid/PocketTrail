@@ -97,7 +97,7 @@ await suite.run(() => withWorker(async () => {
 		await suite.step('My work for a claimant lists the claim to revise (Perlu revisi), no pool row', async () => {
 			const { context, page } = await newPage(browser, 'carol', 390);
 			await page.goto(`${ORIGIN}/work`);
-			await page.getByRole('heading', { name: 'My work' }).waitFor();
+			await page.getByRole('heading', { name: 'Kerjaan kamu' }).waitFor();
 			const panel = page.locator('section.panel', { has: page.getByRole('heading', { name: 'Reimburse', exact: true }) });
 			const row = panel.locator('li a', { hasText: 'DEMO: printed name tags' });
 			assert.equal(await row.getAttribute('href'), '/reimburse/2');
@@ -140,7 +140,7 @@ await suite.run(() => withWorker(async () => {
 		await suite.step('reviewer at 390: nav badge on the account shell, pool row in My work', async () => {
 			const { context, page } = await newPage(browser, 'alice', 390);
 			await page.goto(`${ORIGIN}/work`);
-			await page.getByRole('heading', { name: 'My work' }).waitFor();
+			await page.getByRole('heading', { name: 'Kerjaan kamu' }).waitFor();
 			const inbox = page.locator('.topbar-nav a[href="/reimburse/masuk"]');
 			await inbox.waitFor();
 			assert.ok(await inbox.isVisible());

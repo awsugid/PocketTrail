@@ -3,11 +3,10 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import Select from '#lib/components/ui/FormSelect.svelte';
 	import Icon from '#lib/components/Icon.svelte';
-	import SettingsIcon from './SettingsIcon.svelte';
 	import { initials } from '#lib/components/list/helpers.ts';
 	import { enhanced } from '#lib/controls.svelte.ts';
-	import { submit } from '#lib/forms.ts';
-	import { confirmDialog } from '#lib/confirm.ts';
+	import { submit, unsavedGuard } from '#lib/forms.ts';
+	import * as m from '#lib/paraglide/messages.js';
 
 	interface Member {
 		id: number;
@@ -30,45 +29,28 @@
 
 	let roleDraft = $derived(String(member.roleId));
 	const roleDirty = $derived(roleDraft !== String(member.roleId));
+	let roleForm = $state<HTMLFormElement | null>(null);
 
-	let menuOpen = $state(false);
-	let menuRef = $state<HTMLDivElement | null>(null);
-	let triggerRef = $state<HTMLButtonElement | null>(null);
-	let removeForm = $state<HTMLFormElement | null>(null);
-
-	// Close overflow menu on Escape or outside click.
-	$effect(() => {
-		if (!menuOpen) return;
-		const onPointerDown = (event: PointerEvent) => {
-			if (menuRef && !menuRef.contains(event.target as Node)) {
-				menuOpen = false;
-			}
-		};
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') {
-				menuOpen = false;
-				triggerRef?.focus();
-			}
-		};
-		document.addEventListener('pointerdown', onPointerDown);
-		document.addEventListener('keydown', onKeyDown);
-		return () => {
-			document.removeEventListener('pointerdown', onPointerDown);
-			document.removeEventListener('keydown', onKeyDown);
-		};
-	});
-
-	// Revoking asks in a modal dialog, then submits the hidden remove form.
-	async function startConfirm() {
-		menuOpen = false;
-		const [title, description] = member.invited
-			? [`Withdraw the invitation for ${member.name}?`, 'Their mappings are removed and their open transactions return to the pocket owner.']
-			: [`Revoke ${member.name}?`, 'Access and notifications end now.'];
-		if (await confirmDialog({ title, description, confirmLabel: member.invited ? 'Withdraw' : 'Revoke', tone: 'danger' })) removeForm?.requestSubmit();
-		else triggerRef?.focus();
+	// The select is not a native control, so tell the form (and its unsaved-changes guard) about the edit.
+	const markEdited = () => roleForm?.dispatchEvent(new Event('change'));
+	function cancelEdit() {
+		roleDraft = String(member.roleId);
+		roleForm?.dispatchEvent(new Event('reset'));
 	}
 
 	const roleItems = $derived(roles.map((role) => ({ value: String(role.id), label: role.name })));
+	const revokeOptions = $derived(
+		member.invited
+			? {
+					confirm: m.member_row_withdraw_confirm(),
+					confirmTitle: m.member_row_withdraw_confirm_title({ name: member.name }),
+					confirmLabel: m.member_row_withdraw_confirm_label()
+				}
+			: {
+					confirm: m.member_row_revoke_confirm({ name: member.name }),
+					confirmLabel: m.member_row_revoke_confirm_label()
+				}
+	);
 </script>
 
 <li class="member-row" class:member-row--inactive={!member.active}>
@@ -77,8 +59,8 @@
 		<div class="member-row__name-block">
 			<div class="member-row__name-line">
 				<strong>{member.name}</strong>
-				{#if isSelf}<span class="pill-you">You</span>{/if}
-				{#if !member.active}<span class="badge badge--muted">Revoked</span>{:else if member.invited}<span class="badge badge--muted">Invited</span>{/if}
+				{#if isSelf}<span class="pill-you">{m.member_row_you()}</span>{/if}
+				{#if !member.active}<span class="badge badge--muted">{m.member_row_revoked()}</span>{:else if member.invited}<span class="badge badge--muted">{m.member_row_invited()}</span>{/if}
 			</div>
 			<span class="member-row__email-mobile">{member.email}</span>
 		</div>
@@ -87,129 +69,62 @@
 	<div class="member-row__email-desktop">{member.email}</div>
 
 	<div class="member-row__role">
-		<form method="POST" action="?/setRole" class="role-form" use:submit>
+		<form bind:this={roleForm} method="POST" action="?/setRole" class="role-form" use:submit use:unsavedGuard>
 			<input type="hidden" name="csrf_token" value={csrfToken} />
 			<input type="hidden" name="id" value={member.id} />
-			<Label class="visually-hidden" for="role-of-{member.id}">Role for {member.name}</Label>
-			<div class="role-form__select">
+			<div class="field role-form__select">
+				<Label class="visually-hidden" for="role-of-{member.id}">{m.member_row_role_label({ name: member.name })}</Label>
 				<Select
 					id="role-of-{member.id}"
 					name="role_id"
 					items={roleItems}
 					bind:value={roleDraft}
+					onchange={markEdited}
 					required
 				/>
 			</div>
 			{#if !enhanced.on || roleDirty}
 				<div class="role-form__actions">
-					<Button type="submit" variant="default" size="sm" class="role-form__btn">
-						<Icon name="check" size={14} />Save
+					<Button type="submit" variant="default" size="sm">
+						<Icon name="check" size={14} />{m.member_row_save()}
 					</Button>
 					{#if enhanced.on}
-						<Button
-							type="button"
-							variant="outline"
-							size="sm"
-							class="role-form__btn"
-							onclick={() => (roleDraft = String(member.roleId))}
-						>
-							Cancel
-						</Button>
+						<Button type="button" variant="outline" size="sm" onclick={cancelEdit}>{m.member_row_cancel()}</Button>
 					{/if}
 				</div>
 			{/if}
 		</form>
 	</div>
 
-	<div class="member-row__overflow" bind:this={menuRef}>
-		{#if !enhanced.on}
-			<details class="overflow-details">
-				<summary class="overflow-trigger" aria-label="More actions for {member.name}">
-					<SettingsIcon name="ellipsis" size={16} />
-				</summary>
-				<div class="overflow-popover">
-					{#if member.active}
-						{#if isSelf}
-							<span class="overflow-note">Another manager must revoke your access.</span>
-						{:else}
-							<form method="POST" action="?/removeMember">
-								<input type="hidden" name="csrf_token" value={csrfToken} />
-								<input type="hidden" name="id" value={member.id} />
-								<button type="submit" class="overflow-item overflow-item--danger">
-									<Icon name="close" size={14} />Revoke access<span class="visually-hidden"> for {member.name}</span>
-								</button>
-							</form>
-						{/if}
-					{:else}
-						<form method="POST" action="?/restoreMember">
-							<input type="hidden" name="csrf_token" value={csrfToken} />
-							<input type="hidden" name="id" value={member.id} />
-							<button type="submit" class="overflow-item">
-								<Icon name="check" size={14} />Restore access<span class="visually-hidden"> for {member.name}</span>
-							</button>
-						</form>
-					{/if}
-				</div>
-			</details>
-		{:else}
-			<button
-				bind:this={triggerRef}
-				type="button"
-				class="overflow-trigger"
-				aria-haspopup="menu"
-				aria-expanded={menuOpen}
-				aria-label="More actions for {member.name}"
-				onclick={() => (menuOpen = !menuOpen)}
-			>
-				<SettingsIcon name="ellipsis" size={16} />
-			</button>
-
-			{#if menuOpen}
-				<div class="overflow-popover" role="menu" aria-label="Actions for {member.name}">
-					{#if member.active}
-						{#if isSelf}
-							<span class="overflow-note" role="menuitem" aria-disabled="true">
-								Ask another manager to revoke your access
-							</span>
-						{:else}
-							<button
-								type="button"
-								role="menuitem"
-								class="overflow-item overflow-item--danger"
-								onclick={startConfirm}
-							>
-								<Icon name="close" size={14} />Revoke access<span class="visually-hidden"> for {member.name}</span>
-							</button>
-						{/if}
-					{:else}
-						<form method="POST" action="?/restoreMember" use:submit>
-							<input type="hidden" name="csrf_token" value={csrfToken} />
-							<input type="hidden" name="id" value={member.id} />
-							<button
-								type="submit"
-								role="menuitem"
-								class="overflow-item"
-								onclick={() => (menuOpen = false)}
-							>
-								<Icon name="check" size={14} />Restore access<span class="visually-hidden"> for {member.name}</span>
-							</button>
-						</form>
-					{/if}
-				</div>
+	<div class="member-row__action">
+		{#if member.active}
+			{#if isSelf}
+				<span class="member-row__note">{m.member_row_self_note()}</span>
+			{:else}
+				<form method="POST" action="?/removeMember" use:submit={revokeOptions}>
+					<input type="hidden" name="csrf_token" value={csrfToken} />
+					<input type="hidden" name="id" value={member.id} />
+					<Button type="submit" variant="destructive" size="sm" aria-label={member.invited ? m.member_row_withdraw_aria({ name: member.name }) : m.member_row_revoke_aria({ name: member.name })}>
+						<Icon name="close" size={14} />{member.invited ? m.member_row_withdraw() : m.member_row_revoke()}
+					</Button>
+				</form>
 			{/if}
+		{:else}
+			<form method="POST" action="?/restoreMember" use:submit>
+				<input type="hidden" name="csrf_token" value={csrfToken} />
+				<input type="hidden" name="id" value={member.id} />
+				<Button type="submit" variant="outline" size="sm" aria-label={m.member_row_restore_aria({ name: member.name })}>
+					<Icon name="check" size={14} />{m.member_row_restore()}
+				</Button>
+			</form>
 		{/if}
 	</div>
-
-	<form bind:this={removeForm} method="POST" action="?/removeMember" use:submit hidden>
-		<input type="hidden" name="csrf_token" value={csrfToken} />
-		<input type="hidden" name="id" value={member.id} />
-	</form>
 </li>
 
 <style>
 	.member-row {
 		display: grid;
-		grid-template-columns: minmax(190px, 1.35fr) minmax(180px, 1fr) minmax(170px, 240px) 40px;
+		grid-template-columns: minmax(190px, 1.35fr) minmax(180px, 1fr) minmax(170px, 240px) 150px;
 		align-items: center;
 		gap: 10px 16px;
 		padding: 14px 16px;
@@ -306,104 +221,19 @@
 		min-width: 0;
 	}
 
-	.role-form__select :global([data-slot='select-trigger']),
-	.role-form__select :global(select) {
-		width: 100%;
-		min-height: 36px;
-		border-color: var(--control-edge);
-		background: var(--surface);
-	}
-
 	.role-form__actions {
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
 	}
 
-	.member-row__overflow {
-		position: relative;
+	.member-row__action {
 		justify-self: end;
+		text-align: right;
 	}
 
-	.overflow-details {
-		position: relative;
-	}
-
-	.overflow-details > summary {
-		list-style: none;
-	}
-
-	.overflow-details > summary::-webkit-details-marker {
-		display: none;
-	}
-
-	.overflow-trigger {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 36px;
-		height: 36px;
-		border: 1px solid var(--border);
-		border-radius: var(--radius-control);
-		background: var(--surface);
-		color: var(--text-secondary);
-		cursor: pointer;
-		transition: background-color 120ms, border-color 120ms, color 120ms;
-	}
-
-	.overflow-trigger:hover {
-		background: var(--surface-2);
-		border-color: var(--control-edge);
-		color: var(--text);
-	}
-
-	.overflow-popover {
-		position: absolute;
-		top: calc(100% + 6px);
-		right: 0;
-		z-index: 30;
-		min-width: 184px;
-		padding: 6px;
-		border: 1px solid var(--border);
-		border-radius: 10px;
-		background: var(--surface);
-		box-shadow: var(--shadow-menu);
-	}
-
-	.overflow-item {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		width: 100%;
-		min-height: 36px;
-		padding: 6px 10px;
-		border: 0;
-		border-radius: 6px;
-		background: transparent;
-		color: var(--text);
-		font: inherit;
-		font-size: 13px;
-		font-weight: 550;
-		text-align: left;
-		cursor: pointer;
-		transition: background-color 120ms;
-	}
-
-	.overflow-item:hover {
-		background: var(--surface-2);
-	}
-
-	.overflow-item--danger {
-		color: var(--danger);
-	}
-
-	.overflow-item--danger:hover {
-		background: var(--danger-bg);
-	}
-
-	.overflow-note {
+	.member-row__note {
 		display: block;
-		padding: 6px 10px;
 		color: var(--text-secondary);
 		font-size: 12px;
 		line-height: 1.4;
@@ -411,9 +241,9 @@
 
 	@media (max-width: 720px) {
 		.member-row {
-			grid-template-columns: minmax(0, 1fr) 44px;
+			grid-template-columns: minmax(0, 1fr) auto;
 			grid-template-areas:
-				'identity overflow'
+				'identity action'
 				'role role';
 			gap: 12px 10px;
 			padding: 16px;
@@ -443,32 +273,18 @@
 			grid-area: role;
 		}
 
-		.role-form__select :global([data-slot='select-trigger']),
-		.role-form__select :global(select) {
-			min-height: 44px;
-			height: 44px;
-			border-radius: 8px;
-			font-size: 15px;
-		}
-
-		.role-form__actions :global(.role-form__btn) {
-			min-height: 44px;
-		}
-
-		.member-row__overflow {
-			grid-area: overflow;
+		.member-row__action {
+			grid-area: action;
 			align-self: start;
+			max-width: 140px;
 		}
 
-		.overflow-trigger {
-			width: 44px;
-			height: 44px;
-			border-radius: 8px;
-		}
-
-		.overflow-item {
+		.member-row__action :global(button) {
 			min-height: 44px;
-			font-size: 14px;
+		}
+
+		.role-form__actions :global(button) {
+			min-height: 44px;
 		}
 	}
 </style>

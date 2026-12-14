@@ -28,10 +28,10 @@ export async function checks(ctx) {
 	const listHtml = await list.text();
 	check('inventory renders for a member', list.status === 200, String(list.status));
 	check('seeded items and holdings render', listHtml.includes('DEMO T-shirt') && listHtml.includes('DEMO storage box'), 'missing seed rows');
-	check('card holdings total is correct', listHtml.includes('12 in stock'), 'missing total 12');
+	check('card holdings total is correct', listHtml.includes('12 di stok'), 'missing total 12');
 	check(
 		'heading and section actions render',
-		listHtml.includes('Adjust stock') && listHtml.includes('New item') && listHtml.includes('New location'),
+		listHtml.includes('Sesuaikan stok') && listHtml.includes('Barang baru') && listHtml.includes('Lokasi baru'),
 		'missing action controls'
 	);
 	const itemId = listHtml.match(/\/inventory\/(\d+)/)?.[1];
@@ -94,8 +94,8 @@ export async function checks(ctx) {
 	});
 	check('valid change applies', add.status === 303, String(add.status));
 	const after = await (await alice.get(add.headers.get('location') ?? '/org/demo-jakarta/inventory')).text();
-	check('quantity updated', after.includes('15 in stock'), 'missing total 15');
-	check('message shown', after.includes('Updated'), 'no flash');
+	check('quantity updated', after.includes('15 di stok'), 'missing total 15');
+	check('message shown', after.includes('Sudah diperbarui'), 'no flash');
 
 	const itemPage = await alice.get('/org/demo-jakarta/inventory/1');
 	const itemHtml = await itemPage.text();
@@ -129,7 +129,7 @@ export async function checks(ctx) {
 	const actionsHtml = await actions.text();
 	check('actions hub renders', actions.status === 200, String(actions.status));
 	check('actions list transaction 3 as owed by alice', actionsHtml.includes('Demo Cloud Provider'), 'missing owed task');
-	check('actions empty-state never implies empty ledger', actionsHtml.includes('My work') && actionsHtml.includes('Add details'), 'missing reassurance');
+	check('actions empty-state never implies empty ledger', actionsHtml.includes('Kerjaan kamu') && actionsHtml.includes('Lengkapi detail'), 'missing reassurance');
 
 	// bob holds a split of txn 1 (whose documentation is incomplete), so his
 	// action list correctly offers it as HIS explanation task; it must not
@@ -186,7 +186,7 @@ export async function checks(ctx) {
 		check('archived items cannot receive stock', (await adjust('1')).status === 400);
 		check('archived item metadata cannot be edited', (await postItem('saveItem', { name: 'Hidden edit' })).status === 400);
 		const archivedDetail = await (await alice.get(`/org/demo-jakarta/inventory/${newItem}`)).text();
-		check('archived item history remains readable', archivedDetail.includes('Synthetic archive test') && archivedDetail.includes('Archived'));
+		check('archived item history remains readable', archivedDetail.includes('Synthetic archive test') && archivedDetail.includes('diarsipkan'));
 		check('archived items leave active lists', !(await (await alice.get('/org/demo-jakarta/inventory')).text()).includes('Synthetic renamed item'));
 		check('archived items are discoverable', (await (await alice.get('/org/demo-jakarta/inventory?archived=1')).text()).includes('Synthetic renamed item'));
 		check('archived item can be restored', (await postItem('restoreItem')).status === 303);

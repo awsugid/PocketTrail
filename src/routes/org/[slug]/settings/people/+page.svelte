@@ -3,16 +3,19 @@
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import Select from '#lib/components/ui/FormSelect.svelte';
+	import Empty from '#lib/components/Empty.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import OrgShell from '#lib/components/OrgShell.svelte';
 	import SettingsHeader from '#lib/components/settings/SettingsHeader.svelte';
 	import SettingsIcon from '#lib/components/settings/SettingsIcon.svelte';
 	import MemberRow from '#lib/components/settings/MemberRow.svelte';
+	import { flashText } from '#lib/components/settings/flash.ts';
 	import { guard, submit } from '#lib/forms.ts';
-	import type { PageData } from './$types';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { ActionData, PageData } from './$types';
 
-	let { data }: { data: PageData } = $props();
+	let { data, form }: { data: PageData; form?: ActionData } = $props();
 
 	const s = $derived(data.settings);
 	const slug = $derived(data.shell.org.slug);
@@ -32,66 +35,87 @@
 		);
 	});
 
-	function focusInvite() {
-		const target = document.getElementById('member-identity');
-		target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-		target?.focus({ preventScroll: true });
-	}
+	// Without JavaScript a rejected form reloads the page with its message here.
+	const failure = $derived(form && 'message' in form ? String(form.message) : '');
+
+	const mailStatuses: Record<string, () => string> = {
+		sent: () => m.people_mail_status_sent(),
+		failed: () => m.people_mail_status_failed(),
+		pending: () => m.people_mail_status_pending(),
+		superseded: () => m.people_mail_status_superseded()
+	};
+	const mailLine = (status: string | null, attempts: number) => {
+		const label = status === null ? m.people_mail_status_none() : (mailStatuses[status]?.() ?? status);
+		return attempts === 1 ? m.people_mail_line_one({ status: label, count: 1 }) : m.people_mail_line_other({ status: label, count: attempts });
+	};
 </script>
 
 <svelte:head>
-	<title>People · {data.shell.org.name}</title>
+	<title>{m.settings_nav_people()} · {data.shell.org.name}</title>
 </svelte:head>
 
 <OrgShell {...data.shell} active="settings">
 	<SettingsHeader
-		title="People"
+		title={m.settings_nav_people()}
 		icon="people"
-		subtitle="Manage organization members and their access levels"
+		subtitle={m.people_subtitle()}
 		current="people"
 		can={s.can}
 		slug={slug}
-	>
-		{#snippet actions()}
-			{#if s.can.members}
-				<a
-					class="btn btn--primary invite-cta"
-					href="#invite-person"
-					onclick={(event) => {
-						event.preventDefault();
-						focusInvite();
-					}}
-				>
-					<Icon name="plus" size={16} />
-					<span class="invite-cta__full">Invite person</span>
-					<span class="invite-cta__short">Invite</span>
-				</a>
-			{/if}
-		{/snippet}
-	</SettingsHeader>
+	/>
 
-	{#if s.msg}<Notice tone="success">{s.msg}</Notice>{/if}
+	{#if s.msg}<Notice tone="success">{flashText(s.msg)}</Notice>{/if}
+	{#if failure}<Notice tone="danger">{failure}</Notice>{/if}
 
 	{#if !s.can.members}
-		<Notice tone="warning">Managing members needs the manage-members permission.</Notice>
+		<Notice tone="warning">{m.people_needs_permission()}</Notice>
 	{:else}
 		<div class="stack">
+			<section class="panel" id="invite-person" aria-labelledby="invite-heading">
+				<div class="panel__head">
+					<Icon name="plus" size={16} /><h2 id="invite-heading">{m.people_invite_heading()}</h2>
+				</div>
+				<div class="panel__body">
+					<form method="POST" action="?/addMember" class="form" use:submit={{ reset: true }}>
+						<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
+						<div class="form-grid">
+							<div class="field">
+								<Label for="member-identity">{m.people_field_email()} <span class="req" aria-hidden="true">*</span></Label>
+								<Input class="invite-input" id="member-identity" name="email" type="email" required />
+							</div>
+							<div class="field">
+								<Label for="member-role">{m.people_field_role()} <span class="req" aria-hidden="true">*</span></Label>
+								<div class="invite-select">
+									<Select id="member-role" name="role_id" items={s.roles.map((role) => ({ value: String(role.id), label: role.name }))} required />
+								</div>
+							</div>
+						</div>
+						<div class="form-actions">
+							<Button class="invite-submit" type="submit" variant="default"><Icon name="plus" size={16} />{m.people_add()}</Button>
+						</div>
+						<p class="hint">
+							{m.people_invite_hint()}{#if !data.invitationDeliveryEnabled}{' '}{m.people_delivery_disabled()}{/if}
+						</p>
+					</form>
+				</div>
+			</section>
+
 			<div class="people-bar">
 				<div class="people-bar__title">
-					<h2 id="members-heading">People</h2>
+					<h2 id="members-heading">{m.settings_nav_people()}</h2>
 					<span class="count-pill">
-						{activeCount} active{#if invitedCount > 0} · {invitedCount} invited{/if}
+						{invitedCount > 0 ? m.people_count_active_invited({ active: activeCount, invited: invitedCount }) : m.people_count_active({ count: activeCount })}
 					</span>
 				</div>
 				<div class="people-bar__search">
-					<Label class="visually-hidden" for="people-filter">Filter people</Label>
+					<Label class="visually-hidden" for="people-filter">{m.people_filter_label()}</Label>
 					<span class="people-bar__search-icon" aria-hidden="true">
 						<SettingsIcon name="search" size={15} />
 					</span>
 					<Input
 						id="people-filter"
 						type="search"
-						placeholder="Filter people…"
+						placeholder={m.people_filter_placeholder()}
 						bind:value={filterQuery}
 						class="people-bar__search-input"
 					/>
@@ -100,13 +124,13 @@
 
 			<section class="panel members-panel" aria-labelledby="members-heading">
 				<div class="members-head" aria-hidden="true">
-					<span>Member</span>
-					<span>Email</span>
-					<span>Role</span>
+					<span>{m.people_col_member()}</span>
+					<span>{m.people_col_email()}</span>
+					<span>{m.people_col_role()}</span>
 					<span></span>
 				</div>
 				{#if filteredMembers.length === 0}
-					<p class="members-empty">No members match “{filterQuery.trim()}”.</p>
+					<Empty icon="people" title={m.people_no_match({ query: filterQuery.trim() })} inline />
 				{:else}
 					<ul class="member-list">
 						{#each filteredMembers as member (member.id)}
@@ -124,14 +148,14 @@
 			<p class="people-footnote">
 				<Icon name="mail" size={14} class="people-footnote__icon" />
 				<span>
-					People sign in with Google.
+					{m.people_footnote_google()}
 					{#if s.can.notifications}
-						Email delivery is managed under <a href="/org/{slug}/settings/notifications">Notifications</a>.
+						<a href="/org/{slug}/settings/notifications">{m.people_footnote_manage_link()}</a>
 					{:else}
-						Email delivery is managed under Notifications.
+						{m.people_footnote_manage_plain()}
 					{/if}
 					{#if !data.invitationDeliveryEnabled}
-						Email delivery is disabled; no email is sent.
+						{m.people_delivery_disabled()}
 					{/if}
 				</span>
 			</p>
@@ -139,12 +163,12 @@
 			<section class="panel" aria-labelledby="invitations-heading">
 				<div class="invitations-head">
 					<div class="invitations-head__text">
-						<h2 id="invitations-heading">Pending invitations</h2>
+						<h2 id="invitations-heading">{m.people_invites_heading()}</h2>
 						<p class="invitations-head__sub">
-							Invited people can join {data.shell.org.name} the next time they sign in with Google.
+							{m.people_invites_sub({ org: data.shell.org.name })}
 						</p>
 					</div>
-					<span class="count-pill">{s.invitations.length} pending</span>
+					<span class="count-pill">{m.people_invites_count({ count: s.invitations.length })}</span>
 				</div>
 				{#if s.invitations.length > 0}
 					<ul class="rows">
@@ -153,74 +177,43 @@
 								<div class="rows__main">
 									<strong>{invitation.email}</strong>
 									<span class="rows__sub">
-										Mail {invitation.mail_status ?? 'not sent'} · {invitation.mail_attempts ?? 0} attempts
+										{mailLine(invitation.mail_status, invitation.mail_attempts ?? 0)}
 										{#if invitation.mail_error} · {invitation.mail_error}{/if}
 									</span>
 								</div>
 								<div class="rows__actions invite-row__actions">
 									<form method="POST" action="/org/{slug}/settings/invitations/{invitation.id}/resend" use:guard>
 										<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
-										<Button class="invite-row__btn" type="submit" variant="outline" size="sm">
-											<Icon name="mail" size={14} />Resend<span class="visually-hidden"> to {invitation.email}</span>
+										<Button class="invite-row__btn" type="submit" variant="outline" size="sm" aria-label={m.people_resend_aria({ email: invitation.email })}>
+											<Icon name="mail" size={14} />{m.people_resend()}
 										</Button>
 									</form>
 									<form
 										method="POST"
 										action="/org/{slug}/settings/invitations/{invitation.id}/revoke"
 										use:guard={{
-											confirm: `Revoke invite? The link stops working, their mappings are removed, and their open transactions return to the pocket owner.`,
-											confirmLabel: 'Revoke'
+											confirm: m.people_revoke_confirm(),
+											confirmLabel: m.people_revoke_confirm_label()
 										}}
 									>
 										<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
-										<Button class="invite-row__btn" type="submit" variant="destructive" size="sm">
-											<Icon name="close" size={14} />Revoke<span class="visually-hidden"> invitation for {invitation.email}</span>
+										<Button class="invite-row__btn" type="submit" variant="destructive" size="sm" aria-label={m.people_revoke_aria({ email: invitation.email })}>
+											<Icon name="close" size={14} />{m.people_revoke()}
 										</Button>
 									</form>
 								</div>
 							</li>
 						{/each}
 					</ul>
+				{:else}
+					<Empty icon="mail" title={m.people_invites_empty()} inline />
 				{/if}
-			</section>
-
-			<section class="panel" id="invite-person" aria-labelledby="invite-heading">
-				<div class="panel__head">
-					<Icon name="plus" size={16} /><h2 id="invite-heading">Invite person</h2>
-				</div>
-				<div class="panel__body">
-					<form method="POST" action="?/addMember" class="form" use:submit={{ reset: true }}>
-						<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
-						<div class="form-grid">
-							<div class="field">
-								<Label for="member-identity">Email <span class="req" aria-hidden="true">*</span></Label>
-								<Input class="invite-input" id="member-identity" name="email" type="email" required />
-							</div>
-							<div class="field">
-								<Label for="member-role">Role <span class="req" aria-hidden="true">*</span></Label>
-								<div class="invite-select">
-									<Select id="member-role" name="role_id" items={s.roles.map((role) => ({ value: String(role.id), label: role.name }))} required />
-								</div>
-							</div>
-						</div>
-						<div class="form-actions">
-							<Button class="invite-submit" type="submit" variant="default"><Icon name="plus" size={16} />Add person</Button>
-						</div>
-						<p class="hint">
-							Existing users get access immediately. New users accept an invitation after signing in with Google.{#if !data.invitationDeliveryEnabled}{' '}Email delivery is disabled; no email is sent.{/if}
-						</p>
-					</form>
-				</div>
 			</section>
 		</div>
 	{/if}
 </OrgShell>
 
 <style>
-	.invite-cta__short {
-		display: none;
-	}
-
 	.people-bar {
 		display: flex;
 		align-items: center;
@@ -281,7 +274,7 @@
 
 	.members-head {
 		display: grid;
-		grid-template-columns: minmax(190px, 1.35fr) minmax(180px, 1fr) minmax(170px, 240px) 40px;
+		grid-template-columns: minmax(190px, 1.35fr) minmax(180px, 1fr) minmax(170px, 240px) 150px;
 		gap: 10px 16px;
 		padding: 10px 16px;
 		border-bottom: 1px solid var(--border);
@@ -296,13 +289,6 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
-	}
-
-	.members-empty {
-		margin: 0;
-		padding: 20px 16px;
-		color: var(--text-secondary);
-		font-size: 14px;
 	}
 
 	.people-footnote {
@@ -358,19 +344,6 @@
 	}
 
 	@media (max-width: 720px) {
-		.invite-cta {
-			min-height: 44px;
-			padding-inline: 14px;
-		}
-
-		.invite-cta__full {
-			display: none;
-		}
-
-		.invite-cta__short {
-			display: inline;
-		}
-
 		.people-bar__search {
 			width: 100%;
 		}

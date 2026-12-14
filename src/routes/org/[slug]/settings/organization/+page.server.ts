@@ -5,6 +5,7 @@ import { bindings, requireMember, shellContext, verifiedForm } from '#lib/server
 import { LOGO_PERMISSION, orgLogoUrl, removeOrgLogo, uploadOrgLogo } from '#lib/server/org_logo.ts';
 import { backPath, settingsCan } from '#lib/server/settings.ts';
 import { fmtTsOrDash, isoAt } from '#lib/fmt.ts';
+import { localized } from '#lib/server/settings_i18n.ts';
 
 // Organization identity. Today that is the logo; it appears in the app shell,
 // the org switcher and (absolute URL) in emails and MCP. ManageRoles only.
@@ -37,8 +38,10 @@ export const actions: Actions = {
 	upload: async (event) => {
 		const ctx = await requireMember(event, event.params.slug, LOGO_PERMISSION);
 		const form = await verifiedForm(event, ctx.session);
-		const { warnings } = await uploadOrgLogo(ctx, bindings(event.platform).DOCUMENTS, form);
-		throw redirect(303, backPath(ctx.org.slug, ['Logo saved.', ...warnings].join(' '), 'organization'));
+		return localized(async () => {
+			const { warnings } = await uploadOrgLogo(ctx, bindings(event.platform).DOCUMENTS, form);
+			throw redirect(303, backPath(ctx.org.slug, ['Logo saved.', ...warnings].join(' '), 'organization'));
+		});
 	},
 	remove: async (event) => {
 		const ctx = await requireMember(event, event.params.slug, LOGO_PERMISSION);

@@ -2,6 +2,7 @@
 	import * as Popover from '#lib/components/ui/popover/index.ts';
 	import * as Command from '#lib/components/ui/command/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import FormSelect from '#lib/components/ui/FormSelect.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { enhanced } from '#lib/controls.svelte.ts';
 	import * as m from '#lib/paraglide/messages.js';
@@ -37,10 +38,7 @@
 </script>
 
 {#if !enhanced.on}
-	<select class="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm" {id} {name} bind:value>
-		<option value="">{m.projects_event_pick_placeholder()}</option>
-		{#each sorted as event (event.slug)}<option value={event.slug} disabled={blocked(event) !== null}>{event.name} · {datesLabel(event.startDate, event.endDate)}</option>{/each}
-	</select>
+	<FormSelect {id} {name} placeholder={m.projects_event_pick_placeholder()} items={sorted.filter((event) => blocked(event) === null).map((event) => ({ value: event.slug, label: `${event.name} · ${datesLabel(event.startDate, event.endDate)}` }))} bind:value />
 {:else}
 	<input type="hidden" {name} {value} />
 	<Popover.Root bind:open>

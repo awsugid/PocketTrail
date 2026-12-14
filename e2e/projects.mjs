@@ -146,8 +146,8 @@ await suite.run(() => withWorker(async () => {
 		suite.check('"Hitung" creates both ticket purposes in the project with expected amounts', /3\.000\.000/.test(await collectedRow.locator('[data-expected]').innerText()) && /400\.000/.test(await refundRow.locator('[data-expected]').innerText()));
 		suite.check('the difference is shown and highlighted when not zero', /3\.000\.000/.test(await collectedRow.locator('[data-difference]').innerText()) && await collectedRow.locator('[data-difference].diff-off').count() === 1);
 		suite.check('totals still ignore expected amounts', /Uang masuk\s*\n?\s*Rp\s?0/.test(await alice.locator('[data-project-stats]').innerText()));
-		await alice.getByRole('button', { name: 'Ubah', exact: true }).click();
-		suite.check('"Ubah" opens the project edit section', await alice.locator('#edit-name').isVisible());
+		await alice.getByRole('button', { name: 'Ubah proyek', exact: true }).click();
+		suite.check('"Ubah proyek" opens the edit dialog', await alice.locator('#edit-name').isVisible());
 		await alice.screenshot({ path: `${SHOTS}/project-ticketing.png`, fullPage: true });
 
 		// ---- read-only member

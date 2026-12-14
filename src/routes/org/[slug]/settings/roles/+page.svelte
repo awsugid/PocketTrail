@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { Checkbox as UiCheckbox } from '#lib/components/ui/checkbox/index.ts';
 	import LabeledCheckbox from '#lib/components/ui/LabeledCheckbox.svelte';
 	import Select from '#lib/components/ui/FormSelect.svelte';
@@ -18,8 +20,8 @@
 	let { data }: { data: PageData } = $props();
 
 	const s = $derived(data.settings);
-	const labelOf = $derived(new Map(s.permissions.map((permission) => [permission.id, permission.label])));
 	const groups = $derived(groupPermissions(s.permissions));
+	const labelOf = $derived(new Map(groups.flatMap((group) => group.permissions.map((permission) => [permission.id, permission.label] as const))));
 
 	// Reactive viewport check so mobile switches to single-role picker + full-width checklist.
 	let isMobile = $state(false);
@@ -71,12 +73,12 @@
 			if (!row) continue;
 			const labels: string[] = [];
 			if (row.name !== role.name) {
-				labels.push(`Renamed to “${row.name.trim() || role.name}”`);
+				labels.push(m.roles_diff_renamed({ name: row.name.trim() || role.name }));
 			}
 			for (const permission of s.permissions) {
 				const wasGranted = role.permissions.includes(permission.id);
 				if (Boolean(row.granted[permission.id]) !== wasGranted) {
-					labels.push(permission.label);
+					labels.push(labelOf.get(permission.id) ?? permission.label);
 				}
 			}
 			if (labels.length > 0) {
@@ -90,21 +92,23 @@
 	const totalChanges = $derived(diffs.reduce((sum, d) => sum + d.count, 0));
 	const dirty = $derived(totalChanges > 0);
 
+	const unsavedText = (count: number) => (count === 1 ? m.roles_unsaved_one({ count }) : m.roles_unsaved_other({ count }));
+
 	const saveButtonLabel = $derived.by(() => {
-		if (totalChanges === 0) return 'Save';
+		if (totalChanges === 0) return m.roles_save();
 		if (diffs.length === 1) {
 			const only = diffs[0]!;
-			return `Save ${only.count} ${only.count === 1 ? 'change' : 'changes'} to ${only.name}`;
+			return only.count === 1 ? m.roles_save_in_role_one({ count: only.count, role: only.name }) : m.roles_save_in_role_other({ count: only.count, role: only.name });
 		}
-		return `Save ${totalChanges} changes`;
+		return m.roles_save_all({ count: totalChanges });
 	});
 
 	const saveSummaryLead = $derived.by(() => {
 		if (diffs.length === 1) {
 			const only = diffs[0]!;
-			return `${only.count} unsaved ${only.count === 1 ? 'change' : 'changes'} in ${only.name}`;
+			return only.count === 1 ? m.roles_summary_role_one({ count: only.count, role: only.name }) : m.roles_summary_role_other({ count: only.count, role: only.name });
 		}
-		return `${totalChanges} unsaved changes across ${diffs.length} roles`;
+		return m.roles_summary_roles({ count: totalChanges, roles: diffs.length });
 	});
 
 	const saveSummaryDetail = $derived.by(() => {
@@ -126,11 +130,16 @@
 		rolesForm?.dispatchEvent(new Event('reset'));
 	}
 
-	function focusNewRole() {
-		const target = document.getElementById('new-role-name');
-		target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-		target?.focus({ preventScroll: true });
-	}
+	// New role dialog. Both forms inside it redirect back here on success, which delivers fresh
+	// data: close the dialog and clear the checklist when the role list changes.
+	let newRoleOpen = $state(false);
+	$effect(() => {
+		void s.roles.length;
+		untrack(() => {
+			newRoleOpen = false;
+			newRolePerms = {};
+		});
+	});
 
 	// Track checked permissions for the New role checklist.
 	let newRolePerms = $state<Record<string, boolean>>({});
@@ -148,32 +157,25 @@
 </script>
 
 <svelte:head>
-	<title>Roles · {data.shell.org.name}</title>
+	<title>{m.settings_nav_roles()} · {data.shell.org.name}</title>
 </svelte:head>
 
 <OrgShell {...data.shell} active="settings">
 	<SettingsHeader
-		title="Roles"
+		title={m.settings_nav_roles()}
 		icon="roles"
 		subtitle={isMobile && enhanced.on && selectedRole
-			? `Editing ${selectedRole.name} permissions`
-			: 'Control what each role can view, edit, approve, and configure'}
+			? m.roles_subtitle_editing({ name: selectedRole.name })
+			: m.roles_subtitle()}
 		current="roles"
 		can={s.can}
 		slug={data.shell.org.slug}
 	>
 		{#snippet actions()}
 			{#if s.can.roles}
-				<a
-					class="btn new-role-cta"
-					href="#new-role-heading"
-					onclick={(event) => {
-						event.preventDefault();
-						focusNewRole();
-					}}
-				>
-					<Icon name="plus" size={16} />New role
-				</a>
+				<Button type="button" onclick={() => (newRoleOpen = true)}>
+					<Icon name="plus" size={16} />{m.roles_new()}
+				</Button>
 			{/if}
 		{/snippet}
 	</SettingsHeader>
@@ -187,7 +189,7 @@
 					<li>
 						<div class="rows__main">
 							<strong>{role.name}</strong>
-							<span class="rows__sub">{role.permissions.map((id) => labelOf.get(id) ?? id).join(' · ') || 'No permissions'}</span>
+							<span class="rows__sub">{role.permissions.map((id) => labelOf.get(id) ?? id).join(' · ') || m.roles_none()}</span>
 						</div>
 					</li>
 				{/each}
@@ -219,29 +221,33 @@
 					{/each}
 
 					<!-- Mobile role picker -->
-					<div class="role-picker" role="tablist" aria-label="Choose a role to edit">
+					<div class="role-picker" role="tablist" aria-label={m.roles_pick_label()}>
 						{#each s.roles as role (role.id)}
 							{@const roleDiff = diffByRoleId.get(role.id)}
-							<button
+							{@const active = selectedRole.id === role.id}
+							<Button
 								type="button"
 								role="tab"
-								aria-selected={selectedRole.id === role.id}
+								variant={active ? 'default' : 'outline'}
+								aria-selected={active}
 								class="role-pill"
-								class:role-pill--active={selectedRole.id === role.id}
 								onclick={() => (pickedRoleId = role.id)}
 							>
 								<span>{role.name}</span>
 								{#if roleDiff}
-									<span class="role-pill__count" aria-label="{roleDiff.count} unsaved changes">{roleDiff.count}</span>
+									<span class="role-pill__count" class:role-pill__count--active={active}>
+										<span aria-hidden="true">{roleDiff.count}</span>
+										<span class="visually-hidden">{unsavedText(roleDiff.count)}</span>
+									</span>
 								{/if}
-							</button>
+							</Button>
 						{/each}
 					</div>
 
 					<!-- Selected role name -->
 					<div class="mobile-role-name panel">
 						<div class="field">
-							<Label for="role-name-{selectedRole.id}">Role name</Label>
+							<Label for="role-name-{selectedRole.id}">{m.roles_name_label()}</Label>
 							<Input
 								class="mobile-role-input"
 								id="role-name-{selectedRole.id}"
@@ -273,7 +279,7 @@
 											<span class="perm-row__text">
 												<span class="perm-row__title-line">
 													<strong>{permission.label}</strong>
-													{#if changed}<span class="changed-tag">Changed</span>{/if}
+													{#if changed}<span class="changed-tag">{m.roles_changed()}</span>{/if}
 												</span>
 												{#if permission.hint}
 													<span class="perm-row__hint">{permission.hint}</span>
@@ -300,18 +306,18 @@
 				{:else}
 					<!-- Desktop (and no-JS SSR) grouped matrix -->
 					<section class="panel" aria-labelledby="matrix-heading">
-						<div class="visually-hidden"><h2 id="matrix-heading">Role permissions matrix</h2></div>
+						<div class="visually-hidden"><h2 id="matrix-heading">{m.roles_matrix_heading()}</h2></div>
 						<div class="table-scroll roles-table-scroll">
 							<table class="ledger matrix roles-matrix">
-								<caption class="visually-hidden">Permissions granted by each role</caption>
+								<caption class="visually-hidden">{m.roles_matrix_caption()}</caption>
 								<thead>
 									<tr>
-										<th scope="col">Permission</th>
+										<th scope="col">{m.roles_col_permission()}</th>
 										{#each s.roles as role (role.id)}
 											{@const roleDiff = diffByRoleId.get(role.id)}
 											<th scope="col" class="role-col-head">
 												<div class="role-col-head__wrap">
-													<Label class="visually-hidden" for="role-name-{role.id}">Name of {role.name}</Label>
+													<Label class="visually-hidden" for="role-name-{role.id}">{m.roles_name_of({ name: role.name })}</Label>
 													<Input
 														class="role-name-input"
 														id="role-name-{role.id}"
@@ -321,8 +327,9 @@
 														maxlength={100}
 													/>
 													{#if roleDiff}
-														<span class="role-diff-dot" title="{roleDiff.count} unsaved changes">
-															{roleDiff.count}
+														<span class="role-diff-dot" title={unsavedText(roleDiff.count)}>
+															<span aria-hidden="true">{roleDiff.count}</span>
+															<span class="visually-hidden">{unsavedText(roleDiff.count)}</span>
 														</span>
 													{/if}
 												</div>
@@ -370,7 +377,7 @@
 					class:save-bar--dirty={dirty}
 					class:save-bar--idle={!dirty}
 					role="region"
-					aria-label="Save role changes"
+					aria-label={m.roles_save_bar_label()}
 				>
 					{#if dirty}
 						<div class="save-bar__info" role="status" aria-live="polite">
@@ -382,14 +389,14 @@
 						</div>
 						<div class="save-bar__actions">
 							<Button type="button" variant="outline" class="save-bar__btn" onclick={discardChanges}>
-								Discard
+								{m.roles_discard()}
 							</Button>
 							<Button type="submit" variant="default" class="save-bar__btn save-bar__submit">
 								<Icon name="check" size={16} />{saveButtonLabel}
 							</Button>
 						</div>
 					{:else}
-						<span class="save-bar__idle-text">No unsaved changes</span>
+						<span class="save-bar__idle-text">{m.roles_idle()}</span>
 						<div class="save-bar__actions">
 							<Button
 								type="submit"
@@ -397,91 +404,96 @@
 								variant="default"
 								class="save-bar__btn"
 							>
-								<Icon name="check" size={16} />Save
+								<Icon name="check" size={16} />{m.roles_save()}
 							</Button>
 						</div>
 					{/if}
 				</div>
 			</form>
+		</div>
 
-			<section class="panel" aria-labelledby="new-role-heading">
-				<div class="panel__head"><Icon name="plus" size={16} /><h2 id="new-role-heading">New role</h2></div>
-				<div class="panel__body">
-					<form
-						method="POST"
-						action="?/createRole"
-						class="form new-role-form"
-						use:submit={{ reset: true }}
-						onreset={() => (newRolePerms = {})}
-					>
-						<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
-						<div class="field">
-							<Label for="new-role-name">Name <span class="req" aria-hidden="true">*</span></Label>
-							<Input class="new-role-input" id="new-role-name" name="name" required maxlength={100} />
-						</div>
-						<fieldset class="new-role-groups">
-							<legend class="visually-hidden">Permissions</legend>
-							{#each groups as group (group.key)}
-								<div class="new-role-group">
-									<span class="new-role-group__title">{group.title}</span>
-									<div class="new-role-group__list">
-										{#each group.permissions as permission (permission.id)}
-											{@const newId = `new-role-perm-${permission.id}`}
-											<label
-												for={newId}
-												class="perm-row perm-row--compact"
-												class:perm-row--nested={NESTED_UNDER[permission.id]}
-												class:perm-row--disabled={isParentOff(newRolePerms, permission.id)}
-											>
-												<span class="perm-row__text">
-													<strong>{permission.label}</strong>
-													{#if permission.hint}<span class="perm-row__hint">{permission.hint}</span>{/if}
-													{#if NESTED_UNDER[permission.id]}<span class="perm-nested__hint">{m.roles_perm_needs_purposes()}</span>{/if}
-												</span>
-												<span class="perm-row__control">
-													<UiCheckbox
-														id={newId}
-														name="perm"
-														value={permission.id}
-														disabled={isParentOff(newRolePerms, permission.id)}
-														checked={Boolean(newRolePerms[permission.id])}
-														onCheckedChange={(checked) => {
-															linkPermissions(newRolePerms, permission.id, Boolean(checked));
-														}}
-													/>
-												</span>
-											</label>
-										{/each}
-									</div>
-								</div>
-							{/each}
-						</fieldset>
-						<div class="form-actions">
-							<Button class="new-role-submit" type="submit" variant="default"><Icon name="plus" size={16} />Add role</Button>
-						</div>
-					</form>
-				</div>
-				{#if s.roleTemplates.length > 0}
-					<div class="panel__body panel__body--ruled">
-						<form method="POST" action="?/applyTemplate" class="form form--inline" use:submit>
-							<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
-							<div class="field">
-								<Label for="template-pick">Copy a platform template</Label>
-								<div class="template-select">
-									<Select
-										id="template-pick"
-										name="template_id"
-										items={s.roleTemplates.map((template) => ({ value: String(template.id), label: template.name }))}
-										required
-									/>
+		<!-- New role: one dialog holds the name, the single permission checklist and the template copy. -->
+		<Dialog.Root bind:open={newRoleOpen}>
+			<Dialog.Content class="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+				<Dialog.Header>
+					<Dialog.Title>{m.roles_new()}</Dialog.Title>
+					<Dialog.Description>{m.roles_new_help()}</Dialog.Description>
+				</Dialog.Header>
+				<form
+					method="POST"
+					action="?/createRole"
+					class="form new-role-form"
+					use:submit={{ reset: true }}
+					onreset={() => (newRolePerms = {})}
+				>
+					<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
+					<div class="field">
+						<Label for="new-role-name">{m.roles_field_name()} <span class="req" aria-hidden="true">*</span></Label>
+						<Input class="new-role-input" id="new-role-name" name="name" required maxlength={100} />
+					</div>
+					<fieldset class="new-role-groups">
+						<legend class="visually-hidden">{m.roles_field_permissions()}</legend>
+						{#each groups as group (group.key)}
+							<div class="new-role-group">
+								<span class="new-role-group__title">{group.title}</span>
+								<div class="new-role-group__list">
+									{#each group.permissions as permission (permission.id)}
+										{@const newId = `new-role-perm-${permission.id}`}
+										<label
+											for={newId}
+											class="perm-row perm-row--compact"
+											class:perm-row--nested={NESTED_UNDER[permission.id]}
+											class:perm-row--disabled={isParentOff(newRolePerms, permission.id)}
+										>
+											<span class="perm-row__text">
+												<strong>{permission.label}</strong>
+												{#if permission.hint}<span class="perm-row__hint">{permission.hint}</span>{/if}
+												{#if NESTED_UNDER[permission.id]}<span class="perm-nested__hint">{m.roles_perm_needs_purposes()}</span>{/if}
+											</span>
+											<span class="perm-row__control">
+												<UiCheckbox
+													id={newId}
+													name="perm"
+													value={permission.id}
+													disabled={isParentOff(newRolePerms, permission.id)}
+													checked={Boolean(newRolePerms[permission.id])}
+													onCheckedChange={(checked) => {
+														linkPermissions(newRolePerms, permission.id, Boolean(checked));
+													}}
+												/>
+											</span>
+										</label>
+									{/each}
 								</div>
 							</div>
-							<Button class="new-role-submit" type="submit" variant="outline"><Icon name="plus" size={16} />Add as role</Button>
-						</form>
+						{/each}
+					</fieldset>
+					<div class="form-actions">
+						<Button type="button" variant="outline" onclick={() => (newRoleOpen = false)}>{m.confirm_cancel()}</Button>
+						<Button class="new-role-submit" type="submit" variant="default"><Icon name="plus" size={16} />{m.roles_add()}</Button>
 					</div>
+				</form>
+				{#if s.roleTemplates.length > 0}
+					<form method="POST" action="?/applyTemplate" class="form form--inline template-form" use:submit>
+						<input type="hidden" name="csrf_token" value={data.shell.csrfToken} />
+						<div class="field">
+							<Label for="template-pick">{m.roles_template_label()}</Label>
+							<div class="template-select">
+								<Select
+									id="template-pick"
+									name="template_id"
+									items={s.roleTemplates.map((template) => ({ value: String(template.id), label: template.name }))}
+									required
+								/>
+							</div>
+						</div>
+						<div class="form-actions">
+							<Button class="new-role-submit" type="submit" variant="outline"><Icon name="plus" size={16} />{m.roles_template_add()}</Button>
+						</div>
+					</form>
 				{/if}
-			</section>
-		</div>
+			</Dialog.Content>
+		</Dialog.Root>
 	{/if}
 </OrgShell>
 
@@ -517,13 +529,13 @@
 	.roles-root :global([data-slot='checkbox'][data-state='checked']) {
 		background: var(--primary);
 		border-color: var(--primary);
-		color: #fafafa;
+		color: var(--primary-foreground);
 	}
 
 	.roles-root :global([data-changed='true'] [data-slot='checkbox'][data-state='checked']) {
 		background: var(--legacy-accent);
 		border-color: var(--legacy-accent);
-		color: #fff;
+		color: var(--primary-foreground);
 	}
 
 	.roles-root :global([data-changed='true'] [data-slot='checkbox']:not([data-state='checked'])) {
@@ -666,28 +678,13 @@
 		gap: 8px;
 	}
 
-	.role-pill {
-		display: inline-flex;
-		align-items: center;
+	:global(.role-pill) {
 		gap: 6px;
 		min-height: 40px;
 		padding: 6px 14px;
-		border: 1px solid var(--border);
 		border-radius: 999px;
-		background: var(--surface);
-		color: var(--text);
-		font: inherit;
 		font-size: 14px;
 		font-weight: 550;
-		cursor: pointer;
-		transition: background-color 120ms, border-color 120ms, color 120ms;
-	}
-
-	.role-pill--active {
-		border-color: var(--primary);
-		background: var(--primary);
-		color: #fafafa;
-		font-weight: 600;
 	}
 
 	.role-pill__count {
@@ -698,14 +695,15 @@
 		height: 18px;
 		padding: 0 5px;
 		border-radius: 999px;
-		background: rgb(255 255 255 / 0.22);
+		background: var(--attention-bg);
+		color: var(--legacy-accent);
 		font-size: 11px;
 		font-weight: 700;
 	}
 
-	.role-pill:not(.role-pill--active) .role-pill__count {
-		background: var(--attention-bg);
-		color: var(--legacy-accent);
+	.role-pill__count--active {
+		background: color-mix(in oklch, var(--primary-foreground) 22%, transparent);
+		color: inherit;
 	}
 
 	.mobile-role-name {
@@ -813,8 +811,9 @@
 	}
 
 	/* New role checklist reuse */
-	.new-role-form {
-		max-width: 640px;
+	.template-form {
+		padding-top: 16px;
+		border-top: 1px solid var(--border);
 	}
 
 	.new-role-groups {
@@ -898,11 +897,7 @@
 	}
 
 	@media (max-width: 720px) {
-		.new-role-cta {
-			min-height: 44px;
-		}
-
-		.role-pill {
+		:global(.role-pill) {
 			min-height: 44px;
 		}
 

@@ -4,12 +4,13 @@
 import { fail, redirect, type RequestEvent } from '@sveltejs/kit';
 import { requireMember, verifiedForm } from './auth';
 import { qOne } from './db';
+import * as m from '#lib/paraglide/messages.js';
 import { stockApplied, stockUpdateInput, stockUpdateStatements } from './inventory';
 
 export async function updateStock(event: RequestEvent, landOn: (slug: string) => string) {
 	const ctx = await requireMember(event, event.params.slug as string, 'UpdateStock');
 	const own = ctx.memberRows.find((m) => m.user_id === ctx.user.id && m.removed_at === null);
-	if (!own) return fail(403, { message: 'Active membership required.' });
+	if (!own) return fail(403, { message: m.inventory_err_membership() });
 	const form = await verifiedForm(event, ctx.session);
 	const itemId = Number(String(form.get('item_id') ?? '').trim()) || 0;
 	const locationId = Number(String(form.get('location_id') ?? '').trim()) || 0;
@@ -26,12 +27,16 @@ export async function updateStock(event: RequestEvent, landOn: (slug: string) =>
 	}
 	const reasonValue = form.get('reason');
 	const input = stockUpdateInput(signed, typeof reasonValue === 'string' ? reasonValue : null);
-	if ('error' in input) return fail(400, { message: input.error });
+	if ('error' in input) {
+		// The shared validator speaks English (it also serves tests and scripts); show the request's language.
+		const quantityProblem = input.error.startsWith('Quantity');
+		return fail(400, { message: quantityProblem ? m.inventory_err_quantity() : m.inventory_err_reason(), field: quantityProblem ? 'quantity' : 'reason' });
+	}
 	if (!(await qOne(ctx.db, 'SELECT id FROM inventory_items WHERE id = ?1 AND org_id = ?2 AND archived_at IS NULL', [itemId, ctx.org.id]))) {
-		return fail(400, { message: 'Unknown item for this organization.' });
+		return fail(400, { message: m.inventory_err_item_unknown(), field: 'item_id' });
 	}
 	if (!(await qOne(ctx.db, 'SELECT id FROM inventory_locations WHERE id = ?1 AND org_id = ?2 AND archived_at IS NULL', [locationId, ctx.org.id]))) {
-		return fail(400, { message: 'Unknown location for this organization.' });
+		return fail(400, { message: m.inventory_err_location_unknown(), field: 'location_id' });
 	}
 	const results = await ctx.db.batch(
 		stockUpdateStatements(ctx.db, {
@@ -45,7 +50,7 @@ export async function updateStock(event: RequestEvent, landOn: (slug: string) =>
 		})
 	);
 	if (!stockApplied(results[1]?.meta?.changes)) {
-		return fail(400, { message: 'Change rejected: resulting quantity must stay nonnegative and within range.' });
+		return fail(400, { message: m.inventory_err_rejected(), field: 'quantity' });
 	}
 	throw redirect(303, landOn(ctx.org.slug));
 }
