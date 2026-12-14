@@ -34,4 +34,11 @@ Organizers often fund an event through several pooled transfers or cash withdraw
 - **Manual expected amounts on any purpose:** Organizers can enter an optional expected amount (`expected_minor`, `expected_source = 'manual'`) when creating or editing any project purpose, alongside Pretix-synced ticket amounts.
 - **Project transaction pool (`project_transactions`):** Organizers with `ManageProjects` + `DocumentTransactions` can link unallocated bank transactions (full remaining amount or a partial slice) into a project pool without immediately splitting each transaction per purpose.
 - **Reconciliation & auto-allocation:** The project page compares `Sum(unallocated pool transactions)` against `Sum(remaining expected purposes)` per direction (income / expense). When balanced (or for unambiguous 1:1 exact-amount matches), **Auto-allocate** previews and commits standard `allocations` rows inside a CAS-guarded batch (exact 1:1 matches first, then deterministic distribution for pooled transfers).
-- **Invariants preserved:** Totals still count only committed `allocations` (never unallocated pool links or expected amounts), and whole-expense approval ([ADR 0001](0001-whole-expense-approval.md)) and separation of duties ([ADR 0002](0002-separation-of-duties.md)) remain completely unchanged.
+- **Invariants preserved:** Whole-expense approval ([ADR 0001](0001-whole-expense-approval.md)), separation of duties ([ADR 0002](0002-separation-of-duties.md)), and organization bank ledger balances remain strictly bank-true and unchanged.
+
+## Amendment 2 — Project headline totals include unallocated purpose amounts
+
+Organizers create projects and enter or sync purpose amounts (Pretix commitment fees, refunds, venue/catering costs) before bank payouts or reimbursements arrive. Showing `Rp 0` for `Money in`, `Money out`, and `Net` until transactions are linked hides the project's actual financial picture.
+
+- **Project totals calculation:** On project list and detail views, each purpose contributes its recorded bank allocations when present (`recordedMinor > 0`), and falls back to its expected amount (`expectedMinor ?? 0`) when no bank transaction is allocated yet.
+- **Bank transparency preserved:** `ProjectDetail` also exposes `recordedMoneyInMinor`, `recordedMoneyOutMinor`, and `recordedNetMinor` (sum of committed `allocations` only), shown as a subtle subtitle (`Bank recorded: …`) beneath any stat card that includes unallocated expected amounts. Organization-wide ledger totals and pocket balances are untouched and remain strictly bank-true.

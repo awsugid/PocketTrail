@@ -127,8 +127,10 @@ describe('project pool DB flows', () => {
 		// Cross-org transaction cannot be linked.
 		await expect(linkProjectTransaction(w.ctx, projectId, 201)).rejects.toMatchObject({ status: 404 });
 
-		// Totals stay bank-true (0) until allocations are actually committed.
-		expect((await projectDetail(w.ctx, projectId)).moneyOutMinor).toBe(0);
+		// Headline moneyOutMinor already reflects expected amounts before allocation, while recordedMoneyOutMinor stays bank-true (0).
+		const beforeDetail = await projectDetail(w.ctx, projectId);
+		expect(beforeDetail.moneyOutMinor).toBe(1_600_000_00);
+		expect(beforeDetail.recordedMoneyOutMinor).toBe(0);
 		expect(await transactionProjectPools(w.ctx, 101)).toEqual([{ projectId, projectName: 'June Meetup', amountMinor: 1_000_000_00 }]);
 
 		const before = await projectPoolSummary(w.ctx, projectId);
@@ -140,6 +142,7 @@ describe('project pool DB flows', () => {
 
 		const afterDetail = await projectDetail(w.ctx, projectId);
 		expect(afterDetail.moneyOutMinor).toBe(1_600_000_00);
+		expect(afterDetail.recordedMoneyOutMinor).toBe(1_600_000_00);
 		expect(afterDetail.purposes.find((p) => p.purposeId === foodId)).toMatchObject({ recordedMinor: 600_000_00, expectedMinor: 600_000_00, differenceMinor: 0 });
 		expect(afterDetail.purposes.find((p) => p.purposeId === venueId)).toMatchObject({ recordedMinor: 1_000_000_00, expectedMinor: 1_000_000_00, differenceMinor: 0 });
 

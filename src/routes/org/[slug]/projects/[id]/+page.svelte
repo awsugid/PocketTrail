@@ -15,7 +15,7 @@
 	import MoneyInput from '#lib/components/ui/MoneyInput.svelte';
 	import ProjectPoolPanel from '#lib/components/projects/ProjectPoolPanel.svelte';
 	import TicketingPanel from '#lib/components/projects/TicketingPanel.svelte';
-	import { datesLabel, pretixErrorText } from '#lib/components/projects/helpers.ts';
+	import { datesLabel } from '#lib/components/projects/helpers.ts';
 	import { fmtMoney, rupiahInput } from '#lib/fmt.ts';
 	import { submit } from '#lib/forms.ts';
 	import { stack } from '#lib/table.ts';
@@ -55,15 +55,33 @@
 		endDate = project.endDate ?? '';
 	});
 	const hasExpected = $derived(project.purposes.some((l) => l.expectedMinor !== null));
-	const errorText = $derived(form && 'error' in form && form.error ? (pretixErrorText('pretixKind' in form ? (form.pretixKind as string | null) : null) ?? form.error) : null);
+	const errorText = $derived(form && 'error' in form && form.error ? form.error : null);
 	const fmtSignedKind = (kind: string, minor: number) =>
 		minor === 0 ? fmtMoney(0) : kind === 'income' ? `+${fmtMoney(minor)}` : `-${fmtMoney(minor)}`;
 	const kindClass = (kind: string, minor: number) =>
 		minor === 0 ? '' : kind === 'income' ? 'amount--in' : 'amount--out';
 	const cards = $derived([
-		{ key: 'in', label: m.projects_money_in(), value: fmtMoney(project.moneyInMinor), tone: 'income' },
-		{ key: 'out', label: m.projects_money_out(), value: fmtMoney(project.moneyOutMinor), tone: '' },
-		{ key: 'net', label: m.projects_net(), value: fmtMoney(project.netMinor), tone: project.netMinor < 0 ? 'negative' : '' }
+		{
+			key: 'in',
+			label: m.projects_money_in(),
+			value: fmtMoney(project.moneyInMinor),
+			tone: 'income',
+			sub: project.recordedMoneyInMinor !== project.moneyInMinor ? m.projects_stat_recorded({ amount: fmtMoney(project.recordedMoneyInMinor) }) : null
+		},
+		{
+			key: 'out',
+			label: m.projects_money_out(),
+			value: fmtMoney(project.moneyOutMinor),
+			tone: '',
+			sub: project.recordedMoneyOutMinor !== project.moneyOutMinor ? m.projects_stat_recorded({ amount: fmtMoney(project.recordedMoneyOutMinor) }) : null
+		},
+		{
+			key: 'net',
+			label: m.projects_net(),
+			value: fmtMoney(project.netMinor),
+			tone: project.netMinor < 0 ? 'negative' : project.netMinor > 0 ? 'income' : '',
+			sub: project.recordedNetMinor !== project.netMinor ? m.projects_stat_recorded({ amount: fmtMoney(project.recordedNetMinor) }) : null
+		}
 	]);
 </script>
 
@@ -92,7 +110,13 @@
 		{#if project.notes}<MarkdownView source={project.notes} />{/if}
 
 		<dl class="stat-cards" aria-label={m.projects_summary_title()} data-project-stats>
-			{#each cards as card (card.key)}<div data-tone={card.tone}><dt>{card.label}</dt><dd>{card.value}</dd></div>{/each}
+			{#each cards as card (card.key)}
+				<div data-tone={card.tone}>
+					<dt>{card.label}</dt>
+					<dd>{card.value}</dd>
+					{#if card.sub}<p class="stat-sub">{card.sub}</p>{/if}
+				</div>
+			{/each}
 		</dl>
 
 		<section class="panel" aria-labelledby="breakdown-heading">
@@ -318,6 +342,7 @@
 	.stat-cards dd { margin: 4px 0 0; font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 	.stat-cards [data-tone='income'] dd { color: var(--success); }
 	.stat-cards [data-tone='negative'] dd { color: var(--danger); }
+	.stat-sub { margin: 4px 0 0; color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
 	.diff-pending { color: var(--warning-text); background: var(--warning-bg); }
 	.diff-off { color: var(--danger); font-weight: 600; background: var(--danger-bg); }
 	.row-actions { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; }

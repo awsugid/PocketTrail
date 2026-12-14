@@ -34,14 +34,19 @@ export interface PretixEvent { slug: string; name: string; startDate: string | n
 
 interface Page<T> { next?: string | null; results?: T[] }
 
-/** "100000.00" -> 10000000 (IDR minor = x100). Exact decimal parsing, no float math. */
+/** "100000.00" -> 10000000 (IDR minor = x100). Exact decimal parsing, no float math; accepts negative adjustments. */
 export function priceToMinor(price: unknown): number {
 	const text = typeof price === 'number' ? String(price) : price;
-	if (typeof text !== 'string' || !/^\d{1,13}(\.\d+)?$/.test(text.trim())) throw new PretixError('bad_response', 'Pretix returned a price in an unexpected format.');
-	const [whole, frac = ''] = text.trim().split('.');
+	if (typeof text !== 'string') throw new PretixError('bad_response', 'Pretix returned a price in an unexpected format.');
+	const trimmed = text.trim();
+	const negative = trimmed.startsWith('-');
+	const unsigned = negative ? trimmed.slice(1) : trimmed;
+	if (!/^\d{1,13}(\.\d+)?$/.test(unsigned)) throw new PretixError('bad_response', 'Pretix returned a price in an unexpected format.');
+	const [whole, frac = ''] = unsigned.split('.');
 	const cents = (frac + '00').slice(0, 2);
 	if (/[1-9]/.test(frac.slice(2))) throw new PretixError('bad_response', 'Pretix returned a price with more than two decimals.');
-	return Number(whole) * 100 + Number(cents);
+	const minor = Number(whole) * 100 + Number(cents);
+	return negative && minor > 0 ? -minor : minor;
 }
 
 /** Pretix names are an i18n dict (`{"en": "…", "id": "…"}`) or a plain string: prefer id, then en, then the first. */
@@ -74,7 +79,8 @@ export function pretixClient(cfg: PretixClientConfig) {
 	const doFetch = cfg.fetchImpl ?? fetch;
 	const sleep = cfg.sleep ?? defaultSleep;
 	const base = cfg.baseUrl.replace(/\/+$/, '');
-	const origin = new URL(base).origin;
+	const baseUrl = new URL(base);
+	const origin = baseUrl.origin;
 	const timeoutMs = cfg.timeoutMs ?? 10_000;
 	const deadlineMs = cfg.deadlineMs ?? 45_000;
 	const maxPages = cfg.maxPages ?? 500;
@@ -89,8 +95,11 @@ export function pretixClient(cfg: PretixClientConfig) {
 			try {
 				// `redirect: manual`: a redirect would re-send the token to wherever it points.
 				res = await doFetch(url, { headers: { Authorization: `Token ${cfg.token}`, Accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) });
-			} catch {
-				throw new PretixError('network', 'Could not reach Pretix. Check the base URL and try again.');
+			} catch (cause) {
+				const detail = cause instanceof Error && /subrequest/i.test(cause.message)
+					? 'Pretix event has too many pages to fetch in one sync.'
+					: 'Could not reach Pretix. Check the base URL and try again.';
+				throw new PretixError('network', detail);
 			}
 			if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) {
 				throw new PretixError('bad_response', 'Pretix redirected the request. Use the final base URL (https) in the organization settings.', res.status || null);
@@ -105,6 +114,10 @@ export function pretixClient(cfg: PretixClientConfig) {
 			if (res.status === 429 && attempt === 0) {
 				const secs = Number(res.headers.get('Retry-After'));
 				await sleep(Math.min(Number.isFinite(secs) && secs >= 0 ? secs * 1000 : 1000, cfg.maxRetryWaitMs ?? 10_000));
+				continue;
+			}
+			if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt === 0) {
+				await sleep(Math.min(1000, cfg.maxRetryWaitMs ?? 10_000));
 				continue;
 			}
 			if (res.status === 401) throw new PretixError('unauthorized', 'Pretix rejected the API token (401). Save a valid token in the organization settings.', 401);
@@ -127,8 +140,25 @@ export function pretixClient(cfg: PretixClientConfig) {
 			const page: Page<T> = await get<Page<T>>(url);
 			out.push(...(page.results ?? []));
 			// Never follow `next` off the configured host: the token would leak.
-			url = page.next ? new URL(page.next, url).toString() : null;
-			if (url && new URL(url).origin !== origin) throw new PretixError('bad_response', 'Pretix pagination pointed at a different host.');
+			// Self-hosted Pretix behind a reverse proxy often emits `http://` in pagination
+			// links even when accessed over `https://`; upgrade scheme only for the exact same host.
+			if (page.next) {
+				const nextUrl: URL = new URL(page.next, url);
+				const sameDefaultHost =
+					baseUrl.protocol === 'https:' &&
+					nextUrl.protocol === 'http:' &&
+					nextUrl.hostname === baseUrl.hostname &&
+					(nextUrl.port === '' || nextUrl.port === '80') &&
+					(baseUrl.port === '' || baseUrl.port === '443');
+				if (sameDefaultHost) {
+					nextUrl.protocol = 'https:';
+					nextUrl.port = baseUrl.port;
+				}
+				if (nextUrl.origin !== origin) throw new PretixError('bad_response', 'Pretix pagination pointed at a different host.');
+				url = nextUrl.toString();
+			} else {
+				url = null;
+			}
 		}
 		return out;
 	}

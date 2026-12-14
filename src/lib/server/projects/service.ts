@@ -1,5 +1,6 @@
-// Projects (ADR 0013-0015): group purposes; totals come only from allocations; expected amounts
-// never enter a total. Reads need ViewTransactions, writes ManageProjects. Every change is an
+// Projects (ADR 0013-0015): group purposes; totals sum each purpose's recorded allocations
+// when present and fall back to its expected amount when unallocated, while keeping bank-recorded
+// totals alongside them. Reads need ViewTransactions, writes ManageProjects. Every change is an
 // audit_events row committed in the same batch as the change.
 import { error } from '@sveltejs/kit';
 import { qAll, qOne, nowMs } from '../db';
@@ -72,6 +73,9 @@ export interface ProjectDetail extends ProjectTotals {
 	syncedAt: string | null;
 	createdAt: string;
 	updatedAt: string;
+	recordedMoneyInMinor: number;
+	recordedMoneyOutMinor: number;
+	recordedNetMinor: number;
 	purposes: ProjectPurposeLine[];
 	can: { manage: boolean };
 }
@@ -100,8 +104,8 @@ export async function listProjects(ctx: TxnCtx): Promise<ProjectListItem[]> {
 		`SELECT pr.id, pr.name, pr.start_date, pr.end_date,
 		        pr.pretix_event_slug, pr.pretix_checkin_list_id, pr.synced_at, pr.tickets_sold,
 		        (SELECT count(*) FROM purposes p WHERE p.project_id = pr.id AND p.org_id = pr.org_id) AS purpose_count,
-		        COALESCE((SELECT sum(a.amount_minor) FROM purposes p JOIN allocations a ON a.purpose_id = p.id WHERE p.project_id = pr.id AND p.org_id = pr.org_id AND p.kind = 'income'), 0) AS in_minor,
-		        COALESCE((SELECT sum(a.amount_minor) FROM purposes p JOIN allocations a ON a.purpose_id = p.id WHERE p.project_id = pr.id AND p.org_id = pr.org_id AND p.kind = 'expense'), 0) AS out_minor,
+		        COALESCE((SELECT sum(CASE WHEN COALESCE((SELECT sum(a.amount_minor) FROM allocations a WHERE a.purpose_id = p.id), 0) > 0 THEN (SELECT sum(a.amount_minor) FROM allocations a WHERE a.purpose_id = p.id) ELSE COALESCE(p.expected_minor, 0) END) FROM purposes p WHERE p.project_id = pr.id AND p.org_id = pr.org_id AND p.kind = 'income'), 0) AS in_minor,
+		        COALESCE((SELECT sum(CASE WHEN COALESCE((SELECT sum(a.amount_minor) FROM allocations a WHERE a.purpose_id = p.id), 0) > 0 THEN (SELECT sum(a.amount_minor) FROM allocations a WHERE a.purpose_id = p.id) ELSE COALESCE(p.expected_minor, 0) END) FROM purposes p WHERE p.project_id = pr.id AND p.org_id = pr.org_id AND p.kind = 'expense'), 0) AS out_minor,
 		        (SELECT p.expected_minor FROM purposes p WHERE p.project_id = pr.id AND p.org_id = pr.org_id AND p.ticket_role = 'collected' LIMIT 1) AS expected_collected_minor,
 		        (SELECT p.expected_minor FROM purposes p WHERE p.project_id = pr.id AND p.org_id = pr.org_id AND p.ticket_role = 'refund' LIMIT 1) AS expected_refund_minor
 		 FROM projects pr WHERE pr.org_id = ?1 ORDER BY pr.start_date IS NULL, pr.start_date DESC, pr.id DESC`,
@@ -143,15 +147,22 @@ export async function projectDetail(ctx: TxnCtx, id: number): Promise<ProjectDet
 		expectedAt: l.expected_at === null ? null : isoAt(l.expected_at),
 		ticketRole: l.ticket_role
 	}));
-	const sum = (kind: string) => purposes.filter((l) => l.kind === kind).reduce((s, l) => s + l.recordedMinor, 0);
+	const effective = (l: ProjectPurposeLine) => (l.recordedMinor > 0 ? l.recordedMinor : (l.expectedMinor ?? 0));
+	const sumEffective = (kind: string) => purposes.filter((l) => l.kind === kind).reduce((s, l) => s + effective(l), 0);
+	const sumRecorded = (kind: string) => purposes.filter((l) => l.kind === kind).reduce((s, l) => s + l.recordedMinor, 0);
+	const recordedIn = sumRecorded('income');
+	const recordedOut = sumRecorded('expense');
 	return {
 		id: p.id, name: p.name, startDate: p.start_date, endDate: p.end_date, notes: p.notes,
 		pretixEventSlug: p.pretix_event_slug, pretixCheckinListId: p.pretix_checkin_list_id,
 		feePerTicketMinor: p.fee_per_ticket_minor, ticketsSold: p.tickets_sold, checkOuts: p.check_outs,
 		syncedAt: p.synced_at === null ? null : isoAt(p.synced_at),
 		createdAt: isoAt(p.created_at), updatedAt: isoAt(p.updated_at),
+		recordedMoneyInMinor: recordedIn,
+		recordedMoneyOutMinor: recordedOut,
+		recordedNetMinor: recordedIn - recordedOut,
 		purposes,
-		...totalsOf(sum('income'), sum('expense')),
+		...totalsOf(sumEffective('income'), sumEffective('expense')),
 		can: { manage: ctx.can('ManageProjects') }
 	};
 }

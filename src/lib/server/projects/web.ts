@@ -37,7 +37,7 @@ export function translateProjectError(message: string, kind: string | null = nul
 	if (kind === 'token_required') return { message: m.ticketing_error_token_required(), field: 'token' };
 	if (kind === 'token_required_changed') return { message: m.ticketing_error_token_required_changed(), field: 'token' };
 	const pretix = pretixErrorText(kind);
-	if (pretix) return { message: pretix };
+	if (pretix) return { message: kind === 'bad_response' && message ? `${pretix} (${message})` : pretix };
 	if (exact[message]) return exact[message]();
 	let hit = /^(Start date|End date) must be a valid date/.exec(message);
 	if (hit) return { message: m.projects_error_date_invalid(), field: fieldOfLabel[hit[1]!] };

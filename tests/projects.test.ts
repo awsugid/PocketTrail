@@ -143,16 +143,25 @@ describe('project totals', () => {
 		const viewer = world(['ViewTransactions', 'ManagePurposes']);
 		await denied(createProjectPurpose(viewer.ctx, id, { name: 'NoPerm', kind: 'expense' }), 403);
 	});
-	it('expected amounts are shown beside, never added to totals', async () => {
+	it('project totals use recorded allocations when present and fall back to expected amounts when unallocated', async () => {
 		const w = world();
 		const id = await createProject(w.ctx, { name: 'Event', startDate: '2026-02-01' });
 		const fee = w.purpose(1, 'Commitment fee', 'income');
+		const refund = w.purpose(1, 'Refund fee', 'expense');
 		w.txn(1, 1, 3000); w.allocate(fee, 1, 1, 3000);
 		await setPurposeProject(w.ctx, fee, id);
+		await setPurposeProject(w.ctx, refund, id);
 		await setPurposeExpected(w.db, 1, fee, 5000, 'pretix', Date.UTC(2026, 0, 2));
+		await setPurposeExpected(w.db, 1, refund, 1200, 'pretix', Date.UTC(2026, 0, 2));
 		const d = await projectDetail(w.ctx, id);
+		// fee has recorded allocations (3000), so actual recorded wins; refund has no allocations yet, so expected (1200) is counted.
 		expect(d.moneyInMinor).toBe(3000);
-		expect(d.purposes[0]).toMatchObject({ recordedMinor: 3000, expectedMinor: 5000, differenceMinor: -2000, expectedSource: 'pretix', expectedAt: '2026-01-02T00:00:00.000Z' });
+		expect(d.moneyOutMinor).toBe(1200);
+		expect(d.netMinor).toBe(1800);
+		expect(d.recordedMoneyInMinor).toBe(3000);
+		expect(d.recordedMoneyOutMinor).toBe(0);
+		expect(d.recordedNetMinor).toBe(3000);
+		expect(d.purposes.find((p) => p.purposeId === fee)).toMatchObject({ recordedMinor: 3000, expectedMinor: 5000, differenceMinor: -2000, expectedSource: 'pretix', expectedAt: '2026-01-02T00:00:00.000Z' });
 		expect(d.startDate).toBe('2026-02-01');
 	});
 	it('delete detaches purposes and keeps allocations', async () => {

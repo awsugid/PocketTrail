@@ -105,7 +105,7 @@ await suite.run(() => withWorker(async () => {
 		await alice.locator('[data-breakdown-table] tbody tr', { hasText: 'workshop supplies' }).waitFor();
 		const strip = await alice.locator('[data-project-stats]').innerText();
 		suite.check('totals are three stat cards: money in, money out and net', await alice.locator('[data-project-stats] > div').count() === 3);
-		suite.check('totals: money out is the purpose\'s allocated amount (Rp 950.000)', /Uang keluar\s*\n?\s*Rp\s?950\.000/.test(strip) || /950\.000/.test(strip), strip.replace(/\s+/g, ' '));
+		suite.check('totals: money out sums allocated (Rp 950.000) plus unallocated expected (Rp 50.000) and notes bank recorded', /1\.000\.000/.test(strip) && /Tercatat di bank:\s*Rp\s?950\.000/.test(strip), strip.replace(/\s+/g, ' '));
 		suite.check('totals: money in is zero and net is negative', /Uang masuk\s*\n?\s*Rp\s?0/.test(strip) && /Bersih\s*\n?\s*-/.test(strip), strip.replace(/\s+/g, ' '));
 		const row = alice.locator('[data-breakdown-table] tbody tr', { hasText: 'workshop supplies' });
 		suite.check('breakdown row links to the purpose with its recorded amount', (await row.locator('a').getAttribute('href')).includes('/purposes/1') && /950\.000/.test(await row.innerText()));
@@ -114,7 +114,7 @@ await suite.run(() => withWorker(async () => {
 		// ---- list shows totals
 		await alice.goto(`${ORG}/projects`);
 		const listRow = alice.locator('[data-projects-table] tbody tr', { hasText: 'Kemah Juni' });
-		suite.check('list shows dates and money out for the project', /10 Jun 2025/.test(await listRow.innerText()) && /950\.000/.test(await listRow.innerText()));
+		suite.check('list shows dates and money out for the project', /10 Jun 2025/.test(await listRow.innerText()) && /1\.000\.000/.test(await listRow.innerText()));
 
 		// ---- transactions: filter by project, and project on the transaction page
 		await alice.goto(`${ORG}/transactions?project=${projectId}`);
@@ -200,7 +200,8 @@ await suite.run(() => withWorker(async () => {
 		const refundRow = alice.locator('[data-breakdown-table] tbody tr', { hasText: 'Refund commitment fee' });
 		suite.check('"Hitung" creates both ticket purposes in the project with expected amounts', /3\.000\.000/.test(await collectedRow.locator('[data-expected]').innerText()) && /400\.000/.test(await refundRow.locator('[data-expected]').innerText()));
 		suite.check('unallocated difference uses soft amber tone instead of danger red', /3\.000\.000/.test(await collectedRow.locator('[data-difference]').innerText()) && /Belum dialokasikan/.test(await collectedRow.locator('[data-difference]').innerText()) && await collectedRow.locator('[data-difference].diff-pending').count() === 1 && await collectedRow.locator('[data-difference].diff-off').count() === 0);
-		suite.check('totals still ignore expected amounts', /Uang masuk\s*\n?\s*Rp\s?0/.test(await alice.locator('[data-project-stats]').innerText()));
+		const ticketStats = await alice.locator('[data-project-stats]').innerText();
+		suite.check('totals calculate money in/out/net from unallocated expected amounts and show bank recorded subtitle', /Uang masuk\s*\n?\s*Rp\s?3\.000\.000/.test(ticketStats) && /Tercatat di bank:\s*Rp\s?0/.test(ticketStats), ticketStats.replace(/\s+/g, ' '));
 		await alice.getByRole('button', { name: 'Ubah proyek', exact: true }).click();
 		suite.check('"Ubah proyek" opens the edit dialog', await alice.locator('#edit-name').isVisible());
 		await alice.screenshot({ path: `${SHOTS}/project-ticketing.png`, fullPage: true });
@@ -325,7 +326,8 @@ await suite.run(() => withWorker(async () => {
 		suite.check('auto-allocate preview lists both planned purpose allocations', previewItems.includes('Konsumsi Pool') && previewItems.includes('Spanduk Pool'), previewItems);
 		await alice.locator('[data-confirm-auto-allocate]').click();
 		await alice.waitForURL(/\?allocated=2&allocated_txns=1$/);
-		suite.check('auto-allocating commits allocations and updates project totals', /Uang keluar\s*\n?\s*Rp\s?70\.000/.test(await alice.locator('[data-project-stats]').innerText()) && await alice.locator('[data-pool-table]').getByText('Teralokasi').isVisible());
+		const afterPoolStats = await alice.locator('[data-project-stats]').innerText();
+		suite.check('auto-allocating commits allocations and clears the unrecorded subtitle', /Uang keluar\s*\n?\s*Rp\s?70\.000/.test(afterPoolStats) && !/Tercatat di bank/.test(afterPoolStats) && await alice.locator('[data-pool-table]').getByText('Teralokasi').isVisible(), afterPoolStats.replace(/\s+/g, ' '));
 		await alice.goto(poolProjectUrl);
 
 		// ---- delete (detaches purposes)

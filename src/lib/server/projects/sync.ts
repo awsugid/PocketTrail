@@ -126,8 +126,8 @@ export async function syncProjectFromPretix(ctx: TxnCtx, env: PretixSyncEnv, pro
 	}
 	const price = new Map(positions.map((p) => [p.id, p.priceMinor]));
 	const refundIds = exits.filter((id) => price.has(id));
-	const collectedMinor = positions.reduce((sum, p) => sum + p.priceMinor, 0);
-	const refundOwedMinor = refundIds.reduce((sum, id) => sum + price.get(id)!, 0);
+	const collectedMinor = Math.max(0, positions.reduce((sum, p) => sum + p.priceMinor, 0));
+	const refundOwedMinor = Math.max(0, refundIds.reduce((sum, id) => sum + price.get(id)!, 0));
 	const at = nowMs();
 	await applyTicketFigures(ctx.db, ctx.org.id, projectId, { collectedMinor, refundOwedMinor }, 'pretix', at, { membershipId: me(ctx).id, userId: ctx.user.id }, ctx.delegation);
 	// Keep the counts so the project page can show them; a Pretix-linked project has no manual figures.

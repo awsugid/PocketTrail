@@ -62,8 +62,10 @@ const expected = (w: { sqlite: { prepare: (s: string) => { all: () => unknown[] 
 	w.sqlite.prepare('SELECT name,kind,expected_minor,expected_source,project_id FROM purposes ORDER BY kind DESC').all() as { name: string; kind: string; expected_minor: number; expected_source: string; project_id: number }[];
 
 describe('priceToMinor', () => {
-	it('is exact', () => {
+	it('is exact and accepts negative adjustments', () => {
 		expect(priceToMinor('100000.00')).toBe(10_000_000);
+		expect(priceToMinor('-50000.00')).toBe(-5_000_000);
+		expect(priceToMinor('-0.00')).toBe(0);
 		expect(priceToMinor('0.10')).toBe(10);
 		expect(priceToMinor('12.5')).toBe(1250);
 		expect(priceToMinor('0.00')).toBe(0);
@@ -221,6 +223,28 @@ describe('fetch hardening', () => {
 		const endless = (async (u: RequestInfo | URL) => new Response(JSON.stringify({ next: String(u), results: [] }))) as typeof fetch;
 		await expect(cfg(endless, { maxPages: 3 }).checkinLists('e')).rejects.toMatchObject({ kind: 'bad_response' });
 		await expect(cfg(endless, { deadlineMs: -1 }).checkinLists('e')).rejects.toMatchObject({ kind: 'network' });
+	});
+	it('upgrades same-host http pagination links to https while still blocking cross-host next links', async () => {
+		const seen: string[] = [];
+		const downgraded = (async (u: RequestInfo | URL) => {
+			const s = String(u);
+			seen.push(s);
+			if (seen.length === 1) {
+				return new Response(JSON.stringify({ next: 'http://tickets.example.test/api/v1/organizers/o/events/e/checkinlists/?page=2', results: [{ id: 1, name: 'A' }] }));
+			}
+			return new Response(JSON.stringify({ next: null, results: [{ id: 2, name: 'B' }] }));
+		}) as typeof fetch;
+		expect(await cfg(downgraded).checkinLists('e')).toEqual([{ id: 1, name: 'A' }, { id: 2, name: 'B' }]);
+		expect(seen[1]).toMatch(/^https:\/\/tickets\.example\.test\//);
+
+		const crossHost = (async () => new Response(JSON.stringify({ next: 'https://evil.example/api/next', results: [] }))) as typeof fetch;
+		await expect(cfg(crossHost).checkinLists('e')).rejects.toMatchObject({ kind: 'bad_response' });
+	});
+	it('retries a transient 503 once before failing', async () => {
+		let calls = 0;
+		const flaky = (async () => (++calls === 1 ? new Response('', { status: 503 }) : new Response(JSON.stringify({ results: [{ id: 1, name: 'Main' }] })))) as typeof fetch;
+		expect(await cfg(flaky).checkinLists('e')).toEqual([{ id: 1, name: 'Main' }]);
+		expect(calls).toBe(2);
 	});
 });
 

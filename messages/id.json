@@ -587,6 +587,7 @@
 	"projects_col_actions": "Aksi",
 	"projects_money_in": "Uang masuk",
 	"projects_money_out": "Uang keluar",
+	"projects_stat_recorded": "Tercatat di bank: {amount}",
 	"projects_net": "Bersih",
 	"projects_kind_income": "Pemasukan",
 	"projects_kind_expense": "Pengeluaran",

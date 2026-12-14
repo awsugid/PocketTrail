@@ -587,6 +587,7 @@
 	"projects_col_actions": "Actions",
 	"projects_money_in": "Money in",
 	"projects_money_out": "Money out",
+	"projects_stat_recorded": "Bank recorded: {amount}",
 	"projects_net": "Net",
 	"projects_kind_income": "Income",
 	"projects_kind_expense": "Expense",
